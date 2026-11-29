@@ -15,7 +15,9 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const DOC_ROOT = '/Users/you/projects/my-app';
 
 function readPage(relativePath: string): string {
-  return fs.readFileSync(path.join(REPO_ROOT, 'docs-lab', ...relativePath.split('/')), 'utf-8');
+  return fs
+    .readFileSync(path.join(REPO_ROOT, 'docs-lab', ...relativePath.split('/')), 'utf-8')
+    .replace(/\r\n/g, '\n');
 }
 
 const PAGES = {
@@ -53,13 +55,36 @@ const SNIPPETS = Object.values(PAGES).flatMap((page) =>
     .map((body) => ({ page, body }))
 );
 
+interface LifecycleActionDef {
+  title?: string;
+  description?: string;
+  instructions: string;
+}
+
 interface LifecycleBlock {
-  actions: Record<string, unknown>;
+  actions: Record<string, LifecycleActionDef>;
   triggers: { on: string; action: string; mode: string }[];
 }
 
 function lifecycleOf(snippet: string): LifecycleBlock {
   return parse(snippet).lifecycle;
+}
+
+function findGuideSnippet(predicate: (block: LifecycleBlock) => boolean): { page: string; body: string } {
+  const matches = SNIPPETS.filter(
+    (snippet) => snippet.page === PAGES.guide && predicate(lifecycleOf(snippet.body))
+  );
+  expect(matches).toHaveLength(1);
+  return matches[0];
+}
+
+function normalizeJsonRoot(rawJson: string, dir: string): any {
+  const parsed = JSON.parse(rawJson);
+  if (parsed?.root && typeof parsed.root.path === 'string') {
+    expect(parsed.root.path).toBe(dir);
+    parsed.root.path = DOC_ROOT;
+  }
+  return parsed;
 }
 
 describe('lifecycle documentation', () => {
@@ -93,13 +118,13 @@ describe('lifecycle documentation', () => {
   }
 
   function asDocs(output: string, dir: string): string {
-    return output.split(dir).join(DOC_ROOT);
+    return output.replace(/\r\n/g, '\n').split(dir).join(DOC_ROOT).split(path.sep).join('/');
   }
 
-  it('finds the lifecycle snippets on every page that documents the block', () => {
+  it('finds lifecycle snippets on every page that documents the block', () => {
     const pages = new Set(SNIPPETS.map((snippet) => snippet.page));
     expect([...pages].sort()).toEqual([PAGES.configYaml, PAGES.guide, PAGES.projectConfig].sort());
-    expect(SNIPPETS.filter((snippet) => snippet.page === PAGES.guide)).toHaveLength(3);
+    expect(SNIPPETS.filter((snippet) => snippet.page === PAGES.guide).length).toBeGreaterThanOrEqual(4);
   });
 
   it.each(SNIPPETS.map((snippet, index) => [`${snippet.page} #${index}`, snippet.body]))(
@@ -115,21 +140,31 @@ describe('lifecycle documentation', () => {
       const all = await run(['lifecycle', 'actions', '--json'], dir);
       expect(all.exitCode, all.stdout + all.stderr).toBe(0);
 
-      const { triggers } = lifecycleOf(body);
+      const { actions, triggers } = lifecycleOf(body);
       for (const hook of new Set(triggers.map((trigger) => trigger.on))) {
         const lookup = await run(['lifecycle', 'actions', '--at', hook, '--json'], dir);
         expect(lookup.exitCode, lookup.stdout + lookup.stderr).toBe(0);
-        expect(JSON.parse(lookup.stdout).actions.map((action: any) => action.id)).toEqual(
-          triggers.filter((trigger) => trigger.on === hook).map((trigger) => trigger.action)
-        );
+        const expected = triggers
+          .filter((trigger) => trigger.on === hook)
+          .map((trigger) => ({
+            id: trigger.action,
+            mode: trigger.mode,
+            instructions: actions[trigger.action].instructions.trim(),
+          }));
+        const actual = JSON.parse(lookup.stdout).actions.map((action: any) => ({
+          id: action.id,
+          mode: action.mode,
+          instructions: action.instructions,
+        }));
+        expect(actual).toEqual(expected);
       }
     }
   );
 
   it('lists exactly the built-in hooks in the guide and the config reference', () => {
-    const guideHooks = [...GUIDE.split('## Hooks')[1].split('## Modes')[0].matchAll(/^\| `([a-z.]+)` \|/gm)].map(
-      (match) => match[1]
-    );
+    const guideHooks = [
+      ...GUIDE.split('## When checks run')[1].split('## Modes')[0].matchAll(/^\| `([a-z.]+)` \|/gm),
+    ].map((match) => match[1]);
     expect(guideHooks).toEqual([...LIFECYCLE_HOOKS]);
 
     const reference = readPage(PAGES.configYaml);
@@ -138,33 +173,49 @@ describe('lifecycle documentation', () => {
     }
   });
 
-  it('shows the real output of the guide examples', async () => {
-    const [first] = SNIPPETS.filter((snippet) => snippet.page === PAGES.guide);
+  it('shows the real output of the first guide example', async () => {
+    const first = findGuideSnippet(
+      (block) =>
+        block.triggers.length === 1 &&
+        block.triggers[0].action === 'verify-implementation' &&
+        block.triggers[0].on === 'change.apply.completed' &&
+        block.triggers[0].mode === 'auto'
+    );
     const dir = project(first.body);
 
     const listing = await run(['lifecycle', 'actions'], dir);
     expect(asDocs(listing.stdout, dir)).toBe(fenceStartingWith(GUIDE, 'Lifecycle actions ('));
 
-    const lookup = await run(['lifecycle', 'actions', '--at', 'change.apply.before', '--json'], dir);
-    expect(JSON.parse(asDocs(lookup.stdout, dir))).toEqual(
+    const lookup = await run(['lifecycle', 'actions', '--at', 'change.apply.completed', '--json'], dir);
+    expect(normalizeJsonRoot(lookup.stdout, dir)).toEqual(
       JSON.parse(fenceStartingWith(GUIDE, '{\n  "hook"'))
     );
   });
 
   it('shows the real output in the CLI reference', async () => {
-    const [review, feedback] = SNIPPETS.filter((snippet) => snippet.page === PAGES.guide).map((snippet) =>
-      lifecycleOf(snippet.body)
+    const combined = findGuideSnippet(
+      (block) =>
+        block.triggers.some((t) => t.action === 'check-requirements' && t.on === 'change.apply.before') &&
+        block.triggers.some((t) => t.action === 'verify-implementation' && t.on === 'change.apply.completed')
     );
-    const merged = {
-      lifecycle: {
-        actions: { ...review.actions, ...feedback.actions },
-        triggers: [...review.triggers, ...feedback.triggers],
-      },
-    };
-    const dir = project(stringify(merged));
+    const dir = project(combined.body);
 
     const listing = await run(['lifecycle', 'actions'], dir);
     expect(asDocs(listing.stdout, dir)).toBe(fenceStartingWith(CLI_LIFECYCLE, 'Lifecycle actions ('));
+
+    const lookup = await run(['lifecycle', 'actions', '--at', 'change.apply.before', '--json'], dir);
+    const actualLookup = normalizeJsonRoot(lookup.stdout, dir);
+    const shownLookup = JSON.parse(fenceStartingWith(CLI_LIFECYCLE, '{\n  "hook"'));
+    expect(actualLookup.hook).toBe(shownLookup.hook);
+    expect(actualLookup.root).toEqual(shownLookup.root);
+    expect(actualLookup.actions).toHaveLength(1);
+    expect(actualLookup.actions[0]).toMatchObject({
+      id: shownLookup.actions[0].id,
+      mode: shownLookup.actions[0].mode,
+      title: shownLookup.actions[0].title,
+      description: shownLookup.actions[0].description,
+    });
+    expect(actualLookup.actions[0].instructions.startsWith(shownLookup.actions[0].instructions.replace(/\.\.\.$/, ''))).toBe(true);
 
     const help = await run(['lifecycle', 'actions', '--help'], dir);
     for (const flag of ['--at <hook>', '--json', '--store <id>']) {
@@ -189,11 +240,17 @@ describe('lifecycle documentation', () => {
     const { lifecycle } = JSON.parse(apply.stdout);
     expect(Object.keys(lifecycle)).toEqual(['before', 'completed', 'handling']);
 
+    const applyText = await run(['instructions', 'apply', '--change', 'add-rate-limit'], dir);
+    expect(applyText.exitCode).toBe(0);
+    expect(applyText.stdout).toContain('### Lifecycle Actions');
+
+    const combinedBlock = lifecycleOf(combined.body);
+    const beforeTrigger = combinedBlock.triggers.find((t) => t.action === 'check-requirements')!;
     const createDir = project(
       stringify({
         lifecycle: {
-          actions: review.actions,
-          triggers: review.triggers.map((trigger) => ({ ...trigger, on: 'change.create.before' })),
+          actions: { 'check-requirements': combinedBlock.actions['check-requirements'] },
+          triggers: [{ ...beforeTrigger, on: 'change.create.before' }],
         },
       })
     );
@@ -221,7 +278,7 @@ describe('lifecycle documentation', () => {
     expect(validate.exitCode).toBe(1);
     const shown = fenceStartingWith(CLI_VALIDATE, '✓ change/add-rate-limit\n✗ config/lifecycle');
     // Failing items print to stderr, the totals and details line to stdout.
-    const lines = `${validate.stderr}\n${validate.stdout}`.split('\n').filter((line) => line.includes('lifecycle'));
+    const lines = `${validate.stderr}\n${validate.stdout}`.split(/\r?\n/).filter((line) => line.includes('lifecycle'));
     expect(lines).toHaveLength(3);
     for (const line of lines) {
       expect(shown).toContain(line);
@@ -230,6 +287,10 @@ describe('lifecycle documentation', () => {
     const actions = await run(['lifecycle', 'actions'], dir);
     expect(actions.exitCode).toBe(1);
     expect(CLI_LIFECYCLE).toContain(asDocs(actions.stderr.trim(), dir));
+
+    const createText = await run(['instructions', 'create'], dir);
+    expect(createText.exitCode).toBe(0);
+    expect(createText.stdout).toContain('### Lifecycle Config Error');
   });
 
   it('rejects a repeated top-level lifecycle block, as the config reference says', async () => {

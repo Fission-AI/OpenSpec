@@ -84,15 +84,15 @@ Named agent actions (`actions`) and the hooks they attach to (`triggers`). OpenS
 ```yaml
 lifecycle:
   actions:
-    requirements-review:
-      title: Review requirements against the plan
-      description: Reread linked requirements and compare them with this change.
+    check-requirements:
+      title: Check requirements before implementation
+      description: Flag conflicts, ambiguity, and missing scenarios before editing code.
       instructions: |
-        Read the sources linked from this change's planning artifacts.
-        Report conflicts and anything you could not read.
+        Read the change's planning artifacts.
+        Report conflicting requirements, ambiguity, and missing scenarios.
   triggers:
     - on: change.apply.before
-      action: requirements-review
+      action: check-requirements
       mode: suggest
 ```
 
@@ -100,7 +100,7 @@ lifecycle:
 
 #### actions
 
-A map from action id to action. An action id is kebab-case (`requirements-review`).
+A map from action id to action. An action id is kebab-case (`check-requirements`).
 
 | Key | Contract |
 | --- | --- |
@@ -143,9 +143,9 @@ An invalid block loads no actions:
 
 - `openspec lifecycle actions` exits 1 and lists each problem.
 - `openspec validate --all` reports the problems on a failing `config/lifecycle` item and exits 1.
-- `openspec instructions create|apply|archive --json` returns `lifecycleError` in place of `lifecycle`. The rest of the output is unchanged.
+- `openspec instructions create`, `openspec instructions apply --change <id>`, and `openspec instructions archive --change <id>` report the invalid block and still exit 0. With `--json`, they return `lifecycleError` in place of `lifecycle` and leave the rest of the output unchanged. In text mode, they print the problems under `### Lifecycle Config Error`.
 
-Every other command ignores the `lifecycle:` block, valid or not.
+Commands that do not use lifecycle configuration (such as `openspec list`, `openspec status`, and artifact-specific `openspec instructions <artifact> --change <id>`) ignore the `lifecycle:` block, valid or not.
 
 #### Stores
 

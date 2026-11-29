@@ -1439,11 +1439,11 @@ Each action carries `id`, `mode`, `title`, `instructions`, and `description` whe
 "lifecycle": {
   "before": [
     {
-      "id": "requirements-review",
+      "id": "check-requirements",
       "mode": "suggest",
-      "title": "Review requirements against the plan",
-      "description": "Reread linked requirements and compare them with this change.",
-      "instructions": "Read the sources linked from this change's planning artifacts.\n..."
+      "title": "Check requirements before implementation",
+      "description": "Flag conflicts, ambiguity, and missing scenarios before editing code.",
+      "instructions": "Read the change's planning artifacts.\n..."
     }
   ],
   "handling": "Handle `before` actions once, before you change any files for this operation. Keep the listed order. `suggest`: offer the action by its title and description, then stop and wait for the user's answer before doing anything else, including later actions and any file changes. Follow its instructions only if the user accepts."
@@ -1487,12 +1487,11 @@ Without `--at`, each hook that has a trigger, in the order its first trigger app
 Lifecycle actions (/Users/you/projects/my-app)
 
 change.apply.before
-  1. requirements-review (suggest): Review requirements against the plan
-     Reread linked requirements and compare them with this change.
+  1. check-requirements (suggest): Check requirements before implementation
+     Flag conflicts, ambiguity, and missing scenarios before editing code.
 
 change.apply.completed
-  1. upstream-feedback (suggest): Draft upstream feedback
-     Find decisions or evidence worth sharing upstream.
+  1. verify-implementation (auto): Check implementation against specs
 
 Show one hook with its instructions: openspec lifecycle actions --at <hook>
 ```
@@ -1510,11 +1509,11 @@ With `--at`, the text form adds each action's instructions as `|` lines. A valid
   },
   "actions": [
     {
-      "id": "requirements-review",
+      "id": "check-requirements",
       "mode": "suggest",
-      "title": "Review requirements against the plan",
-      "description": "Reread linked requirements and compare them with this change.",
-      "instructions": "Read the sources linked from this change's planning artifacts.\n..."
+      "title": "Check requirements before implementation",
+      "description": "Flag conflicts, ambiguity, and missing scenarios before editing code.",
+      "instructions": "Read the change's planning artifacts.\n..."
     }
   ]
 }
