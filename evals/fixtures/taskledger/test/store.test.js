@@ -32,6 +32,13 @@ describe('TaskStore', () => {
   it('normalizes duplicate tags', () => {
     assert.deepEqual(normalizeTags(['API', 'api', ' Backend ', '']), ['api', 'backend']);
   });
+
+  it('skips occupied IDs when generating new task IDs', () => {
+    const store = new TaskStore([{ id: 'T-001', title: 'Preloaded' }]);
+    const next = store.add({ title: 'Generated' });
+    assert.equal(next.id, 'T-002');
+    assert.throws(() => store.add({ id: 'T-001', title: 'Explicit dup' }), /duplicate task id/i);
+  });
 });
 
 describe('query and format', () => {

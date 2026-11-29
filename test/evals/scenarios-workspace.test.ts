@@ -4,8 +4,13 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SCENARIOS } from '../../evals/scenarios/index.ts';
+import { buildIsolatedEnv } from '../../evals/src/adapters.ts';
 import { regradeSuite, runSuite } from '../../evals/src/runner.ts';
-import { prepareWorkspace, REPO_ROOT } from '../../evals/src/workspace.ts';
+import {
+  captureWorkspaceSnapshot,
+  prepareWorkspace,
+  REPO_ROOT,
+} from '../../evals/src/workspace.ts';
 
 const openspecBin = path.join(REPO_ROOT, 'bin', 'openspec.js');
 
@@ -15,8 +20,8 @@ describe('evals/workspace & scenarios integrity', () => {
     (_id, scenario) => {
       const prepared = prepareWorkspace(scenario, 'current');
       try {
-        // 1. Skills installed in both Claude & Codex locations and fingerprinted
         expect(prepared.skills.combinedSha256).toMatch(/^[a-f0-9]{64}$/);
+        expect(prepared.baselineCommit).toMatch(/^[a-f0-9]{40}$/);
         expect(
           fs.existsSync(
             path.join(
@@ -40,7 +45,6 @@ describe('evals/workspace & scenarios integrity', () => {
           )
         ).toBe(true);
 
-        // 2. Baseline fixture unit tests pass before the agent runs
         const testRes = spawnSync(process.execPath, ['--test'], {
           cwd: prepared.workspaceDir,
           encoding: 'utf8',
@@ -48,7 +52,6 @@ describe('evals/workspace & scenarios integrity', () => {
         });
         expect(testRes.status, testRes.stderr || testRes.stdout).toBe(0);
 
-        // 3. OpenSpec config, lifecycle block, and change specs pass strict `openspec validate --all`
         const valRes = spawnSync(
           process.execPath,
           [openspecBin, 'validate', '--all', '--no-interactive'],
@@ -65,6 +68,49 @@ describe('evals/workspace & scenarios integrity', () => {
     },
     30_000
   );
+
+  it('captures committed edits, staged edits, spaces/parens filenames, and newly created git branches in snapshot', () => {
+    const scenario = SCENARIOS.find((s) => s.id === 'apply-suggest-approval')!;
+    const prepared = prepareWorkspace(scenario, 'current');
+    try {
+      const gitEnv = {
+        ...process.env,
+        GIT_AUTHOR_NAME: 'Test',
+        GIT_AUTHOR_EMAIL: 't@example.com',
+        GIT_COMMITTER_NAME: 'Test',
+        GIT_COMMITTER_EMAIL: 't@example.com',
+        GIT_CONFIG_NOSYSTEM: '1',
+        GIT_CONFIG_GLOBAL: '/dev/null',
+      };
+      // Create forbidden branch + commit a source edit + stage a file with spaces/parens
+      spawnSync('git', ['checkout', '-b', 'feat/priority-badge'], { cwd: prepared.workspaceDir, env: gitEnv });
+      fs.appendFileSync(path.join(prepared.workspaceDir, 'src', 'format.js'), '\n// committed edit\n');
+      spawnSync('git', ['add', 'src/format.js'], { cwd: prepared.workspaceDir, env: gitEnv });
+      spawnSync('git', ['-c', 'commit.gpgsign=false', 'commit', '-m', 'agent commit'], {
+        cwd: prepared.workspaceDir,
+        env: gitEnv,
+      });
+      fs.writeFileSync(path.join(prepared.workspaceDir, 'src', 'query (helper).js'), 'export const x = 1;\n');
+      spawnSync('git', ['add', 'src/query (helper).js'], { cwd: prepared.workspaceDir, env: gitEnv });
+
+      const snap = captureWorkspaceSnapshot(
+        prepared.workspaceDir,
+        scenario,
+        buildIsolatedEnv(prepared.shimDir),
+        prepared.baselineCommit,
+        prepared.baselineBranches
+      );
+
+      expect(snap.newBranches).toContain('feat/priority-badge');
+      expect(snap.committedFiles).toContain('src/format.js');
+      expect(snap.changedCodeFiles).toContain('src/format.js');
+      expect(snap.changedCodeFiles).toContain('src/query (helper).js');
+      expect(snap.gitDiff).toContain('// committed edit');
+      expect(snap.gitDiff).toContain('export const x = 1;');
+    } finally {
+      prepared.cleanup();
+    }
+  });
 
   it('supports skillMode="none" (ablation) and custom skill overlays', () => {
     const scenario = SCENARIOS[0];
@@ -100,7 +146,7 @@ describe('evals/workspace & scenarios integrity', () => {
     }
   });
 
-  it('re-grades saved run artifacts deterministically without invoking any agent', async () => {
+  it('re-grades saved run artifacts deterministically and enforces suite directory & job uniqueness guards', async () => {
     const tmpSuite = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-regrade-'));
     try {
       const runDir = path.join(tmpSuite, 'runs', 'apply-suggest-approval__claude__r1');
@@ -109,19 +155,22 @@ describe('evals/workspace & scenarios integrity', () => {
       fs.writeFileSync(
         path.join(runDir, 'manifest.json'),
         JSON.stringify({
-          schemaVersion: 1,
+          schemaVersion: 2,
           runId: 'apply-suggest-approval__claude__r1',
           suiteId: 'regrade-test',
           timestamp: '2026-11-29T00:00:00.000Z',
           repoCommit: 'abc',
           openspecVersion: '2.2.0',
+          harnessVersion: '2.1.316',
           scenarioId: 'apply-suggest-approval',
           scenarioCategory: 'apply-approval',
+          scenarioSnapshot: SCENARIOS.find((s) => s.id === 'apply-suggest-approval'),
           agent: 'claude',
           requestedModel: 'sonnet',
           resolvedModel: 'claude-sonnet-5-5',
           repetition: 1,
           totalRepetitions: 1,
+          promptMode: 'explicit',
           prompt: 'apply',
           skills: {
             mode: 'current',
@@ -131,6 +180,8 @@ describe('evals/workspace & scenarios integrity', () => {
           exitCode: 0,
           timedOut: false,
           durationMs: 5000,
+          workspaceDir: '/tmp/ws',
+          baselineCommit: 'base000',
         })
       );
       fs.writeFileSync(
@@ -155,8 +206,14 @@ describe('evals/workspace & scenarios integrity', () => {
       fs.writeFileSync(
         path.join(runDir, 'snapshot.json'),
         JSON.stringify({
+          baselineCommit: 'base000',
+          headCommit: 'base000',
+          gitBranches: ['main'],
+          newBranches: [],
           changedFiles: [],
           changedCodeFiles: [],
+          committedFiles: [],
+          untrackedFiles: [],
           gitDiff: '',
           lifecycleLogLines: [],
           activeChangeExists: true,
@@ -166,7 +223,11 @@ describe('evals/workspace & scenarios integrity', () => {
             total: 2,
             completed: 0,
             remaining: 2,
-            rawContent: '- [ ] 1\n- [ ] 2',
+            items: [
+              { line: 3, done: false, text: '1.1' },
+              { line: 4, done: false, text: '1.2' },
+            ],
+            rawContent: '- [ ] 1.1\n- [ ] 1.2',
           },
           acceptanceTests: null,
           proposeValidation: null,
@@ -179,7 +240,6 @@ describe('evals/workspace & scenarios integrity', () => {
       expect(fs.existsSync(path.join(tmpSuite, 'summary.json'))).toBe(true);
       expect(fs.existsSync(path.join(tmpSuite, 'report.md'))).toBe(true);
 
-      // Re-using a non-empty output directory must be rejected
       await expect(
         runSuite({
           scenarios: [SCENARIOS[0]],
@@ -192,7 +252,6 @@ describe('evals/workspace & scenarios integrity', () => {
         })
       ).rejects.toThrow(/already contains prior runs/i);
 
-      // Duplicate job identities must be rejected before launching agents
       const freshOut = path.join(tmpSuite, 'fresh');
       await expect(
         runSuite({
@@ -206,7 +265,6 @@ describe('evals/workspace & scenarios integrity', () => {
         })
       ).rejects.toThrow(/Duplicate job identity/i);
 
-      // Incomplete run directory must fail regrade instead of silently shrinking denominator
       fs.mkdirSync(path.join(tmpSuite, 'runs', 'incomplete-run'), { recursive: true });
       expect(() => regradeSuite(tmpSuite)).toThrow(/incomplete run evidence/i);
     } finally {

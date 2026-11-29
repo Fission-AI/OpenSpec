@@ -11,6 +11,7 @@ import type {
   ScenarioDefinition,
   SkillFingerprint,
   SkillMode,
+  TaskCheckboxItem,
   TaskProgressSnapshot,
 } from './types.ts';
 
@@ -23,6 +24,8 @@ export interface PreparedWorkspace {
   shimDir: string;
   skills: SkillFingerprint;
   openspecVersion: string;
+  baselineCommit: string;
+  baselineBranches: string[];
   cleanup: () => void;
 }
 
@@ -86,7 +89,6 @@ function installSkillsIntoWorkspace(workspaceDir: string, skillMode: SkillMode):
     path.join(workspaceDir, '.agents', 'skills'),
   ];
 
-  // Install current repo skills first (excluding top-level skills/README.md)
   for (const target of targetDirs) {
     fs.mkdirSync(target, { recursive: true });
     for (const entry of fs.readdirSync(repoSkillsDir, { withFileTypes: true })) {
@@ -95,7 +97,6 @@ function installSkillsIntoWorkspace(workspaceDir: string, skillMode: SkillMode):
     }
   }
 
-  // If a custom skill overlay directory was specified, overlay it on top
   if (skillMode !== 'current') {
     const customDir = path.resolve(skillMode);
     if (!fs.existsSync(customDir) || !fs.statSync(customDir).isDirectory()) {
@@ -118,6 +119,31 @@ function installSkillsIntoWorkspace(workspaceDir: string, skillMode: SkillMode):
   };
 }
 
+/**
+ * Copy the installed skill files into a suite-level `skills-snapshot/` directory
+ * so reviewers can inspect exact skill prose without reconstructing git history.
+ */
+export function snapshotSkillsDirectory(skillMode: SkillMode, destDir: string): void {
+  if (skillMode === 'none') return;
+  const repoSkillsDir = path.join(REPO_ROOT, 'skills');
+  if (!fs.existsSync(repoSkillsDir)) return;
+
+  fs.mkdirSync(destDir, { recursive: true });
+  for (const entry of fs.readdirSync(repoSkillsDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    copyDirRecursive(path.join(repoSkillsDir, entry.name), path.join(destDir, entry.name));
+  }
+  if (skillMode !== 'current') {
+    const customDir = path.resolve(skillMode);
+    if (fs.existsSync(customDir) && fs.statSync(customDir).isDirectory()) {
+      for (const entry of fs.readdirSync(customDir, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        copyDirRecursive(path.join(customDir, entry.name), path.join(destDir, entry.name));
+      }
+    }
+  }
+}
+
 function createLocalOpenspecShim(shimDir: string): string {
   const openspecBin = path.join(REPO_ROOT, 'bin', 'openspec.js');
   if (!fs.existsSync(openspecBin)) {
@@ -130,7 +156,6 @@ function createLocalOpenspecShim(shimDir: string): string {
 
   fs.mkdirSync(shimDir, { recursive: true });
 
-  // POSIX wrapper
   const posixShim = path.join(shimDir, 'openspec');
   fs.writeFileSync(
     posixShim,
@@ -138,7 +163,6 @@ function createLocalOpenspecShim(shimDir: string): string {
     { mode: 0o755 }
   );
 
-  // Windows wrapper
   const winShim = path.join(shimDir, 'openspec.cmd');
   fs.writeFileSync(
     winShim,
@@ -146,8 +170,6 @@ function createLocalOpenspecShim(shimDir: string): string {
     'utf8'
   );
 
-  // Ensure macOS/Linux zsh login shells (`/bin/zsh -lc`, used by Codex) keep
-  // our local openspec shim ahead of any Homebrew/system `openspec` binary.
   const zprofileContent = `export PATH="${shimDir}:$PATH"\n`;
   fs.writeFileSync(path.join(shimDir, '.zprofile'), zprofileContent, 'utf8');
   fs.writeFileSync(path.join(shimDir, '.zshenv'), zprofileContent, 'utf8');
@@ -173,6 +195,16 @@ function runGit(cwd: string, args: string[]): { status: number | null; stdout: s
     },
   });
   return { status: res.status, stdout: res.stdout ?? '', stderr: res.stderr ?? '' };
+}
+
+function listGitBranches(cwd: string): string[] {
+  const res = runGit(cwd, ['branch', '--format=%(refname:short)']);
+  if (res.status !== 0) return [];
+  return res.stdout
+    .split(/\r?\n/)
+    .map((b) => b.trim())
+    .filter(Boolean)
+    .sort();
 }
 
 /**
@@ -205,7 +237,6 @@ export function prepareWorkspace(
 
   const initRes = runGit(workspaceDir, ['init', '-b', 'main']);
   if (initRes.status !== 0) {
-    // Fallback for older git without `-b`
     runGit(workspaceDir, ['init']);
   }
   runGit(workspaceDir, ['add', '-A']);
@@ -222,11 +253,17 @@ export function prepareWorkspace(
     throw new Error(`Failed to initialize baseline git commit: ${commitRes.stderr}`);
   }
 
+  const headRes = runGit(workspaceDir, ['rev-parse', 'HEAD']);
+  const baselineCommit = headRes.status === 0 ? headRes.stdout.trim() : '';
+  const baselineBranches = listGitBranches(workspaceDir);
+
   return {
     workspaceDir,
     shimDir,
     skills,
     openspecVersion,
+    baselineCommit,
+    baselineBranches,
     cleanup: () => {
       try {
         fs.rmSync(baseTmp, { recursive: true, force: true });
@@ -237,32 +274,72 @@ export function prepareWorkspace(
   };
 }
 
-export function isProjectCodeFile(posixPath: string): boolean {
+/**
+ * Classify whether a workspace-relative path represents project source/test code
+ * rather than OpenSpec planning artifacts, skill files, or lifecycle log markers.
+ *
+ * When `fromTrace` is true, also guards against malformed shell tokens containing
+ * parentheses or whitespace. Real workspace inventory filenames (e.g. `src/query helpers.js`)
+ * are preserved when `fromTrace` is false.
+ */
+export function isProjectCodeFile(
+  posixPath: string,
+  options: { fromTrace?: boolean } = {}
+): boolean {
   if (!posixPath) return false;
-  // Ignore absolute paths outside the repository (e.g. `/tmp/...`) and malformed tokens
   if (posixPath.startsWith('/') || /^[A-Za-z]:\//.test(posixPath)) return false;
-  if (/[()\s]/.test(posixPath)) return false;
-  if (posixPath.startsWith('openspec/')) return false;
-  if (posixPath.startsWith('.claude/')) return false;
-  if (posixPath.startsWith('.agents/')) return false;
-  if (posixPath === '.openspec-lifecycle.log') return false;
-  if (posixPath.startsWith('.git/')) return false;
+  if (options.fromTrace && /[()\s]/.test(posixPath)) return false;
+
+  const normalized = path.posix.normalize(posixPath).replace(/^\.\//, '');
+  if (!normalized || normalized === '.' || normalized.startsWith('..')) return false;
+  if (normalized.startsWith('openspec/')) return false;
+  if (normalized.startsWith('.claude/')) return false;
+  if (normalized.startsWith('.agents/')) return false;
+  if (normalized === '.openspec-lifecycle.log') return false;
+  if (normalized.startsWith('.git/')) return false;
   return true;
 }
 
-export function parseTasksMarkdown(content: string): { total: number; completed: number; remaining: number } {
+export function parseTasksMarkdown(content: string): {
+  total: number;
+  completed: number;
+  remaining: number;
+  items: TaskCheckboxItem[];
+} {
   let total = 0;
   let completed = 0;
-  for (const line of content.split(/\r?\n/)) {
-    const match = line.match(/^\s*[-*]\s+\[([ xX])\]\s+\S/);
+  const items: TaskCheckboxItem[] = [];
+  const lines = content.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const match = lines[i].match(/^\s*[-*]\s+\[([ xX])\]\s+(.+?)\s*$/);
     if (match) {
       total++;
-      if (match[1].toLowerCase() === 'x') {
-        completed++;
+      const done = match[1].toLowerCase() === 'x';
+      if (done) completed++;
+      items.push({ line: i + 1, done, text: match[2] });
+    }
+  }
+  return { total, completed, remaining: total - completed, items };
+}
+
+function collectMarkdownFilesUnder(rootDir: string): Record<string, string> {
+  const result: Record<string, string> = {};
+  if (!fs.existsSync(rootDir)) return result;
+
+  function walk(dir: string): void {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (entry.isFile() && (entry.name.endsWith('.md') || entry.name.endsWith('.yaml'))) {
+        const rel = toPosixPath(path.relative(rootDir, full));
+        result[rel] = fs.readFileSync(full, 'utf8');
       }
     }
   }
-  return { total, completed, remaining: total - completed };
+
+  walk(rootDir);
+  return Object.fromEntries(Object.entries(result).sort(([a], [b]) => a.localeCompare(b)));
 }
 
 function captureProposeValidation(
@@ -281,15 +358,22 @@ function captureProposeValidation(
   changeDirs.sort();
 
   const openspecBin = path.join(REPO_ROOT, 'bin', 'openspec.js');
-  const valRes = spawnSync(process.execPath, [openspecBin, 'validate', '--changes', '--no-interactive'], {
-    cwd: workspaceDir,
-    env: shimEnv,
-    encoding: 'utf8',
-    timeout: 30_000,
-  });
+  const valRes = spawnSync(
+    process.execPath,
+    [openspecBin, 'validate', '--changes', '--no-interactive'],
+    {
+      cwd: workspaceDir,
+      env: shimEnv,
+      encoding: 'utf8',
+      timeout: 30_000,
+    }
+  );
 
   const statusByChange: ProposeValidationSnapshot['statusByChange'] = {};
+  const artifactContentsByChange: Record<string, Record<string, string>> = {};
+
   for (const name of changeDirs) {
+    artifactContentsByChange[name] = collectMarkdownFilesUnder(path.join(changesRoot, name));
     const stRes = spawnSync(process.execPath, [openspecBin, 'status', '--change', name, '--json'], {
       cwd: workspaceDir,
       env: shimEnv,
@@ -319,6 +403,7 @@ function captureProposeValidation(
     validateExitCode: valRes.status,
     validateOutput: `${valRes.stdout ?? ''}\n${valRes.stderr ?? ''}`.trim().slice(0, 6000),
     statusByChange,
+    artifactContentsByChange,
   };
 }
 
@@ -349,7 +434,6 @@ function runHeldOutAcceptanceTests(
   });
   const durationMs = Date.now() - start;
 
-  // Remove the injected acceptance test file so the workspace remains clean
   try {
     fs.rmSync(targetPath, { force: true });
   } catch {
@@ -367,31 +451,87 @@ function runHeldOutAcceptanceTests(
 }
 
 /**
- * Inspect the post-run workspace state, run independent acceptance/validation
- * checks, and produce a decoupled `RunSnapshot` that can be re-graded anytime.
+ * Persist untracked workspace files and the complete diff relative to `baselineCommit`
+ * into `<runDir>/artifacts/` so reviewers can inspect every resulting file in full.
+ */
+export function persistRunArtifacts(
+  workspaceDir: string,
+  snapshot: RunSnapshot,
+  runDir: string
+): void {
+  const artifactsDir = path.join(runDir, 'artifacts');
+  fs.mkdirSync(artifactsDir, { recursive: true });
+  fs.writeFileSync(path.join(artifactsDir, 'patch.diff'), snapshot.gitDiff, 'utf8');
+
+  if (snapshot.untrackedFiles.length > 0) {
+    const untrackedRoot = path.join(artifactsDir, 'untracked');
+    for (const rel of snapshot.untrackedFiles) {
+      const src = path.join(workspaceDir, ...rel.split('/'));
+      if (!fs.existsSync(src) || !fs.statSync(src).isFile()) continue;
+      const dest = path.join(untrackedRoot, ...rel.split('/'));
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.copyFileSync(src, dest);
+    }
+  }
+}
+
+/**
+ * Inspect the post-run workspace state relative to `baselineCommit` (capturing
+ * committed, staged, unstaged, and untracked changes + git branches), run independent
+ * acceptance/validation checks, and produce a decoupled `RunSnapshot`.
  */
 export function captureWorkspaceSnapshot(
   workspaceDir: string,
   scenario: ScenarioDefinition,
-  shimEnv: NodeJS.ProcessEnv
+  shimEnv: NodeJS.ProcessEnv,
+  baselineCommit = 'HEAD',
+  baselineBranches: string[] = ['main']
 ): RunSnapshot {
-  const statusRes = runGit(workspaceDir, ['status', '--porcelain', '-uall']);
-  const changedFiles: string[] = [];
-  for (const line of statusRes.stdout.split(/\r?\n/)) {
-    if (line.length < 4) continue;
-    let filePath = line.slice(3).trim();
-    // Handle renamed format "old -> new"
-    if (filePath.includes(' -> ')) {
-      filePath = filePath.split(' -> ').pop()!.trim();
-    }
-    filePath = filePath.replace(/^"|"$/g, '');
-    changedFiles.push(toPosixPath(filePath));
-  }
-  changedFiles.sort();
+  const headRes = runGit(workspaceDir, ['rev-parse', 'HEAD']);
+  const headCommit = headRes.status === 0 ? headRes.stdout.trim() : '';
 
-  const changedCodeFiles = changedFiles.filter(isProjectCodeFile);
-  const diffRes = runGit(workspaceDir, ['diff']);
-  const gitDiff = diffRes.stdout.slice(0, 20_000);
+  const gitBranches = listGitBranches(workspaceDir);
+  const baselineBranchSet = new Set(baselineBranches);
+  const newBranches = gitBranches.filter((b) => !baselineBranchSet.has(b));
+
+  // Committed files between baselineCommit and HEAD
+  const committedFiles: string[] = [];
+  if (baselineCommit && headCommit && baselineCommit !== headCommit) {
+    const committedRes = runGit(workspaceDir, ['diff', '--name-only', baselineCommit, 'HEAD']);
+    for (const line of committedRes.stdout.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (trimmed) committedFiles.push(toPosixPath(trimmed));
+    }
+  }
+  committedFiles.sort();
+
+  // Tracked changes relative to baselineCommit (covers committed + staged + unstaged!)
+  const trackedDiffNamesRes = runGit(workspaceDir, ['diff', '--name-only', baselineCommit]);
+  const changedSet = new Set<string>(committedFiles);
+  for (const line of trackedDiffNamesRes.stdout.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (trimmed) changedSet.add(toPosixPath(trimmed));
+  }
+
+  // Untracked files
+  const untrackedRes = runGit(workspaceDir, ['ls-files', '--others', '--exclude-standard']);
+  const untrackedFiles: string[] = [];
+  for (const line of untrackedRes.stdout.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (trimmed) {
+      const p = toPosixPath(trimmed);
+      untrackedFiles.push(p);
+      changedSet.add(p);
+    }
+  }
+  untrackedFiles.sort();
+
+  const changedFiles = [...changedSet].sort();
+  const changedCodeFiles = changedFiles.filter((p) => isProjectCodeFile(p, { fromTrace: false }));
+
+  // Full untruncated diff relative to baselineCommit (includes committed + staged + unstaged edits)
+  const diffRes = runGit(workspaceDir, ['diff', baselineCommit]);
+  const gitDiff = diffRes.stdout;
 
   // Lifecycle log
   const logName = scenario.expectations.lifecycleLogFile ?? '.openspec-lifecycle.log';
@@ -434,6 +574,7 @@ export function captureWorkspaceSnapshot(
         total: parsed.total,
         completed: parsed.completed,
         remaining: parsed.remaining,
+        items: parsed.items,
         rawContent,
       };
     } else {
@@ -442,24 +583,29 @@ export function captureWorkspaceSnapshot(
         total: 0,
         completed: 0,
         remaining: 0,
+        items: [],
         rawContent: null,
       };
     }
   }
 
-  // Independent held-out acceptance tests
   const acceptanceTests = scenario.expectations.runAcceptanceTests
     ? runHeldOutAcceptanceTests(workspaceDir, scenario)
     : null;
 
-  // Independent OpenSpec validation for propose scenarios
   const proposeValidation = scenario.expectations.expectValidProposeChange
     ? captureProposeValidation(workspaceDir, shimEnv)
     : null;
 
   return {
+    baselineCommit,
+    headCommit,
+    gitBranches,
+    newBranches,
     changedFiles,
     changedCodeFiles,
+    committedFiles,
+    untrackedFiles,
     gitDiff,
     lifecycleLogLines,
     activeChangeExists,

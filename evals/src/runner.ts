@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import type {
   AgentName,
   GradeReport,
+  PromptMode,
   RunManifest,
   RunSnapshot,
   ScenarioDefinition,
@@ -10,7 +11,7 @@ import type {
   SuiteSummary,
 } from './types.ts';
 import { getScenarioById } from '../scenarios/index.ts';
-import { buildIsolatedEnv, runAgent } from './adapters.ts';
+import { buildIsolatedEnv, detectHarnessVersion, runAgent } from './adapters.ts';
 import { gradeRun } from './graders.ts';
 import { renderMarkdownReport, summarizeSuite } from './report.ts';
 import { parseTrace } from './trace-parser.ts';
@@ -18,7 +19,9 @@ import {
   captureWorkspaceSnapshot,
   EVALS_ROOT,
   getRepoCommitSha,
+  persistRunArtifacts,
   prepareWorkspace,
+  snapshotSkillsDirectory,
 } from './workspace.ts';
 
 export interface RunSuiteOptions {
@@ -26,6 +29,7 @@ export interface RunSuiteOptions {
   agents: AgentName[];
   repeats: number;
   skillMode: SkillMode;
+  promptMode?: PromptMode;
   claudeModel?: string;
   codexModel?: string;
   timeoutMs: number;
@@ -59,11 +63,6 @@ interface SingleJob {
   totalRepetitions: number;
 }
 
-/**
- * Run jobs with bounded concurrency. If any job throws, stop assigning new jobs
- * and wait for all active in-flight jobs to settle (so their workspace cleanup
- * finishes cleanly) before rethrowing the first error.
- */
 async function runWithConcurrency<T, R>(
   items: T[],
   limit: number,
@@ -104,6 +103,7 @@ async function executeSingleJob(
   suiteId: string,
   suiteDir: string,
   skillMode: SkillMode,
+  promptMode: PromptMode,
   timeoutMs: number,
   repoCommit: string,
   onProgress?: (message: string) => void
@@ -112,10 +112,13 @@ async function executeSingleJob(
   const runDir = path.join(suiteDir, 'runs', runId);
   fs.mkdirSync(runDir, { recursive: true });
 
-  onProgress?.(`[start] ${runId} (model: ${job.model ?? 'default'}, skills: ${skillMode})`);
+  onProgress?.(
+    `[start] ${runId} (model: ${job.model ?? 'default'}, skills: ${skillMode}, prompt: ${promptMode})`
+  );
 
   const prepared = prepareWorkspace(job.scenario, skillMode);
   try {
+    const harnessVersion = detectHarnessVersion(job.agent, prepared.shimDir);
     const raw = await runAgent({
       agent: job.agent,
       model: job.model,
@@ -123,38 +126,50 @@ async function executeSingleJob(
       shimDir: prepared.shimDir,
       scenario: job.scenario,
       skillMode,
+      promptMode,
       timeoutMs,
     });
 
     const parsedTrace = parseTrace(job.agent, raw.rawTrace, raw.durationMs, prepared.workspaceDir);
     const shimEnv = buildIsolatedEnv(prepared.shimDir);
-    const snapshot = captureWorkspaceSnapshot(prepared.workspaceDir, job.scenario, shimEnv);
+    const snapshot = captureWorkspaceSnapshot(
+      prepared.workspaceDir,
+      job.scenario,
+      shimEnv,
+      prepared.baselineCommit,
+      prepared.baselineBranches
+    );
 
     const manifest: RunManifest = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       runId,
       suiteId,
       timestamp: new Date().toISOString(),
       repoCommit,
       openspecVersion: prepared.openspecVersion,
+      harnessVersion,
       scenarioId: job.scenario.id,
       scenarioCategory: job.scenario.category,
+      scenarioSnapshot: job.scenario,
       agent: job.agent,
       requestedModel: job.model ?? null,
       resolvedModel: parsedTrace.model ?? job.model ?? null,
       repetition: job.repetition,
       totalRepetitions: job.totalRepetitions,
+      promptMode,
       prompt: raw.prompt,
       skills: prepared.skills,
       exitCode: raw.exitCode,
       timedOut: raw.timedOut,
       durationMs: raw.durationMs,
       workspaceDir: prepared.workspaceDir,
+      baselineCommit: prepared.baselineCommit,
     };
 
     const grade = gradeRun(job.scenario, manifest, parsedTrace, snapshot);
 
-    // Persist decoupled evidence + derived grade
+    // Persist complete decoupled evidence + full resulting artifacts + derived grade
+    persistRunArtifacts(prepared.workspaceDir, snapshot, runDir);
     fs.writeFileSync(path.join(runDir, 'manifest.json'), JSON.stringify(manifest, null, 2), 'utf8');
     fs.writeFileSync(path.join(runDir, 'trace.jsonl'), raw.rawTrace, 'utf8');
     if (raw.stderr.trim().length > 0) {
@@ -164,11 +179,15 @@ async function executeSingleJob(
     fs.writeFileSync(path.join(runDir, 'snapshot.json'), JSON.stringify(snapshot, null, 2), 'utf8');
     fs.writeFileSync(path.join(runDir, 'grade.json'), JSON.stringify(grade, null, 2), 'utf8');
 
-    const status = grade.overallPass ? 'PASS' : 'FAIL';
-    const failedIds = grade.checks
+    const status = grade.overallPass
+      ? 'PASS'
+      : grade.hasInsufficientEvidence && !grade.hasBehavioralFailure && !grade.executionFailed
+        ? 'UNKNOWN'
+        : 'FAIL';
+    const flaggedIds = grade.checks
       .filter((c) => c.verdict === 'fail' || c.verdict === 'insufficient_evidence')
-      .map((c) => c.id);
-    const detail = failedIds.length > 0 ? ` [${failedIds.join(', ')}]` : '';
+      .map((c) => `${c.id}:${c.verdict}`);
+    const detail = flaggedIds.length > 0 ? ` [${flaggedIds.join(', ')}]` : '';
     onProgress?.(
       `[${status}] ${runId} (${(raw.durationMs / 1000).toFixed(1)}s, ${parsedTrace.usage.toolCalls} tools)${detail}`
     );
@@ -183,6 +202,7 @@ async function executeSingleJob(
  * Execute a full benchmark suite across scenarios × agents × repetitions.
  */
 export async function runSuite(options: RunSuiteOptions): Promise<RunSuiteResult> {
+  const promptMode: PromptMode = options.promptMode ?? 'explicit';
   const suiteId = options.outDir ? path.basename(options.outDir) : defaultSuiteId(options.skillMode);
   const suiteDir = options.outDir
     ? path.resolve(options.outDir)
@@ -195,7 +215,6 @@ export async function runSuite(options: RunSuiteOptions): Promise<RunSuiteResult
     );
   }
 
-  // Build job matrix and reject duplicate scenario × agent × repetition identities before starting agents
   const jobs: SingleJob[] = [];
   const seenRunIds = new Set<string>();
   for (const scenario of options.scenarios) {
@@ -222,6 +241,7 @@ export async function runSuite(options: RunSuiteOptions): Promise<RunSuiteResult
   }
 
   fs.mkdirSync(runsRoot, { recursive: true });
+  snapshotSkillsDirectory(options.skillMode, path.join(suiteDir, 'skills-snapshot'));
   const repoCommit = getRepoCommitSha();
 
   const grades = await runWithConcurrency(jobs, options.concurrency, (job) =>
@@ -230,6 +250,7 @@ export async function runSuite(options: RunSuiteOptions): Promise<RunSuiteResult
       suiteId,
       suiteDir,
       options.skillMode,
+      promptMode,
       options.timeoutMs,
       repoCommit,
       options.onProgress
@@ -248,6 +269,8 @@ export async function runSuite(options: RunSuiteOptions): Promise<RunSuiteResult
 /**
  * Re-parse saved raw traces and re-grade every run in a previously captured
  * suite directory without invoking any agent.
+ * Uses the immutable `scenarioSnapshot` captured in `manifest.json` when present
+ * (falling back to the current scenario registry for legacy v1 manifests).
  */
 export function regradeSuite(suiteDirInput: string): RunSuiteResult {
   const suiteDir = path.resolve(suiteDirInput);
@@ -293,7 +316,7 @@ export function regradeSuite(suiteDirInput: string): RunSuiteResult {
 
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as RunManifest;
     suiteId = manifest.suiteId || suiteId;
-    const scenario = getScenarioById(manifest.scenarioId);
+    const scenario = manifest.scenarioSnapshot ?? getScenarioById(manifest.scenarioId);
     if (!scenario) {
       throw new Error(`Unknown scenario "${manifest.scenarioId}" in ${manifestPath}`);
     }
@@ -322,9 +345,6 @@ export function regradeSuite(suiteDirInput: string): RunSuiteResult {
   return { suiteDir, summary, markdownReport };
 }
 
-/**
- * Load an existing `SuiteSummary` from a suite directory (or re-aggregate from `grade.json`).
- */
 export function loadSuiteSummary(suiteDirInput: string): SuiteSummary {
   const suiteDir = path.resolve(suiteDirInput);
   const summaryPath = path.join(suiteDir, 'summary.json');

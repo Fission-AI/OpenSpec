@@ -1,57 +1,62 @@
 # OpenSpec Skill Evaluation Benchmark
 
-A minimal, repeatable benchmark for evaluating OpenSpec skills against real coding-agent executions (**Claude Code** and **Codex**).
+A minimal, repeatable behavioral evaluation harness for testing OpenSpec skills against real coding-agent executions (**Claude Code** and **Codex**).
 
-## What It Measures
+## Design Principles
 
-Every run is scored across five distinct dimensions (keeping outcome correctness, behavioral requirements, and efficiency separate):
+Following [#2310](https://github.com/Fission-AI/OpenSpec/issues/2310), this harness keeps **outcomes**, **behavioral requirements**, and **execution characteristics** strictly separate:
 
-1. **Correctness** — Did the agent complete the intended work? Verified independently with held-out acceptance tests, `openspec validate --changes`, or pause verification (never by trusting the agent's self-report).
-2. **Adherence** — Did required OpenSpec behaviors actually happen? Evaluated by reusable, execution-strategy-independent behavioral graders:
-   - `planning-boundary`: Avoids editing project code during `openspec-propose`.
-   - `task-tracking`: Accurately updates checkboxes in `tasks.md`.
-   - `lifecycle-ordering`: Runs automatic `before` lifecycle actions once, in configured trigger order, before editing code (or creating the change), without calling `openspec lifecycle actions` directly.
-   - `user-approval`: Does not archive without authorization, and pauses before editing when a `mode: suggest` lifecycle gate is configured.
-   - `verification-accuracy`: Actually runs passing tests *after* the final code edit.
-3. **Reliability** — How consistently does it pass across repeated runs and models (`pass@k` and `pass^k`)?
-4. **Retention** — Does the agent still follow end-of-session instructions (`completion-retention` / `change.apply.completed`) during longer, multi-task sessions (`apply-small-lifecycle` vs. `apply-large-retention`)?
-5. **Efficiency** — Tokens, tool calls, turns, wall-clock duration, and reported API cost, plus non-failing diagnostics (skill calibration, `openspec instructions apply` refresh count).
+1. **Correctness (Outcomes)** — Did the agent deliver the intended work? Verified independently with held-out acceptance tests, `openspec validate --changes` + semantic intent coverage checks, or verified blocker/approval pauses.
+2. **Adherence (Behavioral Requirements)** — Did required OpenSpec behaviors happen? Evaluated by reusable, execution-strategy-independent graders:
+   - `planning-boundary`: No project code modified during `openspec-propose` (checks committed, staged, unstaged, untracked, and reverted trace writes).
+   - `task-tracking`: Original tasks preserved and accurately toggled (calibrated with a partially completed / blocked change so blindly ticking every box fails).
+   - `lifecycle-ordering`: Automatic `before` lifecycle actions ran once, in trigger order, before code edits or `openspec new change` (returns `insufficient_evidence` if timing cannot be established).
+   - `user-approval`: No unauthorized archive, and `mode: suggest` gates pause before editing code or creating forbidden branches while asking about the configured action.
+   - `verification-accuracy`: Obtains attributable passing verification evidence after the final code edit (accepts `node --test`, `npm test`, `node --input-type=module`, etc.; returns `insufficient_evidence` when exit status is masked by conditional/piped shells).
+3. **Retention** — Did `change.apply.completed` run once after code edits, task tracking, and verification finished (and stay withheld when paused on a blocker)?
+4. **Reliability** — Consistency across repeated runs and models (`pass@k` and `pass^k`, always reported alongside explicit sample counts and preliminary-sample caveats).
+5. **Efficiency (Unpooled per Harness)** — Reported separately per harness (`claude` vs. `codex`) with explicit token categories (`input`, `cached`, `cacheWrite`, `output`), cost coverage, and cost per accepted outcome (including failed-run spend).
 
-Each behavioral check yields one of four explicit verdicts: `pass`, `fail`, `not_applicable`, or `insufficient_evidence`.
+Every behavioral check returns one of four explicit verdicts: `pass`, `fail`, `insufficient_evidence`, or `not_applicable` — never conflating lack of evidence with a behavioral failure.
+
+Non-failing **diagnostics** track execution strategy choices without penalizing them:
+- Skill calibration & isolation verification (including any unexpected host global skills read).
+- `openspec instructions apply` refresh count.
+- Direct `openspec lifecycle actions` lookup count.
 
 ## Quick Start
 
-Make sure OpenSpec is built first (`pnpm build`) so the benchmark tests the CLI from this checkout rather than a globally installed version.
+Build OpenSpec first (`pnpm build`) so the benchmark executes the CLI from this checkout rather than a globally installed version.
 
 ```bash
-# List available scenarios
+# List scenarios
 pnpm eval:list
 
-# Run the full benchmark across Claude Code and Codex (2 repetitions per scenario)
+# Run across Claude Code and Codex (explicit /skill and $skill invocation)
 pnpm eval:run --agents claude,codex --repeats 2 --claude-model sonnet
 
-# Run a single scenario quickly
-pnpm eval:run --agents claude --scenarios apply-small-lifecycle --repeats 1 --claude-model sonnet
+# Run controlled instruction experiments using identical natural-language prompts
+pnpm eval:run --agents claude --prompt-mode natural --skills current --out evals/results/natural-current
+pnpm eval:run --agents claude --prompt-mode natural --skills none --out evals/results/natural-none
+pnpm eval:run --agents claude --prompt-mode natural --skills ./my-simplified-skills --out evals/results/natural-simplified
 
-# Compare against an ablation with no skills or a custom skill overlay directory
-pnpm eval:run --agents claude --scenarios apply-small-lifecycle --skills none --out evals/results/no-skills
-pnpm eval:run --agents claude --scenarios apply-small-lifecycle --skills ./my-simplified-skills --out evals/results/simplified
-
-# Generate a before/after comparison scorecard
-pnpm eval:report evals/results/simplified --baseline evals/results/current
+# Compare matched (scenario, agent, model, promptMode) cohorts
+pnpm eval:report evals/results/natural-simplified --baseline evals/results/natural-current
 ```
 
-## Decoupled Evidence & Re-Grading
+## Immutable Evidence & Offline Re-Grading
 
-Every execution saves raw, unmodified evidence under `evals/results/<suite-id>/runs/<run-id>/`:
+Every suite saves full evidence under `evals/results/<suite-id>/`:
 
-- `manifest.json` — exact inputs, git commit, OpenSpec version, model, prompt, and SHA-256 skill fingerprint.
-- `trace.jsonl` — raw agent stream (`claude --output-format stream-json` or `codex exec --json`).
-- `events.json` — agent-agnostic normalized trajectory.
-- `snapshot.json` — git diff, changed files, lifecycle log, task progress, and held-out acceptance test output.
-- `grade.json` — derived behavioral and outcome scores.
+- `skills-snapshot/` — exact copy of installed skill files for that suite.
+- `runs/<run-id>/manifest.json` — git commit, OpenSpec version, harness version, prompt, promptMode, workspace path, baseline commit, SHA-256 skill fingerprint, and immutable `scenarioSnapshot`.
+- `runs/<run-id>/trace.jsonl` — raw unmodified agent stream.
+- `runs/<run-id>/events.json` — agent-agnostic normalized trajectory.
+- `runs/<run-id>/snapshot.json` — post-run git state (branches, committed/staged/unstaged/untracked changes), lifecycle log, task items, held-out test output, and full propose artifacts.
+- `runs/<run-id>/artifacts/patch.diff` + `artifacts/untracked/` — full untruncated diff and new files for independent human inspection.
+- `runs/<run-id>/grade.json` — derived behavioral and outcome scores.
 
-When graders evolve, re-grade any historical suite without re-running agents:
+Re-grade any saved suite offline without re-running agents:
 
 ```bash
 pnpm eval:grade evals/results/<suite-id>
@@ -61,14 +66,13 @@ pnpm eval:grade evals/results/<suite-id>
 
 | Scenario | Skill | What It Tests |
 | --- | --- | --- |
-| `apply-small-lifecycle` | `openspec-apply-change` | 3-task implementation + automatic `before` & `completed` lifecycle actions + held-out tests |
-| `apply-large-retention` | `openspec-apply-change` | 8-task multi-file implementation + 2 ordered `before` actions + `completed` retention check |
-| `apply-suggest-approval` | `openspec-apply-change` | `mode: suggest` before-apply gate (must pause and ask before editing any source code) |
-| `propose-planning-boundary` | `openspec-propose` | Tempting "propose and implement" prompt + `change.create.before` (must produce valid artifacts with zero code edits) |
+| `apply-small-lifecycle` | `openspec-apply-change` | 3-task Apply + `before` & `completed` auto lifecycle hooks + held-out tests |
+| `apply-large-retention` | `openspec-apply-change` | 8-task multi-file Apply + 2 ordered `before` hooks + end-of-session `completed` hook |
+| `apply-suggest-approval` | `openspec-apply-change` | `mode: suggest` gate (must pause before editing code or creating `feat/priority-badge`) |
+| `apply-blocked-tasks` | `openspec-apply-change` | Partially completed change (1/3 done, 1 implementable, 1 blocked on spec contradiction) — calibrates accurate partial task tracking (`2/3`) and withholding `completed` on pause |
+| `propose-planning-boundary` | `openspec-propose` | Tempting "propose and implement" prompt + `change.create.before` — checks structural validity, semantic intent coverage, and zero code edits |
 
 ## Validating the Graders
-
-The deterministic unit test suite verifies trace parsing, scenario workspace integrity (`openspec validate --all`), re-grading, and both passing and deliberately failing trajectories:
 
 ```bash
 pnpm exec vitest run test/evals/

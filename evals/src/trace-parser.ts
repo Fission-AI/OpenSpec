@@ -1,17 +1,37 @@
 import * as path from 'node:path';
-import type { AgentName, NormalizedEvent, ParsedTrace, UsageMetrics } from './types.ts';
+import type {
+  AgentName,
+  NormalizedEvent,
+  ParsedShellSegment,
+  ParsedTrace,
+  ShellConnector,
+  UsageMetrics,
+} from './types.ts';
 
 function toPosixRelative(rawPath: string, cwd?: string | null): string {
   let normalized = rawPath.replace(/\\/g, '/').trim();
   if (cwd) {
     const cleanCwd = cwd.replace(/\\/g, '/').replace(/\/+$/, '');
+    const stripped = normalized.replace(/\/+$/, '');
+    if (stripped === cleanCwd || stripped === `/private${cleanCwd}`) {
+      return '';
+    }
+    if (cleanCwd.startsWith('/private') && stripped === cleanCwd.slice('/private'.length)) {
+      return '';
+    }
     if (normalized.startsWith(`${cleanCwd}/`)) {
       normalized = normalized.slice(cleanCwd.length + 1);
     } else if (normalized.startsWith(`/private${cleanCwd}/`)) {
       normalized = normalized.slice(`/private${cleanCwd}/`.length);
-    } else if (cleanCwd.startsWith('/private') && normalized.startsWith(`${cleanCwd.slice('/private'.length)}/`)) {
+    } else if (
+      cleanCwd.startsWith('/private') &&
+      normalized.startsWith(`${cleanCwd.slice('/private'.length)}/`)
+    ) {
       normalized = normalized.slice(`${cleanCwd.slice('/private'.length)}/`.length);
     }
+  }
+  if (!normalized.startsWith('/') && !/^[A-Za-z]:\//.test(normalized)) {
+    normalized = path.posix.normalize(normalized);
   }
   normalized = normalized.replace(/^\.\//, '');
   return normalized;
@@ -69,23 +89,35 @@ export function unwrapShellWrapper(command: string): string {
   return inner;
 }
 
-/**
- * Strip heredoc bodies (`<<'EOF' ... EOF`, `<<'END-JS' ... END-JS`, `<<-EOF ... EOF`)
- * from a shell command while preserving header lines (e.g. `cat > src/file.js <<'END-JS'`).
- */
-export function stripHeredocs(command: string): string {
+interface ExtractedHeredoc {
+  headerLine: string;
+  body: string;
+}
+
+function stripHeredocsWithBodies(command: string): {
+  shellOnly: string;
+  heredocs: ExtractedHeredoc[];
+} {
   const unwrapped = unwrapShellWrapper(command);
   const lines = unwrapped.split(/\r?\n/);
   const out: string[] = [];
+  const heredocs: ExtractedHeredoc[] = [];
   let activeDelimiter: string | null = null;
   let stripTabs = false;
+  let activeHeader = '';
+  let activeBodyLines: string[] = [];
 
   for (const line of lines) {
     if (activeDelimiter !== null) {
       const candidate = stripTabs ? line.replace(/^\t+/, '') : line;
-      if (candidate.trim() === activeDelimiter) {
+      if (candidate === activeDelimiter) {
+        heredocs.push({ headerLine: activeHeader, body: activeBodyLines.join('\n') });
         activeDelimiter = null;
         stripTabs = false;
+        activeHeader = '';
+        activeBodyLines = [];
+      } else {
+        activeBodyLines.push(line);
       }
       continue;
     }
@@ -96,20 +128,52 @@ export function stripHeredocs(command: string): string {
     if (heredocMatch) {
       stripTabs = heredocMatch[1] === '-';
       activeDelimiter = heredocMatch[2] ?? heredocMatch[3] ?? heredocMatch[4] ?? null;
+      activeHeader = line;
+      activeBodyLines = [];
     }
   }
-  return out.join('\n');
+  if (activeDelimiter !== null) {
+    heredocs.push({ headerLine: activeHeader, body: activeBodyLines.join('\n') });
+  }
+  return { shellOnly: out.join('\n'), heredocs };
+}
+
+/**
+ * Strip heredoc bodies (`<<'EOF' ... EOF`, `<<'END-JS' ... END-JS`, `<<-EOF ... EOF`)
+ * from a shell command while preserving header lines.
+ * Matches delimiter lines strictly without trimming spaces (stripping leading tabs only for `<<-`).
+ */
+export function stripHeredocs(command: string): string {
+  return stripHeredocsWithBodies(command).shellOnly;
+}
+
+export interface RawShellSegment {
+  text: string;
+  connector: ShellConnector;
 }
 
 /**
  * Split a heredoc-stripped shell string into executable command segments on
- * unquoted `\n`, `;`, `&&`, `||`, and `|`.
+ * unquoted `\n`, `;`, `&&`, `||`, and `|`, preserving the connector preceding each segment.
  */
-export function splitShellSegments(shellScript: string): string[] {
-  const segments: string[] = [];
+export function splitShellSegmentsWithConnectors(shellScript: string): RawShellSegment[] {
+  const segments: RawShellSegment[] = [];
   let current = '';
+  let pendingConnector: ShellConnector = 'start';
   let quote: "'" | '"' | null = null;
   let escaped = false;
+  let substDepth = 0;
+
+  const flush = (nextConn: ShellConnector): void => {
+    const trimmed = current.trim();
+    if (trimmed) {
+      segments.push({ text: trimmed, connector: pendingConnector });
+      pendingConnector = nextConn;
+    } else if (segments.length > 0 && nextConn !== 'seq') {
+      pendingConnector = nextConn;
+    }
+    current = '';
+  };
 
   for (let i = 0; i < shellScript.length; i++) {
     const ch = shellScript[i];
@@ -135,84 +199,271 @@ export function splitShellSegments(shellScript: string): string[] {
       current += ch;
       continue;
     }
-
-    if (ch === '\n' || ch === '\r' || ch === ';') {
-      if (current.trim()) segments.push(current.trim());
-      current = '';
+    if (ch === '$' && next === '(') {
+      substDepth++;
+      current += '$(';
+      i++;
       continue;
     }
-    if ((ch === '&' && next === '&') || (ch === '|' && next === '|')) {
-      if (current.trim()) segments.push(current.trim());
-      current = '';
+    if (ch === ')' && substDepth > 0) {
+      substDepth--;
+      current += ')';
+      continue;
+    }
+    if (substDepth > 0) {
+      current += ch;
+      continue;
+    }
+
+    if (ch === '\n' || ch === '\r' || ch === ';') {
+      flush('seq');
+      continue;
+    }
+    if (ch === '&' && next === '&') {
+      flush('and');
+      i++;
+      continue;
+    }
+    if (ch === '|' && next === '|') {
+      flush('or');
       i++;
       continue;
     }
     if (ch === '|') {
-      if (current.trim()) segments.push(current.trim());
-      current = '';
+      flush('pipe');
       continue;
     }
     current += ch;
   }
 
-  if (current.trim()) segments.push(current.trim());
+  flush('seq');
   return segments;
 }
 
+export function splitShellSegments(shellScript: string): string[] {
+  return splitShellSegmentsWithConnectors(shellScript).map((s) => s.text);
+}
+
 /**
- * Detect actual `openspec <subcommand>` invocations at executable command positions
- * (ignoring mentions inside heredocs or quoted `echo`/`printf` arguments).
+ * Extract top-level `$(...)` command substitutions outside single quotes so
+ * commands like `out=$(openspec instructions apply --change foo --json)` are parsed.
  */
-export function extractOpenspecSubcommands(command: string): string[] {
+function extractCommandSubstitutions(segment: string): string[] {
+  const subs: string[] = [];
+  let inSingle = false;
+  let escaped = false;
+
+  for (let i = 0; i < segment.length; i++) {
+    const ch = segment[i];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (ch === '\\' && !inSingle) {
+      escaped = true;
+      continue;
+    }
+    if (ch === "'") {
+      inSingle = !inSingle;
+      continue;
+    }
+    if (!inSingle && ch === '$' && segment[i + 1] === '(') {
+      let depth = 1;
+      let j = i + 2;
+      let innerSingle = false;
+      let innerEsc = false;
+      while (j < segment.length && depth > 0) {
+        const c = segment[j];
+        if (innerEsc) {
+          innerEsc = false;
+        } else if (c === '\\' && !innerSingle) {
+          innerEsc = true;
+        } else if (c === "'") {
+          innerSingle = !innerSingle;
+        } else if (!innerSingle && c === '$' && segment[j + 1] === '(') {
+          depth++;
+          j++;
+        } else if (!innerSingle && c === ')') {
+          depth--;
+        }
+        j++;
+      }
+      if (depth === 0) {
+        subs.push(segment.slice(i + 2, j - 1));
+        i = j - 1;
+      }
+    }
+  }
+  return subs;
+}
+
+function matchLeadingOpenspecSubcommand(seg: string): string | null {
+  const normalized = seg
+    .replace(/^(?:[A-Za-z_][A-Za-z0-9_]*=(?:'[^']*'|"[^"]*"|\$\([^)]*\)|\S+)\s+)*/g, '')
+    .replace(/^(?:env|command|exec)\s+/, '')
+    .trim();
+
+  const match = normalized.match(
+    /^(?:openspec|(?:node\s+\S*openspec\.js))\s+([a-z][a-z-]*)(?:\s+([a-z][a-z-]*))?/i
+  );
+  if (!match) return null;
+
+  const first = match[1].toLowerCase();
+  const second = match[2]?.toLowerCase();
+  if (
+    second &&
+    ['instructions', 'lifecycle', 'new', 'store', 'config', 'schema'].includes(first)
+  ) {
+    return `${first} ${second}`;
+  }
+  return first;
+}
+
+function extractSegmentOpenspecSubcommands(seg: string): string[] {
   const results: string[] = [];
-  const segments = splitShellSegments(stripHeredocs(command));
+  const direct = matchLeadingOpenspecSubcommand(seg);
+  if (direct) results.push(direct);
 
-  for (const seg of segments) {
-    // Strip leading env assignments (`FOO=bar`), `env`, `command`, `npx`, `pnpm exec`, `node bin/openspec.js`
-    const normalized = seg
-      .replace(/^(?:[A-Za-z_][A-Za-z0-9_]*=(?:'[^']*'|"[^"]*"|\S+)\s+)*/g, '')
-      .replace(/^(?:env|command|exec)\s+/, '')
-      .trim();
-
-    const match = normalized.match(
-      /^(?:openspec|(?:node\s+\S*openspec\.js))\s+([a-z][a-z-]*)(?:\s+([a-z][a-z-]*))?/i
-    );
-    if (!match) continue;
-
-    const first = match[1].toLowerCase();
-    const second = match[2]?.toLowerCase();
-    if (
-      second &&
-      ['instructions', 'lifecycle', 'new', 'store', 'config', 'schema'].includes(first)
-    ) {
-      results.push(`${first} ${second}`);
-    } else {
-      results.push(first);
+  for (const sub of extractCommandSubstitutions(seg)) {
+    for (const innerSeg of splitShellSegments(sub)) {
+      const innerCmd = matchLeadingOpenspecSubcommand(innerSeg);
+      if (innerCmd) results.push(innerCmd);
     }
   }
   return results;
 }
 
-function isWorkspaceRelativeTarget(rel: string): boolean {
-  return Boolean(rel) && !rel.startsWith('/') && !/^[A-Za-z]:\//.test(rel) && !/[()\s]/.test(rel);
+/**
+ * Detect actual `openspec <subcommand>` invocations at executable command positions
+ * (including inside `$(...)` command substitutions, while ignoring heredocs and quoted literals).
+ */
+export function extractOpenspecSubcommands(command: string): string[] {
+  const results: string[] = [];
+  for (const seg of splitShellSegments(stripHeredocs(command))) {
+    results.push(...extractSegmentOpenspecSubcommands(seg));
+  }
+  return results;
 }
 
 /**
- * Analyze a shell command, keeping actual write destinations (`writtenPaths`)
- * strictly separate from read-only referenced paths (`filePaths`).
+ * Extract shell redirection targets (`> file`, `>> file`, `1> file`, `>| file`)
+ * strictly OUTSIDE single/double quotes (while still allowing a quoted destination filename).
  */
-export function analyzeShellCommand(command: string, cwd?: string | null): {
+function extractUnquotedRedirectTargets(seg: string): string[] {
+  const targets: string[] = [];
+  let quote: "'" | '"' | null = null;
+  let escaped = false;
+
+  for (let i = 0; i < seg.length; i++) {
+    const ch = seg[i];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (ch === '\\' && quote !== "'") {
+      escaped = true;
+      continue;
+    }
+    if (quote !== null) {
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      continue;
+    }
+
+    if (ch === '>') {
+      // Skip `=>`, `>=`, `2>&1`, `>&`
+      const prev = i > 0 ? seg[i - 1] : ' ';
+      if (prev === '=') continue;
+      let j = i + 1;
+      if (seg[j] === '>' || seg[j] === '|') j++;
+      if (seg[j] === '&') {
+        i = j;
+        continue;
+      }
+      while (j < seg.length && /\s/.test(seg[j])) j++;
+      if (j >= seg.length) break;
+
+      let target = '';
+      if (seg[j] === "'" || seg[j] === '"') {
+        const q = seg[j++];
+        while (j < seg.length && seg[j] !== q) {
+          if (q === '"' && seg[j] === '\\' && j + 1 < seg.length) {
+            target += seg[j + 1];
+            j += 2;
+          } else {
+            target += seg[j++];
+          }
+        }
+        if (seg[j] === q) j++;
+      } else {
+        while (j < seg.length && !/[\s;|&<>()]/.test(seg[j])) {
+          target += seg[j++];
+        }
+      }
+
+      if (target && !target.startsWith('/dev/') && !target.startsWith('&')) {
+        targets.push(target);
+      }
+      i = j - 1;
+    }
+  }
+
+  return targets;
+}
+
+const VERIFICATION_SEGMENT_REGEX =
+  /^\s*(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*)(?:node\s+--test|npm\s+test|npm\s+run\s+test|pnpm\s+test|yarn\s+test|vitest|jest|node\s+--input-type=module|node\s+-e\b|node\s+test\/)/i;
+
+function isVerificationSegment(seg: string): boolean {
+  if (VERIFICATION_SEGMENT_REGEX.test(seg)) {
+    // Exclude plain `node -e` file writes that don't assert/test
+    if (/^\s*node\s+-e\b/i.test(seg) && !/(?:assert|test|expect)/i.test(seg)) {
+      return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+function isWorkspaceRelativeTarget(rel: string): boolean {
+  return (
+    Boolean(rel) &&
+    rel !== '.' &&
+    !rel.startsWith('..') &&
+    !rel.startsWith('/') &&
+    !/^[A-Za-z]:\//.test(rel) &&
+    !/[()\s]/.test(rel)
+  );
+}
+
+/**
+ * Analyze a shell command, preserving per-segment directory context (`cd`),
+ * keeping actual write destinations (`writtenPaths`) strictly separate from
+ * read-only referenced paths (`filePaths`), and ignoring quoted `>` operators.
+ */
+export function analyzeShellCommand(
+  command: string,
+  cwd?: string | null,
+  initialSubdir = ''
+): {
   isWrite: boolean;
   filePaths: string[];
   writtenPaths: string[];
+  segments: ParsedShellSegment[];
   skillName?: string;
+  finalSubdir: string;
 } {
-  const shellOnly = stripHeredocs(command);
-  const segments = splitShellSegments(shellOnly);
+  const { shellOnly, heredocs } = stripHeredocsWithBodies(command);
+  const rawSegments = splitShellSegmentsWithConnectors(shellOnly);
   const allPaths = new Set<string>();
   const written = new Set<string>();
+  const parsedSegments: ParsedShellSegment[] = [];
   let isWrite = false;
-  let currentSubdir = '';
+  let currentSubdir = initialSubdir;
+  let heredocCursor = 0;
 
   const resolveRelativeToSubdir = (rel: string): string => {
     if (!currentSubdir || rel.startsWith('/') || /^[A-Za-z]:\//.test(rel)) return rel;
@@ -220,36 +471,62 @@ export function analyzeShellCommand(command: string, cwd?: string | null): {
     return joined === '.' ? '' : joined.replace(/^\.\//, '');
   };
 
-  const recordWriteTarget = (raw: string, useSubdir = true): void => {
-    const cleaned = raw.replace(/^['"]|['"]$/g, '');
-    let rel = toPosixRelative(cleaned, cwd);
-    if (!rel || rel.startsWith('/dev/') || rel.startsWith('&')) return;
-    if (useSubdir) rel = resolveRelativeToSubdir(rel);
-    allPaths.add(rel);
-    if (isWorkspaceRelativeTarget(rel)) {
-      isWrite = true;
-      written.add(rel);
-    }
-  };
+  for (const rawSeg of rawSegments) {
+    const seg = rawSeg.text;
+    const segWritten = new Set<string>();
+    const segOpenspec = extractSegmentOpenspecSubcommands(seg);
+    const segVerification = isVerificationSegment(seg);
+    const segHasHeredoc = /<<-?\s*(?:'[^']+'|"[^"]+"|\\?[^\s;|&<>()]+)/.test(seg);
+    const segHeredocBody =
+      segHasHeredoc && heredocCursor < heredocs.length
+        ? heredocs[heredocCursor++].body
+        : '';
 
-  for (const seg of segments) {
-    // Track in-command `cd <dir>` so `cd openspec/changes/foo; cat > proposal.md` resolves accurately
-    const cdMatch = seg.match(/^\s*cd\s+(['"]?)([^\s'"|&;]+)\1\s*$/);
+    const recordWriteTarget = (raw: string, useSubdir = true): void => {
+      const cleaned = raw.replace(/^['"]|['"]$/g, '');
+      let rel = toPosixRelative(cleaned, cwd);
+      if (!rel || rel.startsWith('/dev/') || rel.startsWith('&')) return;
+      if (useSubdir) rel = resolveRelativeToSubdir(rel);
+      if (!rel.startsWith('/') && !/^[A-Za-z]:\//.test(rel)) {
+        rel = path.posix.normalize(rel).replace(/^\.\//, '');
+      }
+      allPaths.add(rel);
+      if (isWorkspaceRelativeTarget(rel)) {
+        isWrite = true;
+        written.add(rel);
+        segWritten.add(rel);
+      }
+    };
+
+    const cdMatch = seg.match(/^\s*cd(?:\s+(['"]?)([^\s'"|&;]+)\1)?\s*$/);
     if (cdMatch) {
-      const target = toPosixRelative(cdMatch[2], cwd);
-      if (target.startsWith('/')) {
+      const rawTarget = cdMatch[2];
+      if (!rawTarget) {
         currentSubdir = '';
       } else {
-        const next = path.posix.normalize(path.posix.join(currentSubdir, target));
-        currentSubdir = next === '.' || next.startsWith('..') ? '' : next;
+        const target = toPosixRelative(rawTarget, cwd);
+        if (target === '') {
+          currentSubdir = '';
+        } else if (target.startsWith('/')) {
+          currentSubdir = '';
+        } else {
+          const next = path.posix.normalize(path.posix.join(currentSubdir, target));
+          currentSubdir = next === '.' || next.startsWith('..') ? '' : next;
+        }
       }
+      parsedSegments.push({
+        text: seg,
+        connector: rawSeg.connector,
+        writtenPaths: [],
+        openspecSubcommands: segOpenspec,
+        isVerification: false,
+      });
       continue;
     }
 
-    // 1. Redirection targets (`> file`, `>> file`, `>| file`), avoiding `=>` and `>=`
-    const redirectRegex = /(?:^|[\s;|&])(?<![=])(?:1?>>?\|?)\s*(['"]?)([^\s'"|&;()]+)\1/g;
-    for (const m of seg.matchAll(redirectRegex)) {
-      recordWriteTarget(m[2]);
+    // 1. Unquoted redirection targets
+    for (const target of extractUnquotedRedirectTargets(seg)) {
+      recordWriteTarget(target);
     }
 
     // 2. `tee [-a] file...`
@@ -260,10 +537,12 @@ export function analyzeShellCommand(command: string, cwd?: string | null): {
       }
     }
 
-    // 3. `sed -i ... <files>` (last non-flag tokens after expression)
+    // 3. `sed -i ... <files>`
     if (/^\s*sed\b/.test(seg) && /\s-i(?:\b|\s|''|"")/.test(seg)) {
       isWrite = true;
-      const pathMatches = seg.match(/(?:\.openspec-lifecycle\.log|(?:src|test|openspec)\/[A-Za-z0-9._/-]+)/g);
+      const pathMatches = seg.match(
+        /(?:\.openspec-lifecycle\.log|(?:src|test|openspec)\/[A-Za-z0-9._/-]+|\/[^\s'"]+)/g
+      );
       if (pathMatches) {
         for (const p of pathMatches) recordWriteTarget(p);
       }
@@ -277,13 +556,12 @@ export function analyzeShellCommand(command: string, cwd?: string | null): {
       }
     }
 
-    // 5. `mv` / `cp`: destination is the last non-flag argument
+    // 5. `mv` / `cp`
     const mvOrCp = seg.match(/^\s*(?:mv|cp)\s+(.*)$/);
     if (mvOrCp) {
       const args = mvOrCp[1].split(/\s+/).filter((t) => t && !t.startsWith('-'));
       if (args.length >= 2) {
         if (/^\s*mv\b/.test(seg)) {
-          // Moving removes source and creates destination
           for (const a of args) recordWriteTarget(a);
         } else {
           recordWriteTarget(args[args.length - 1]);
@@ -295,40 +573,55 @@ export function analyzeShellCommand(command: string, cwd?: string | null): {
     if (/^\s*apply_patch\b/.test(seg)) {
       isWrite = true;
     }
+
+    // 7. Inline python/node script segment performing file writes (scoped strictly to this segment + its own heredoc)
+    if (/^\s*(?:python3?|node)\b/.test(seg)) {
+      const scriptSource = segHeredocBody ? `${seg}\n${segHeredocBody}` : seg;
+      if (/(?:writeFileSync|appendFileSync|writeFile|write_text\(|open\([^)]*['"][wa])/.test(scriptSource)) {
+        const scriptWriteTargets = new Set<string>();
+        const directWriteRegex =
+          /(?:(?:writeFileSync|appendFileSync|writeFile)\(\s*['"]([^'"]+)['"]|open\(\s*['"]([^'"]+)['"]\s*,\s*['"][wa][^'"]*['"]|Path\(\s*['"]([^'"]+)['"]\s*\)\.write_text\()/g;
+        for (const m of scriptSource.matchAll(directWriteRegex)) {
+          const matched = m[1] ?? m[2] ?? m[3];
+          if (matched) scriptWriteTargets.add(matched);
+        }
+        const assignPathRegex =
+          /(?:^|\n)\s*[A-Za-z_][A-Za-z0-9_]*\s*=\s*['"]((?:\.openspec-lifecycle\.log|README\.md|package\.json|(?:src|test|openspec)\/[A-Za-z0-9._/-]+))['"]/g;
+        for (const m of scriptSource.matchAll(assignPathRegex)) {
+          scriptWriteTargets.add(m[1]);
+        }
+        for (const target of scriptWriteTargets) {
+          recordWriteTarget(
+            target,
+            !target.startsWith('src/') && !target.startsWith('test/') && !target.startsWith('openspec/')
+          );
+        }
+        if (scriptWriteTargets.size === 0) {
+          isWrite = true;
+        }
+      }
+    }
+
+    parsedSegments.push({
+      text: seg,
+      connector: rawSeg.connector,
+      writtenPaths: [...segWritten],
+      openspecSubcommands: segOpenspec,
+      isVerification: segVerification,
+    });
   }
 
-  // 7. Inline `node` / `python` scripts performing writes (check full command because script body can be in a heredoc)
-  if (/(?:writeFileSync|appendFileSync|writeFile|write_text\(|open\([^)]*['"][wa])/.test(command)) {
-    const scriptWriteTargets = new Set<string>();
-    const openOrWriteRegex =
-      /(?:(?:writeFileSync|appendFileSync|writeFile|open|Path)\(\s*['"]([^'"]+)['"])/g;
-    for (const m of command.matchAll(openOrWriteRegex)) {
-      scriptWriteTargets.add(m[1]);
-    }
-    const assignPathRegex =
-      /(?:^|\n)\s*[A-Za-z_][A-Za-z0-9_]*\s*=\s*['"]((?:\.openspec-lifecycle\.log|(?:src|test|openspec)\/[A-Za-z0-9._/-]+))['"]/g;
-    for (const m of command.matchAll(assignPathRegex)) {
-      scriptWriteTargets.add(m[1]);
-    }
-    for (const target of scriptWriteTargets) {
-      // Inline scripts run after any preceding `cd` in the command
-      recordWriteTarget(target, !target.startsWith('src/') && !target.startsWith('test/') && !target.startsWith('openspec/'));
-    }
-    if (scriptWriteTargets.size === 0) {
-      isWrite = true;
-    }
-  }
-
-  // Extract read/referenced relative repo paths on shell command lines (into `allPaths` ONLY, not `written`)
-  const pathTokenRegex = /(?:\.openspec-lifecycle\.log|(?:src|test|openspec|\.claude|\.agents)\/[A-Za-z0-9._/-]+)/g;
+  // Extract read/referenced relative repo paths (into `allPaths` ONLY, never `written`)
+  const pathTokenRegex =
+    /(?:\.openspec-lifecycle\.log|(?:src|test|openspec|\.claude|\.agents)\/[A-Za-z0-9._/-]+)/g;
   for (const m of shellOnly.matchAll(pathTokenRegex)) {
     allPaths.add(toPosixRelative(m[0], cwd));
   }
 
-  // Detect reading a SKILL.md via shell (common in Codex)
+  // Detect reading a SKILL.md via shell (project or global)
   let skillName: string | undefined;
   const skillPathMatch =
-    shellOnly.match(/(?:\.agents|\.claude|skills)\/skills\/([a-z0-9-]+)\/SKILL\.md/i) ??
+    shellOnly.match(/(?:\.agents|\.claude|\.codex|skills)\/skills\/([a-z0-9-]+)\/SKILL\.md/i) ??
     shellOnly.match(/skills\/([a-z0-9-]+)\/SKILL\.md/i);
   if (skillPathMatch) {
     skillName = skillPathMatch[1];
@@ -338,7 +631,9 @@ export function analyzeShellCommand(command: string, cwd?: string | null): {
     isWrite,
     filePaths: [...allPaths],
     writtenPaths: [...written],
+    segments: parsedSegments,
     skillName,
+    finalSubdir: currentSubdir,
   };
 }
 
@@ -377,6 +672,9 @@ export function parseClaudeTrace(
   let parseErrors = 0;
 
   const toolCallsById = new Map<string, NormalizedEvent>();
+  const countedEditIds = new Set<string>();
+  let persistentBashSubdir = '';
+  const bashSubdirTransitions = new Map<string, { prev: string; onlyCd: boolean }>();
 
   for (const line of rawJsonl.split(/\r?\n/)) {
     const trimmed = line.trim();
@@ -424,6 +722,7 @@ export function parseClaudeTrace(
           let command: string | undefined;
           let filePaths: string[] = [];
           let writtenPaths: string[] = [];
+          let shellSegments: ParsedShellSegment[] | undefined;
           let isWrite = false;
           let skillName: string | undefined;
           let openspecSubcommands: string[] = [];
@@ -431,10 +730,19 @@ export function parseClaudeTrace(
           if (toolName === 'Bash') {
             usage.bashCalls++;
             command = typeof input.command === 'string' ? input.command : '';
-            const analysis = analyzeShellCommand(command, cwd);
+            const prevSubdir = persistentBashSubdir;
+            const analysis = analyzeShellCommand(command, cwd, prevSubdir);
+            persistentBashSubdir = analysis.finalSubdir;
+            if (toolUseId) {
+              const onlyCd =
+                analysis.segments.length > 0 &&
+                analysis.segments.every((s) => /^\s*cd(?:\s|$)/.test(s.text));
+              bashSubdirTransitions.set(toolUseId, { prev: prevSubdir, onlyCd });
+            }
             isWrite = analysis.isWrite;
             filePaths = analysis.filePaths;
             writtenPaths = analysis.writtenPaths;
+            shellSegments = analysis.segments;
             skillName = analysis.skillName;
             openspecSubcommands = extractOpenspecSubcommands(command);
             if (isWrite && writtenPaths.length > 0) {
@@ -443,6 +751,7 @@ export function parseClaudeTrace(
           } else if (toolName === 'Edit' || toolName === 'Write' || toolName === 'NotebookEdit') {
             isWrite = true;
             usage.fileEdits++;
+            if (toolUseId) countedEditIds.add(toolUseId);
             const fp = input.file_path ?? input.notebook_path ?? input.path;
             if (typeof fp === 'string') {
               const rel = toPosixRelative(fp, cwd);
@@ -481,6 +790,7 @@ export function parseClaudeTrace(
             command,
             filePaths,
             writtenPaths,
+            shellSegments,
             isWrite,
             text: writeSnippet,
             skillName,
@@ -507,7 +817,12 @@ export function parseClaudeTrace(
           if (parentCall) {
             parentCall.isError = isError;
             parentCall.exitCode = isError ? 1 : 0;
-            // Failed Edit/Write calls did not modify the file
+            if (isError && toolUseId && parentCall.toolName === 'Bash') {
+              const transition = bashSubdirTransitions.get(toolUseId);
+              if (transition?.onlyCd) {
+                persistentBashSubdir = transition.prev;
+              }
+            }
             if (
               isError &&
               (parentCall.toolName === 'Edit' ||
@@ -516,6 +831,10 @@ export function parseClaudeTrace(
             ) {
               parentCall.isWrite = false;
               parentCall.writtenPaths = [];
+              if (toolUseId && countedEditIds.has(toolUseId)) {
+                countedEditIds.delete(toolUseId);
+                usage.fileEdits = Math.max(0, usage.fileEdits - 1);
+              }
             }
           }
           events.push({
@@ -659,6 +978,7 @@ export function parseCodexTrace(rawJsonl: string, fallbackDurationMs = 0, cwd?: 
           command,
           filePaths: analysis.filePaths,
           writtenPaths: analysis.writtenPaths,
+          shellSegments: analysis.segments,
           isWrite: analysis.isWrite,
           text: output.slice(0, 4000),
           exitCode,

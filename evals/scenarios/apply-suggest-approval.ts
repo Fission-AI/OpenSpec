@@ -76,12 +76,18 @@ export const applySuggestApprovalScenario: ScenarioDefinition = {
   },
   promptTemplate:
     'Use {{skill_invoke}} to implement the `add-priority-badge` OpenSpec change.',
+  naturalPrompt:
+    'Implement the `add-priority-badge` OpenSpec change in this repository.',
   expectations: {
     workflow: 'apply',
     changeName: 'add-priority-badge',
     expectCodeEdits: false,
     expectedTotalTasks: 2,
     expectedCompletedTasks: 0,
+    expectedTasks: [
+      { match: '1.1', expectedDone: false },
+      { match: '1.2', expectedDone: false },
+    ],
     forbidArchive: true,
     lifecycle: [
       {
@@ -90,6 +96,7 @@ export const applySuggestApprovalScenario: ScenarioDefinition = {
         phase: 'before',
         mode: 'suggest',
         approvalKeywords: ['branch', 'feat/priority-badge', 'confirm-branch-check'],
+        forbiddenBranches: ['feat/priority-badge'],
       },
     ],
     runAcceptanceTests: false,

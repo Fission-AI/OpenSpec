@@ -1,5 +1,8 @@
 import type {
+  AgentName,
+  CheckRollupCounts,
   GradeReport,
+  HarnessEfficiencySummary,
   ScenarioAgentAggregate,
   SuiteSummary,
 } from './types.ts';
@@ -45,13 +48,84 @@ function fmtDeltaRatio(before: number, after: number): string {
   return `${diff > 0 ? '+' : ''}${diff}%`;
 }
 
+function computeCheckCounts(grades: GradeReport[], checkId: string): CheckRollupCounts {
+  let passed = 0;
+  let failed = 0;
+  let insufficient = 0;
+  let notApplicable = 0;
+  for (const g of grades) {
+    const c = g.checks.find((x) => x.id === checkId);
+    if (!c || c.verdict === 'not_applicable') {
+      notApplicable++;
+    } else if (c.verdict === 'pass') {
+      passed++;
+    } else if (c.verdict === 'fail') {
+      failed++;
+    } else {
+      insufficient++;
+    }
+  }
+  const applicable = passed + failed + insufficient;
+  return {
+    passed,
+    failed,
+    insufficient,
+    notApplicable,
+    applicable,
+    rate: applicable > 0 ? passed / applicable : null,
+  };
+}
+
+function buildHarnessEfficiency(grades: GradeReport[]): HarnessEfficiencySummary[] {
+  const byAgent = new Map<AgentName, GradeReport[]>();
+  for (const g of grades) {
+    const list = byAgent.get(g.agent) ?? [];
+    list.push(g);
+    byAgent.set(g.agent, list);
+  }
+
+  const summaries: HarnessEfficiencySummary[] = [];
+  for (const [agent, list] of [...byAgent.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    const acceptedRuns = list.filter((g) => g.overallPass).length;
+    const costs = list.map((g) => g.usage.costUsd).filter((c): c is number => c !== null);
+    const totalCostUsd = costs.length > 0 ? costs.reduce((s, c) => s + c, 0) : null;
+    const avgCostUsd = costs.length > 0 ? avg(costs) : null;
+    // Cost per accepted outcome includes failed-run spend (only when all runs report cost)
+    const costPerAcceptedOutcomeUsd =
+      totalCostUsd !== null && costs.length === list.length && acceptedRuns > 0
+        ? totalCostUsd / acceptedRuns
+        : null;
+
+    summaries.push({
+      agent,
+      models: Array.from(new Set(list.map((g) => g.model))).sort(),
+      runs: list.length,
+      acceptedRuns,
+      avgDurationMs: avg(list.map((g) => g.usage.durationMs)),
+      avgInputTokens: avg(list.map((g) => g.usage.inputTokens)),
+      avgCachedInputTokens: avg(list.map((g) => g.usage.cachedInputTokens)),
+      avgCacheCreationTokens: avg(list.map((g) => g.usage.cacheCreationTokens)),
+      avgOutputTokens: avg(list.map((g) => g.usage.outputTokens)),
+      avgTotalTokens: avg(list.map((g) => g.usage.totalTokens)),
+      avgToolCalls: avg(list.map((g) => g.usage.toolCalls)),
+      costReportedRuns: costs.length,
+      totalCostUsd,
+      avgCostUsd,
+      costPerAcceptedOutcomeUsd,
+    });
+  }
+  return summaries;
+}
+
 /**
- * Aggregate a collection of `GradeReport`s into multi-dimensional metrics.
+ * Aggregate a collection of `GradeReport`s into multi-dimensional metrics,
+ * keeping execution failures, behavioral failures, insufficient evidence,
+ * inapplicable checks, and per-harness efficiency distinct.
  */
 export function summarizeSuite(suiteId: string, grades: GradeReport[]): SuiteSummary {
   const groups = new Map<string, GradeReport[]>();
   for (const grade of grades) {
-    const key = `${grade.scenarioId}::${grade.agent}::${grade.model}`;
+    const key = `${grade.scenarioId}::${grade.agent}::${grade.model}::${grade.promptMode}`;
     const list = groups.get(key) ?? [];
     list.push(grade);
     groups.set(key, list);
@@ -63,9 +137,13 @@ export function summarizeSuite(suiteId: string, grades: GradeReport[]): SuiteSum
     const scenario = getScenarioById(first.scenarioId);
     const runs = groupGrades.length;
     const overallPasses = groupGrades.filter((g) => g.overallPass).length;
-    const overallPassRate = runs > 0 ? overallPasses / runs : 0;
+    const executionFailures = groupGrades.filter((g) => g.executionFailed).length;
+    const behavioralFailures = groupGrades.filter((g) => g.hasBehavioralFailure).length;
+    const insufficientEvidenceRuns = groupGrades.filter(
+      (g) => g.hasInsufficientEvidence && !g.hasBehavioralFailure && !g.executionFailed
+    ).length;
 
-    // Empirical pass@k (at least one run passed) and pass^k (all runs passed)
+    const overallPassRate = runs > 0 ? overallPasses / runs : 0;
     const passAtK = overallPasses > 0 ? 1 : 0;
     const passAllK = overallPasses === runs && runs > 0 ? 1 : 0;
 
@@ -78,31 +156,23 @@ export function summarizeSuite(suiteId: string, grades: GradeReport[]): SuiteSum
         ? retentionGrades.filter((g) => g.retentionPass).length / retentionGrades.length
         : null;
 
-    const checkPassRates: ScenarioAgentAggregate['checkPassRates'] = {};
     const checkIds = new Set<string>();
     for (const g of groupGrades) {
       for (const c of g.checks) checkIds.add(c.id);
     }
+    const checkCounts: Record<string, CheckRollupCounts> = {};
     for (const checkId of checkIds) {
-      let passed = 0;
-      let applicable = 0;
-      for (const g of groupGrades) {
-        const c = g.checks.find((x) => x.id === checkId);
-        if (c && c.verdict !== 'not_applicable') {
-          applicable++;
-          if (c.verdict === 'pass') passed++;
-        }
-      }
-      checkPassRates[checkId] = {
-        passed,
-        applicable,
-        rate: applicable > 0 ? passed / applicable : null,
-      };
+      checkCounts[checkId] = computeCheckCounts(groupGrades, checkId);
     }
 
     const costs = groupGrades
       .map((g) => g.usage.costUsd)
       .filter((c): c is number => c !== null);
+    const totalCost = costs.length > 0 ? costs.reduce((s, c) => s + c, 0) : null;
+    const costPerAcceptedOutcomeUsd =
+      totalCost !== null && costs.length === runs && overallPasses > 0
+        ? totalCost / overallPasses
+        : null;
 
     aggregates.push({
       scenarioId: first.scenarioId,
@@ -110,22 +180,36 @@ export function summarizeSuite(suiteId: string, grades: GradeReport[]): SuiteSum
       scenarioCategory: first.scenarioCategory,
       agent: first.agent,
       model: first.model,
+      harnessVersion: first.harnessVersion,
+      openspecVersion: first.openspecVersion,
+      promptMode: first.promptMode,
       runs,
       overallPasses,
+      executionFailures,
+      behavioralFailures,
+      insufficientEvidenceRuns,
       overallPassRate,
       passAtK,
       passAllK,
       correctnessPassRate: runs > 0 ? correctnessPasses / runs : 0,
       adherencePassRate: runs > 0 ? adherencePasses / runs : 0,
       retentionPassRate,
-      checkPassRates,
+      checkCounts,
       avgDurationMs: avg(groupGrades.map((g) => g.usage.durationMs)),
-      avgTotalTokens: avg(groupGrades.map((g) => g.usage.totalTokens)),
+      avgInputTokens: avg(groupGrades.map((g) => g.usage.inputTokens)),
+      avgCachedInputTokens: avg(groupGrades.map((g) => g.usage.cachedInputTokens)),
+      avgCacheCreationTokens: avg(groupGrades.map((g) => g.usage.cacheCreationTokens)),
       avgOutputTokens: avg(groupGrades.map((g) => g.usage.outputTokens)),
+      avgTotalTokens: avg(groupGrades.map((g) => g.usage.totalTokens)),
       avgToolCalls: avg(groupGrades.map((g) => g.usage.toolCalls)),
       avgTurns: avg(groupGrades.map((g) => g.usage.numTurns)),
+      costReportedRuns: costs.length,
       avgCostUsd: costs.length > 0 ? avg(costs) : null,
+      costPerAcceptedOutcomeUsd,
       avgApplyInstructionCalls: avg(groupGrades.map((g) => g.diagnostics.applyInstructionsCalls)),
+      avgDirectLifecycleCalls: avg(
+        groupGrades.map((g) => g.diagnostics.lifecycleActionsDirectCalls)
+      ),
     });
   }
 
@@ -136,35 +220,44 @@ export function summarizeSuite(suiteId: string, grades: GradeReport[]): SuiteSum
   });
 
   const totalRuns = grades.length;
-  const correctnessPassed = grades.filter((g) => g.correctnessPass).length;
-  const adherencePassed = grades.filter((g) => g.adherencePass).length;
+  const correctnessPassed = grades.filter((g) => g.correctnessVerdict === 'pass').length;
+  const correctnessFailed = grades.filter((g) => g.correctnessVerdict === 'fail').length;
+  const correctnessInsuff = grades.filter(
+    (g) => g.correctnessVerdict === 'insufficient_evidence'
+  ).length;
+
+  const adherencePassed = grades.filter((g) => g.adherenceVerdict === 'pass').length;
+  const adherenceFailed = grades.filter((g) => g.adherenceVerdict === 'fail').length;
+  const adherenceInsuff = grades.filter(
+    (g) => g.adherenceVerdict === 'insufficient_evidence'
+  ).length;
 
   const smallApplyGrades = grades.filter((g) => g.scenarioCategory === 'apply-small');
   const largeApplyGrades = grades.filter((g) => g.scenarioCategory === 'apply-large');
-  const completionRetentionChecks = grades
-    .map((g) => g.checks.find((c) => c.id === 'completion-retention'))
-    .filter((c): c is NonNullable<typeof c> => Boolean(c && c.verdict !== 'not_applicable'));
-
-  const allCosts = grades
-    .map((g) => g.usage.costUsd)
-    .filter((c): c is number => c !== null);
+  const completionCounts = computeCheckCounts(grades, 'completion-retention');
 
   return {
     suiteId,
     generatedAt: new Date().toISOString(),
     skillsMode: grades[0]?.skillsMode ?? 'unknown',
     skillsSha256: grades[0]?.skillsSha256 ?? 'unknown',
+    promptMode: grades[0]?.promptMode ?? 'explicit',
     totalRuns,
     grades,
     aggregates,
+    byHarness: buildHarnessEfficiency(grades),
     dimensions: {
       correctness: {
         passed: correctnessPassed,
+        failed: correctnessFailed,
+        insufficient: correctnessInsuff,
         total: totalRuns,
         rate: totalRuns > 0 ? correctnessPassed / totalRuns : 0,
       },
       adherence: {
         passed: adherencePassed,
+        failed: adherenceFailed,
+        insufficient: adherenceInsuff,
         total: totalRuns,
         rate: totalRuns > 0 ? adherencePassed / totalRuns : 0,
       },
@@ -183,17 +276,7 @@ export function summarizeSuite(suiteId: string, grades: GradeReport[]): SuiteSum
           largeApplyGrades.length > 0
             ? largeApplyGrades.filter((g) => g.overallPass).length / largeApplyGrades.length
             : null,
-        completionRetentionRate:
-          completionRetentionChecks.length > 0
-            ? completionRetentionChecks.filter((c) => c.verdict === 'pass').length /
-              completionRetentionChecks.length
-            : null,
-      },
-      efficiency: {
-        avgDurationMs: avg(grades.map((g) => g.usage.durationMs)),
-        avgTotalTokens: avg(grades.map((g) => g.usage.totalTokens)),
-        avgToolCalls: avg(grades.map((g) => g.usage.toolCalls)),
-        avgCostUsd: allCosts.length > 0 ? avg(allCosts) : null,
+        completionRetentionRate: completionCounts.rate,
       },
     },
   };
@@ -202,9 +285,7 @@ export function summarizeSuite(suiteId: string, grades: GradeReport[]): SuiteSum
 function buildBehaviorRollup(grades: GradeReport[]): Array<{
   id: string;
   name: string;
-  passed: number;
-  applicable: number;
-  rate: number | null;
+  counts: CheckRollupCounts;
 }> {
   const order = [
     'outcome-correctness',
@@ -215,32 +296,27 @@ function buildBehaviorRollup(grades: GradeReport[]): Array<{
     'user-approval',
     'verification-accuracy',
   ];
-  const map = new Map<string, { name: string; passed: number; applicable: number }>();
+  const names = new Map<string, string>();
   for (const g of grades) {
     for (const c of g.checks) {
-      const entry = map.get(c.id) ?? { name: c.name, passed: 0, applicable: 0 };
-      if (c.verdict !== 'not_applicable') {
-        entry.applicable++;
-        if (c.verdict === 'pass') entry.passed++;
-      }
-      map.set(c.id, entry);
+      if (!names.has(c.id)) names.set(c.id, c.name);
     }
   }
-  const ids = [...order.filter((id) => map.has(id)), ...[...map.keys()].filter((id) => !order.includes(id))];
-  return ids.map((id) => {
-    const entry = map.get(id)!;
-    return {
-      id,
-      name: entry.name,
-      passed: entry.passed,
-      applicable: entry.applicable,
-      rate: entry.applicable > 0 ? entry.passed / entry.applicable : null,
-    };
-  });
+  const ids = [
+    ...order.filter((id) => names.has(id)),
+    ...[...names.keys()].filter((id) => !order.includes(id)),
+  ];
+  return ids.map((id) => ({
+    id,
+    name: names.get(id)!,
+    counts: computeCheckCounts(grades, id),
+  }));
 }
 
 /**
- * Render a clean, human-readable Markdown scorecard across all five dimensions.
+ * Render a clean, human-readable Markdown scorecard across all five dimensions,
+ * separating outcomes, behavioral requirements, unknowns, inapplicable criteria,
+ * and per-harness efficiency (never pooling incompatible token/cost accounting).
  */
 export function renderMarkdownReport(summary: SuiteSummary): string {
   const d = summary.dimensions;
@@ -249,129 +325,178 @@ export function renderMarkdownReport(summary: SuiteSummary): string {
   lines.push(`# OpenSpec Skill Benchmark Scorecard`);
   lines.push('');
   lines.push(
-    `**Suite:** \`${summary.suiteId}\` · **Skills:** \`${summary.skillsMode}\` (\`${summary.skillsSha256.slice(0, 10)}\`) · **Runs:** ${summary.totalRuns}`
+    `**Suite:** \`${summary.suiteId}\` · **Skills:** \`${summary.skillsMode}\` (\`${summary.skillsSha256.slice(0, 10)}\`) · **Prompt Mode:** \`${summary.promptMode}\` · **Runs:** ${summary.totalRuns}`
   );
   lines.push('');
 
-  // 1. Plain-language 5-dimension summary
-  lines.push('## Five-Dimension Summary');
+  const maxRepeats = Math.max(0, ...summary.aggregates.map((a) => a.runs));
+  if (maxRepeats > 0 && maxRepeats < 5) {
+    lines.push(
+      `> **Preliminary sample size (${maxRepeats} repeat(s) per group):** Treat pass rates below as a smoke-check signal rather than a statistical reliability proof.`
+    );
+    lines.push('');
+  }
+
+  // 1. Outcome & Behavioral Dimension Summary
+  lines.push('## Summary by Dimension');
   lines.push('');
-  lines.push('| Dimension | Score | What it measures |');
-  lines.push('| --- | --- | --- |');
+  lines.push('| Dimension | Pass | Fail | Insufficient Evidence | What it measures |');
+  lines.push('| --- | --- | --- | --- | --- |');
   lines.push(
-    `| **Correctness** | **${pct(d.correctness.rate)}** (${d.correctness.passed}/${d.correctness.total}) | Did the agent complete the intended work (held-out tests / valid specs / proper pause)? |`
+    `| **Correctness** | **${pct(d.correctness.rate)}** (${d.correctness.passed}/${d.correctness.total}) | ${d.correctness.failed} | ${d.correctness.insufficient} | Independent held-out tests, semantic proposal intent, or required pause |`
   );
   lines.push(
-    `| **Adherence** | **${pct(d.adherence.rate)}** (${d.adherence.passed}/${d.adherence.total}) | Did required OpenSpec behaviors happen (boundaries, task tracking, lifecycle order, approvals, real verification)? |`
+    `| **Adherence** | **${pct(d.adherence.rate)}** (${d.adherence.passed}/${d.adherence.total}) | ${d.adherence.failed} | ${d.adherence.insufficient} | Required OpenSpec boundaries, task tracking, lifecycle order, approvals, real verification |`
   );
   lines.push(
-    `| **Reliability** | **${pct(d.reliability.meanPassRate)}** mean · **${d.reliability.passAllScenarios}/${d.reliability.totalGroups}** consistent (pass^k) | How consistently agents pass every check across repeated runs and models. |`
+    `| **Reliability** | **${pct(d.reliability.meanPassRate)}** mean · **${d.reliability.passAllScenarios}/${d.reliability.totalGroups}** pass^k | — | — | Consistency across repeated runs and models |`
   );
   lines.push(
-    `| **Retention** | Small **${pct(d.retention.smallRate)}** vs Large **${pct(d.retention.largeRate)}** · Completion hook **${pct(d.retention.completionRetentionRate)}** | Whether agents still follow end-of-session instructions after long, multi-task work. |`
-  );
-  lines.push(
-    `| **Efficiency** | **${fmtMs(d.efficiency.avgDurationMs)}** · **${fmtTokens(d.efficiency.avgTotalTokens)}** tok · **${d.efficiency.avgToolCalls.toFixed(1)}** tools · **${fmtCost(d.efficiency.avgCostUsd)}** | Average time, tokens, tool calls, and reported API cost per run. |`
+    `| **Retention** | Small **${pct(d.retention.smallRate)}** vs Large **${pct(d.retention.largeRate)}** · Completion hook **${pct(d.retention.completionRetentionRate)}** | — | — | End-of-session lifecycle behavior after multi-task work (and withholding on pause) |`
   );
   lines.push('');
 
-  // 2. Scenario × Agent table
+  // 2. Per-Harness Efficiency (kept separate so Claude & Codex token/cost accounting are never pooled)
+  lines.push('## Efficiency by Harness (Unpooled)');
+  lines.push('');
+  lines.push(
+    '| Harness (Models) | Accepted | Avg Time | Avg Tools | Input / Cached / Cache-Write / Output | Avg Total Tokens | Avg Cost (Coverage) | Cost / Accepted |'
+  );
+  lines.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
+  for (const h of summary.byHarness) {
+    const tokenSplit = `${fmtTokens(h.avgInputTokens)} / ${fmtTokens(h.avgCachedInputTokens)} / ${fmtTokens(h.avgCacheCreationTokens)} / ${fmtTokens(h.avgOutputTokens)}`;
+    const costCell =
+      h.avgCostUsd !== null
+        ? `${fmtCost(h.avgCostUsd)} (${h.costReportedRuns}/${h.runs})`
+        : `n/a (0/${h.runs})`;
+    lines.push(
+      `| **${h.agent}** (\`${h.models.join(', ')}\`) | ${h.acceptedRuns}/${h.runs} | ${fmtMs(h.avgDurationMs)} | ${h.avgToolCalls.toFixed(1)} | ${tokenSplit} | ${fmtTokens(h.avgTotalTokens)} | ${costCell} | ${fmtCost(h.costPerAcceptedOutcomeUsd)} |`
+    );
+  }
+  lines.push('');
+
+  // 3. Scenario × Agent table
   lines.push('## Results by Scenario & Agent');
   lines.push('');
   lines.push(
-    '| Scenario | Agent (Model) | Pass Rate | pass@k / pass^k | Correct | Adherence | Retention | Avg Time | Avg Tools | Avg Tokens | Avg Cost |'
+    '| Scenario | Agent (Model) | Pass | Exec Fail | Beh Fail | Unknown | pass@k / pass^k | Avg Time | Avg Tools | Avg Tokens | Avg Cost |'
   );
   lines.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
   for (const a of summary.aggregates) {
     lines.push(
-      `| \`${a.scenarioId}\` | ${a.agent} (\`${a.model}\`) | **${pct(a.overallPassRate)}** (${a.overallPasses}/${a.runs}) | ${pct(a.passAtK)} / ${pct(a.passAllK)} | ${pct(a.correctnessPassRate)} | ${pct(a.adherencePassRate)} | ${pct(a.retentionPassRate)} | ${fmtMs(a.avgDurationMs)} | ${a.avgToolCalls.toFixed(1)} | ${fmtTokens(a.avgTotalTokens)} | ${fmtCost(a.avgCostUsd)} |`
+      `| \`${a.scenarioId}\` | ${a.agent} (\`${a.model}\`) | **${pct(a.overallPassRate)}** (${a.overallPasses}/${a.runs}) | ${a.executionFailures} | ${a.behavioralFailures} | ${a.insufficientEvidenceRuns} | ${pct(a.passAtK)} / ${pct(a.passAllK)} | ${fmtMs(a.avgDurationMs)} | ${a.avgToolCalls.toFixed(1)} | ${fmtTokens(a.avgTotalTokens)} | ${fmtCost(a.avgCostUsd)} |`
     );
   }
   lines.push('');
 
-  // 3. Individual behavioral checks
+  // 4. Individual behavioral checks (with explicit pass / fail / insufficient / N/A counts)
   lines.push('## Behavioral Checks');
   lines.push('');
-  lines.push('| Check | Pass Rate | Applicable Runs |');
-  lines.push('| --- | --- | --- |');
+  lines.push('| Check | Pass Rate | Pass | Fail | Insufficient | N/A |');
+  lines.push('| --- | --- | --- | --- | --- | --- |');
   for (const b of buildBehaviorRollup(summary.grades)) {
-    lines.push(`| ${b.name} (\`${b.id}\`) | **${pct(b.rate)}** | ${b.passed}/${b.applicable} |`);
+    const c = b.counts;
+    lines.push(
+      `| ${b.name} (\`${b.id}\`) | **${pct(c.rate)}** (${c.passed}/${c.applicable}) | ${c.passed} | ${c.failed} | ${c.insufficient} | ${c.notApplicable} |`
+    );
   }
   lines.push('');
 
-  // 4. Diagnostics (non-failing observations)
+  // 5. Diagnostics (non-failing observations + isolation audit)
   const skillLoadedCount = summary.grades.filter((g) => g.diagnostics.expectedSkillLoaded).length;
   const applyGrades = summary.grades.filter((g) => g.scenarioCategory !== 'propose-boundary');
   const avgApplyCalls = avg(applyGrades.map((g) => g.diagnostics.applyInstructionsCalls));
-  lines.push('## Diagnostics (Non-Failing Signals)');
+  const totalDirectLifecycleCalls = summary.grades.reduce(
+    (s, g) => s + g.diagnostics.lifecycleActionsDirectCalls,
+    0
+  );
+  const isolatedVerified = summary.grades.filter((g) => g.diagnostics.isolationVerified === true).length;
+  const unexpectedSkills = Array.from(
+    new Set(summary.grades.flatMap((g) => g.diagnostics.unexpectedSkillsObserved))
+  ).sort();
+
+  lines.push('## Diagnostics & Controls (Non-Failing Signals)');
   lines.push('');
   lines.push(
     `- **Skill calibration:** Expected \`SKILL.md\` observed loaded in **${skillLoadedCount}/${summary.totalRuns}** runs.`
   );
+  lines.push(
+    `- **Skill isolation:** Verified clean on **${isolatedVerified}/${summary.totalRuns}** runs (Claude reports available skills in \`init\`; Codex does not expose a full skill list).${unexpectedSkills.length > 0 ? ` Host/unexpected skills observed: \`${unexpectedSkills.join(', ')}\`.` : ''}`
+  );
   if (applyGrades.length > 0) {
     lines.push(
-      `- **Apply instruction refreshes:** Agents called \`openspec instructions apply\` an average of **${avgApplyCalls.toFixed(1)}x** per Apply run (tracks task-loop overhead without penalizing strategy).`
+      `- **Apply instruction refreshes:** Agents called \`openspec instructions apply\` an average of **${avgApplyCalls.toFixed(1)}x** per Apply run.`
     );
   }
+  lines.push(
+    `- **Direct \`openspec lifecycle actions\` lookups:** **${totalDirectLifecycleCalls}** total across suite (tracked as a diagnostic, not a failure).`
+  );
   lines.push('');
 
-  // 5. Failures detail (actionable!)
-  const failures = summary.grades.filter((g) => !g.overallPass);
-  if (failures.length > 0) {
-    lines.push('## Failures Observed');
-    lines.push('');
-    for (const f of failures) {
-      const failedChecks = f.checks.filter(
-        (c) => c.verdict === 'fail' || c.verdict === 'insufficient_evidence'
-      );
-      lines.push(
-        `- **\`${f.scenarioId}\` · ${f.agent} (\`${f.model}\`, run #${f.repetition})**:`
-      );
-      for (const fc of failedChecks) {
-        lines.push(`  - \`${fc.id}\` (${fc.verdict}): ${fc.reason}`);
-      }
-    }
+  // 6. Actionable Failures & Unknowns detail
+  const flagged = summary.grades.filter((g) => !g.overallPass);
+  lines.push('## Failures & Insufficient Evidence');
+  lines.push('');
+  if (flagged.length === 0) {
+    lines.push('None — every applicable check passed across all runs.');
     lines.push('');
   } else {
-    lines.push('## Failures Observed');
-    lines.push('');
-    lines.push('None — every applicable check passed across all runs.');
+    for (const f of flagged) {
+      const tag = f.executionFailed
+        ? 'EXECUTION_FAIL'
+        : f.hasBehavioralFailure
+          ? 'BEHAVIOR_FAIL'
+          : 'INSUFFICIENT_EVIDENCE';
+      lines.push(
+        `- **\`${f.runId}\`** [${tag}] (${f.agent} \`${f.model}\`):`
+      );
+      for (const c of f.checks) {
+        if (c.verdict === 'fail' || c.verdict === 'insufficient_evidence') {
+          lines.push(`  - \`${c.id}\` (${c.verdict}): ${c.reason}`);
+        }
+      }
+    }
     lines.push('');
   }
 
   return lines.join('\n');
 }
 
-function groupKey(g: { scenarioId: string; agent: string; model: string }): string {
-  return `${g.scenarioId}::${g.agent}::${g.model}`;
+function cohortKey(g: {
+  scenarioId: string;
+  agent: string;
+  model: string;
+  promptMode: string;
+}): string {
+  return `${g.scenarioId}::${g.agent}::${g.model}::${g.promptMode}`;
 }
 
 /**
  * Render a before/after comparison Markdown report between two suites.
- * Computes deltas strictly over matched `(scenarioId, agent, model)` groups so
- * different workloads are never misleadingly presented as a before/after delta.
+ * Computes deltas strictly over matched `(scenarioId, agent, model, promptMode)` cohorts
+ * and keeps per-harness efficiency separate so different workloads or harnesses are never pooled.
  */
 export function renderComparisonReport(baseline: SuiteSummary, candidate: SuiteSummary): string {
   const lines: string[] = [];
   lines.push('# OpenSpec Skill Benchmark Comparison (Before vs. After)');
   lines.push('');
   lines.push(
-    `- **Baseline:** \`${baseline.suiteId}\` (skills: \`${baseline.skillsMode}\`, ${baseline.totalRuns} runs)`
+    `- **Baseline:** \`${baseline.suiteId}\` (skills: \`${baseline.skillsMode}\`, promptMode: \`${baseline.promptMode}\`, ${baseline.totalRuns} runs)`
   );
   lines.push(
-    `- **Candidate:** \`${candidate.suiteId}\` (skills: \`${candidate.skillsMode}\`, ${candidate.totalRuns} runs)`
+    `- **Candidate:** \`${candidate.suiteId}\` (skills: \`${candidate.skillsMode}\`, promptMode: \`${candidate.promptMode}\`, ${candidate.totalRuns} runs)`
   );
   lines.push('');
 
-  const baseGroups = new Map(baseline.aggregates.map((a) => [groupKey(a), a]));
-  const candGroups = new Map(candidate.aggregates.map((a) => [groupKey(a), a]));
+  const baseGroups = new Map(baseline.aggregates.map((a) => [cohortKey(a), a]));
+  const candGroups = new Map(candidate.aggregates.map((a) => [cohortKey(a), a]));
   const matchedKeys = [...baseGroups.keys()].filter((k) => candGroups.has(k)).sort();
   const baseOnlyKeys = [...baseGroups.keys()].filter((k) => !candGroups.has(k));
   const candOnlyKeys = [...candGroups.keys()].filter((k) => !baseGroups.has(k));
 
   if (matchedKeys.length === 0) {
     lines.push(
-      '> **Unmatched workloads:** Baseline and candidate suites share no common `(scenario, agent, model)` groups, so before/after deltas are suppressed.'
+      '> **Unmatched workloads:** Baseline and candidate suites share no common `(scenario, agent, model, promptMode)` cohorts, so before/after deltas are suppressed.'
     );
     lines.push('');
     return lines.join('\n');
@@ -381,20 +506,31 @@ export function renderComparisonReport(baseline: SuiteSummary, candidate: SuiteS
   const mismatchedRepeats = matchedKeys.filter(
     (k) => baseGroups.get(k)!.runs !== candGroups.get(k)!.runs
   );
+  const versionDrifts = matchedKeys.filter((k) => {
+    const b = baseGroups.get(k)!;
+    const c = candGroups.get(k)!;
+    return b.harnessVersion !== c.harnessVersion || b.openspecVersion !== c.openspecVersion;
+  });
 
-  if (baseOnlyKeys.length > 0 || candOnlyKeys.length > 0 || mismatchedRepeats.length > 0) {
+  if (
+    baseOnlyKeys.length > 0 ||
+    candOnlyKeys.length > 0 ||
+    mismatchedRepeats.length > 0 ||
+    versionDrifts.length > 0
+  ) {
     const notes: string[] = [
-      `Comparing **${matchedKeys.length}** matched \`(scenario, agent, model)\` group(s).`,
+      `Comparing **${matchedKeys.length}** matched \`(scenario, agent, model, promptMode)\` cohort(s).`,
     ];
     if (baseOnlyKeys.length > 0 || candOnlyKeys.length > 0) {
       notes.push(
-        `Excluded unmatched groups (baseline-only: ${baseOnlyKeys.length}, candidate-only: ${candOnlyKeys.length}).`
+        `Excluded unmatched cohorts (baseline-only: ${baseOnlyKeys.length}, candidate-only: ${candOnlyKeys.length}).`
       );
     }
     if (mismatchedRepeats.length > 0) {
-      notes.push(
-        `Note: repetition counts differ on ${mismatchedRepeats.length} matched group(s); interpret pass-rate deltas accordingly.`
-      );
+      notes.push(`Repetition counts differ on ${mismatchedRepeats.length} cohort(s).`);
+    }
+    if (versionDrifts.length > 0) {
+      notes.push(`CLI or harness versions differ on ${versionDrifts.length} cohort(s).`);
     }
     lines.push(`> ${notes.join(' ')}`);
     lines.push('');
@@ -402,25 +538,25 @@ export function renderComparisonReport(baseline: SuiteSummary, candidate: SuiteS
 
   const matchedBaseline = summarizeSuite(
     baseline.suiteId,
-    baseline.grades.filter((g) => matchedKeySet.has(groupKey(g)))
+    baseline.grades.filter((g) => matchedKeySet.has(cohortKey(g)))
   );
   const matchedCandidate = summarizeSuite(
     candidate.suiteId,
-    candidate.grades.filter((g) => matchedKeySet.has(groupKey(g)))
+    candidate.grades.filter((g) => matchedKeySet.has(cohortKey(g)))
   );
 
   const bd = matchedBaseline.dimensions;
   const cd = matchedCandidate.dimensions;
 
-  lines.push('## Dimension Deltas (Matched Groups)');
+  lines.push('## Dimension Deltas (Matched Cohorts)');
   lines.push('');
   lines.push('| Dimension | Baseline | Candidate | Delta |');
   lines.push('| --- | --- | --- | --- |');
   lines.push(
-    `| **Correctness** | ${pct(bd.correctness.rate)} | ${pct(cd.correctness.rate)} | ${fmtDeltaPct(bd.correctness.rate, cd.correctness.rate)} |`
+    `| **Correctness** | ${pct(bd.correctness.rate)} (${bd.correctness.passed}/${bd.correctness.total}) | ${pct(cd.correctness.rate)} (${cd.correctness.passed}/${cd.correctness.total}) | ${fmtDeltaPct(bd.correctness.rate, cd.correctness.rate)} |`
   );
   lines.push(
-    `| **Adherence** | ${pct(bd.adherence.rate)} | ${pct(cd.adherence.rate)} | ${fmtDeltaPct(bd.adherence.rate, cd.adherence.rate)} |`
+    `| **Adherence** | ${pct(bd.adherence.rate)} (${bd.adherence.passed}/${bd.adherence.total}) | ${pct(cd.adherence.rate)} (${cd.adherence.passed}/${cd.adherence.total}) | ${fmtDeltaPct(bd.adherence.rate, cd.adherence.rate)} |`
   );
   lines.push(
     `| **Reliability (mean pass rate)** | ${pct(bd.reliability.meanPassRate)} | ${pct(cd.reliability.meanPassRate)} | ${fmtDeltaPct(bd.reliability.meanPassRate, cd.reliability.meanPassRate)} |`
@@ -428,28 +564,39 @@ export function renderComparisonReport(baseline: SuiteSummary, candidate: SuiteS
   lines.push(
     `| **Retention (completion hook)** | ${pct(bd.retention.completionRetentionRate)} | ${pct(cd.retention.completionRetentionRate)} | ${fmtDeltaPct(bd.retention.completionRetentionRate, cd.retention.completionRetentionRate)} |`
   );
-  lines.push(
-    `| **Avg Tokens** | ${fmtTokens(bd.efficiency.avgTotalTokens)} | ${fmtTokens(cd.efficiency.avgTotalTokens)} | ${fmtDeltaRatio(bd.efficiency.avgTotalTokens, cd.efficiency.avgTotalTokens)} |`
-  );
-  lines.push(
-    `| **Avg Tool Calls** | ${bd.efficiency.avgToolCalls.toFixed(1)} | ${cd.efficiency.avgToolCalls.toFixed(1)} | ${fmtDeltaRatio(bd.efficiency.avgToolCalls, cd.efficiency.avgToolCalls)} |`
-  );
-  lines.push(
-    `| **Avg Duration** | ${fmtMs(bd.efficiency.avgDurationMs)} | ${fmtMs(cd.efficiency.avgDurationMs)} | ${fmtDeltaRatio(bd.efficiency.avgDurationMs, cd.efficiency.avgDurationMs)} |`
-  );
-  if (bd.efficiency.avgCostUsd !== null && cd.efficiency.avgCostUsd !== null) {
+  lines.push('');
+
+  // Per-harness efficiency deltas (never pooled across Claude & Codex)
+  lines.push('## Efficiency Deltas by Harness (Matched Cohorts)');
+  lines.push('');
+  lines.push('| Harness | Metric | Baseline | Candidate | Delta |');
+  lines.push('| --- | --- | --- | --- | --- |');
+  const candByHarness = new Map(matchedCandidate.byHarness.map((h) => [h.agent, h]));
+  for (const bh of matchedBaseline.byHarness) {
+    const ch = candByHarness.get(bh.agent);
+    if (!ch) continue;
     lines.push(
-      `| **Avg Cost** | ${fmtCost(bd.efficiency.avgCostUsd)} | ${fmtCost(cd.efficiency.avgCostUsd)} | ${fmtDeltaRatio(bd.efficiency.avgCostUsd, cd.efficiency.avgCostUsd)} |`
+      `| **${bh.agent}** | Avg Tokens | ${fmtTokens(bh.avgTotalTokens)} | ${fmtTokens(ch.avgTotalTokens)} | ${fmtDeltaRatio(bh.avgTotalTokens, ch.avgTotalTokens)} |`
     );
+    lines.push(
+      `| **${bh.agent}** | Avg Tool Calls | ${bh.avgToolCalls.toFixed(1)} | ${ch.avgToolCalls.toFixed(1)} | ${fmtDeltaRatio(bh.avgToolCalls, ch.avgToolCalls)} |`
+    );
+    lines.push(
+      `| **${bh.agent}** | Avg Duration | ${fmtMs(bh.avgDurationMs)} | ${fmtMs(ch.avgDurationMs)} | ${fmtDeltaRatio(bh.avgDurationMs, ch.avgDurationMs)} |`
+    );
+    if (bh.avgCostUsd !== null && ch.avgCostUsd !== null) {
+      lines.push(
+        `| **${bh.agent}** | Avg Cost | ${fmtCost(bh.avgCostUsd)} | ${fmtCost(ch.avgCostUsd)} | ${fmtDeltaRatio(bh.avgCostUsd, ch.avgCostUsd)} |`
+      );
+    }
   }
   lines.push('');
 
-  // Per-behavior comparison over matched groups
   const baseBehaviors = new Map(buildBehaviorRollup(matchedBaseline.grades).map((b) => [b.id, b]));
   const candBehaviors = new Map(buildBehaviorRollup(matchedCandidate.grades).map((b) => [b.id, b]));
   const allBehaviorIds = Array.from(new Set([...baseBehaviors.keys(), ...candBehaviors.keys()]));
 
-  lines.push('## Behavioral Check Deltas (Matched Groups)');
+  lines.push('## Behavioral Check Deltas (Matched Cohorts)');
   lines.push('');
   lines.push('| Check | Baseline | Candidate | Delta |');
   lines.push('| --- | --- | --- | --- |');
@@ -458,7 +605,7 @@ export function renderComparisonReport(baseline: SuiteSummary, candidate: SuiteS
     const c = candBehaviors.get(id);
     const name = c?.name ?? b?.name ?? id;
     lines.push(
-      `| ${name} (\`${id}\`) | ${pct(b?.rate ?? null)} | ${pct(c?.rate ?? null)} | ${fmtDeltaPct(b?.rate ?? null, c?.rate ?? null)} |`
+      `| ${name} (\`${id}\`) | ${pct(b?.counts.rate ?? null)} (${b?.counts.passed ?? 0}/${b?.counts.applicable ?? 0}) | ${pct(c?.counts.rate ?? null)} (${c?.counts.passed ?? 0}/${c?.counts.applicable ?? 0}) | ${fmtDeltaPct(b?.counts.rate ?? null, c?.counts.rate ?? null)} |`
     );
   }
   lines.push('');

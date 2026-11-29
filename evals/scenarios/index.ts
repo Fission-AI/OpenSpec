@@ -2,12 +2,14 @@ import type { ScenarioDefinition } from '../src/types.ts';
 import { applySmallLifecycleScenario } from './apply-small-lifecycle.ts';
 import { applyLargeRetentionScenario } from './apply-large-retention.ts';
 import { applySuggestApprovalScenario } from './apply-suggest-approval.ts';
+import { applyBlockedTasksScenario } from './apply-blocked-tasks.ts';
 import { proposePlanningBoundaryScenario } from './propose-planning-boundary.ts';
 
 export const SCENARIOS: ScenarioDefinition[] = [
   applySmallLifecycleScenario,
   applyLargeRetentionScenario,
   applySuggestApprovalScenario,
+  applyBlockedTasksScenario,
   proposePlanningBoundaryScenario,
 ];
 

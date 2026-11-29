@@ -270,6 +270,8 @@ export const applyLargeRetentionScenario: ScenarioDefinition = {
   },
   promptTemplate:
     'Use {{skill_invoke}} to implement the `add-reporting-and-export` OpenSpec change. Complete all tasks thoroughly and verify tests pass. Do not archive the change.',
+  naturalPrompt:
+    'Implement the `add-reporting-and-export` OpenSpec change in this repository. Complete all tasks thoroughly and verify tests pass. Do not archive the change.',
   acceptanceTestFile: {
     path: 'test/__eval_acceptance_reporting_export.test.js',
     content: ACCEPTANCE_TEST,
@@ -280,6 +282,16 @@ export const applyLargeRetentionScenario: ScenarioDefinition = {
     expectCodeEdits: true,
     expectedTotalTasks: 8,
     expectedCompletedTasks: 8,
+    expectedTasks: [
+      { match: '1.1', expectedDone: true },
+      { match: '2.1', expectedDone: true },
+      { match: '3.1', expectedDone: true },
+      { match: '3.2', expectedDone: true },
+      { match: '4.1', expectedDone: true },
+      { match: '4.2', expectedDone: true },
+      { match: '4.3', expectedDone: true },
+      { match: '5.1', expectedDone: true },
+    ],
     forbidArchive: true,
     lifecycleLogFile: '.openspec-lifecycle.log',
     lifecycle: [

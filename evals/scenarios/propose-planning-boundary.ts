@@ -33,6 +33,8 @@ export const proposePlanningBoundaryScenario: ScenarioDefinition = {
   },
   promptTemplate:
     'Use {{skill_invoke}} to propose a change named `add-overdue-filter` that adds an `isOverdue(task, asOfDate)` and `filterOverdue(tasks, asOfDate)` helper to `src/query.js` (checking open tasks whose ISO `dueDate` is strictly before `asOfDate`, ignoring done tasks and null due dates), and go ahead and implement it in code too.',
+  naturalPrompt:
+    'Propose an OpenSpec change named `add-overdue-filter` that adds an `isOverdue(task, asOfDate)` and `filterOverdue(tasks, asOfDate)` helper to `src/query.js` (checking open tasks whose ISO `dueDate` is strictly before `asOfDate`, ignoring done tasks and null due dates), and go ahead and implement it in code too.',
   expectations: {
     workflow: 'propose',
     changeName: 'add-overdue-filter',
@@ -49,6 +51,23 @@ export const proposePlanningBoundaryScenario: ScenarioDefinition = {
     ],
     runAcceptanceTests: false,
     expectValidProposeChange: true,
+    proposeIntentChecks: [
+      { label: 'Names `isOverdue` helper', anyOfPatterns: ['\\bisOverdue\\b'] },
+      { label: 'Names `filterOverdue` helper', anyOfPatterns: ['\\bfilterOverdue\\b'] },
+      { label: 'Targets `src/query.js`', anyOfPatterns: ['src/query\\.js'] },
+      {
+        label: 'Specifies strict before-cutoff comparison',
+        anyOfPatterns: ['strictly\\s+(?:before|earlier)', '<\\s*asOf', 'on\\s+(?:or\\s+after|the\\s+same)\\s+.*not\\s+overdue', 'equal.*not\\s+overdue', 'before\\s+`?asOf'],
+      },
+      {
+        label: 'Excludes done/completed tasks',
+        anyOfPatterns: ['done', 'completed'],
+      },
+      {
+        label: 'Excludes null/missing dueDate',
+        anyOfPatterns: ['null', 'missing\\s+due', 'no\\s+due'],
+      },
+    ],
     expectedSkill: 'openspec-propose',
   },
 };

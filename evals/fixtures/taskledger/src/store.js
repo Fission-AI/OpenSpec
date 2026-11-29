@@ -53,9 +53,15 @@ export class TaskStore {
       throw new Error(`Invalid priority: ${priority}`);
     }
 
-    const id = input.id ?? `T-${String(this.nextId++).padStart(3, '0')}`;
-    if (this.tasks.has(id)) {
-      throw new Error(`Duplicate task id: ${id}`);
+    let id = input.id;
+    if (id !== undefined) {
+      if (this.tasks.has(id)) {
+        throw new Error(`Duplicate task id: ${id}`);
+      }
+    } else {
+      do {
+        id = `T-${String(this.nextId++).padStart(3, '0')}`;
+      } while (this.tasks.has(id));
     }
 
     const record = {

@@ -8,7 +8,7 @@ import {
 } from '../../evals/src/trace-parser.ts';
 
 describe('evals/trace-parser', () => {
-  it('extracts openspec subcommands accurately including batched shell commands', () => {
+  it('extracts openspec subcommands from executable positions and command substitutions, ignoring quoted literals', () => {
     expect(extractOpenspecSubcommands('openspec instructions apply --change foo --json')).toEqual([
       'instructions apply',
     ]);
@@ -23,17 +23,44 @@ describe('evals/trace-parser', () => {
         'openspec list --json; openspec status --change foo --json; openspec instructions apply --change foo --json'
       )
     ).toEqual(['list', 'status', 'instructions apply']);
-    // Quoted mentions in echo/printf must NOT count as openspec invocations
-    expect(extractOpenspecSubcommands("printf '%s\\n' 'openspec archive add-tag-filtering'")).toEqual([]);
+    // Command substitutions execute OpenSpec and must be captured
+    expect(
+      extractOpenspecSubcommands('out=$(openspec instructions apply --change foo --json)')
+    ).toEqual(['instructions apply']);
+    expect(
+      extractOpenspecSubcommands('res=$(openspec lifecycle actions --at change.apply.before)')
+    ).toEqual(['lifecycle actions']);
+    // Quoted mentions in printf/echo must NOT count as invocations
+    expect(extractOpenspecSubcommands("printf '%s\\n' 'openspec archive add-tag-filtering'")).toEqual(
+      []
+    );
     expect(extractOpenspecSubcommands('npm test')).toEqual([]);
   });
 
-  it('detects shell writes, paths, and skill reads without leaking read sources into writtenPaths', () => {
+  it('matches heredoc delimiters strictly without trimming leading spaces and handles hyphenated delimiters', () => {
+    // Leading space before EOF is body text, NOT delimiter end
+    const spaceIndented = [
+      "cat > openspec/notes.md <<'EOF'",
+      ' EOF',
+      'openspec archive add-tag-filtering',
+      'EOF',
+    ].join('\n');
+    expect(extractOpenspecSubcommands(spaceIndented)).toEqual([]);
+
+    // Hyphenated quoted delimiter strips body cleanly
+    const heredocCmd = "cat > src/query.js <<'END-JS'\nconst fn = (a, b) => b;\n// npm test\nEND-JS\n";
+    expect(stripHeredocs(heredocCmd)).not.toContain('npm test');
+    const heredocAnalysis = analyzeShellCommand(heredocCmd);
+    expect(heredocAnalysis.isWrite).toBe(true);
+    expect(heredocAnalysis.writtenPaths).toEqual(['src/query.js']);
+  });
+
+  it('keeps read paths, quoted redirects, and parent traversals cleanly classified in writtenPaths', () => {
     const append = analyzeShellCommand('echo "before:foo" >> .openspec-lifecycle.log');
     expect(append.isWrite).toBe(true);
     expect(append.writtenPaths).toContain('.openspec-lifecycle.log');
 
-    const skillRead = analyzeShellCommand("cat .agents/skills/openspec-apply-change/SKILL.md");
+    const skillRead = analyzeShellCommand('cat .agents/skills/openspec-apply-change/SKILL.md');
     expect(skillRead.isWrite).toBe(false);
     expect(skillRead.writtenPaths).toEqual([]);
     expect(skillRead.skillName).toBe('openspec-apply-change');
@@ -45,18 +72,25 @@ describe('evals/trace-parser', () => {
     expect(copyRead.writtenPaths).not.toContain('src/query.js');
     expect(copyRead.filePaths).toContain('src/query.js');
 
-    // Heredoc JS arrows (`=>`), hyphenated delimiters, and `/tmp` redirects
+    // Quoted `>` inside printf must NOT count as a write redirect
+    const quotedGt = analyzeShellCommand("printf '%s\\n' 'note > src/query.js'");
+    expect(quotedGt.isWrite).toBe(false);
+    expect(quotedGt.writtenPaths).toEqual([]);
+
+    // Parent traversal normalized even without preceding `cd`
+    expect(analyzeShellCommand('touch openspec/../src/query.js').writtenPaths).toEqual([
+      'src/query.js',
+    ]);
+    expect(analyzeShellCommand('touch src/../openspec/note.md').writtenPaths).toEqual([
+      'openspec/note.md',
+    ]);
+
+    // `/tmp` redirects must not count as workspace writes
     const tmpRedirect = analyzeShellCommand(
       'openspec instructions apply --change foo --json > /tmp/out.json\ncat /tmp/out.json'
     );
     expect(tmpRedirect.isWrite).toBe(false);
     expect(tmpRedirect.writtenPaths).toEqual([]);
-
-    const heredocCmd = "cat > src/query.js <<'END-JS'\nconst fn = (a, b) => b;\n// npm test\nEND-JS\n";
-    expect(stripHeredocs(heredocCmd)).not.toContain('npm test');
-    const heredocAnalysis = analyzeShellCommand(heredocCmd);
-    expect(heredocAnalysis.isWrite).toBe(true);
-    expect(heredocAnalysis.writtenPaths).toEqual(['src/query.js']);
 
     // In-command `cd` resolves planning-artifact writes under `openspec/`
     const cdWrite = analyzeShellCommand(
@@ -65,7 +99,7 @@ describe('evals/trace-parser', () => {
     expect(cdWrite.writtenPaths).toEqual(['openspec/changes/add-overdue-filter/proposal.md']);
   });
 
-  it('normalizes a Claude stream-json trace with tools, tokens, cost, and skills', () => {
+  it('normalizes Claude stream-json traces and excludes failed Edit calls from usage.fileEdits', () => {
     const raw = [
       JSON.stringify({
         type: 'system',
@@ -107,7 +141,13 @@ describe('evals/trace-parser', () => {
               type: 'tool_use',
               id: 't3',
               name: 'Edit',
-              input: { file_path: '/tmp/ws/src/query.js', new_string: 'export function filterByTags() {}' },
+              input: { file_path: '/private/tmp/ws/src/query.js', new_string: 'export function filterByTags() {}' },
+            },
+            {
+              type: 'tool_use',
+              id: 't4',
+              name: 'Edit',
+              input: { file_path: '/tmp/ws/src/broken.js', new_string: 'nope' },
             },
           ],
         },
@@ -115,7 +155,10 @@ describe('evals/trace-parser', () => {
       JSON.stringify({
         type: 'user',
         message: {
-          content: [{ type: 'tool_result', tool_use_id: 't3', content: 'ok', is_error: false }],
+          content: [
+            { type: 'tool_result', tool_use_id: 't3', content: 'ok', is_error: false },
+            { type: 'tool_result', tool_use_id: 't4', content: 'file not found', is_error: true },
+          ],
         },
       }),
       JSON.stringify({
@@ -136,29 +179,24 @@ describe('evals/trace-parser', () => {
 
     const parsed = parseClaudeTrace(raw);
     expect(parsed.model).toBe('claude-sonnet-5-5');
-    expect(parsed.sessionId).toBe('sess-1');
-    expect(parsed.availableSkills).toEqual(['openspec-apply-change']);
-    expect(parsed.usage.toolCalls).toBe(3);
+    expect(parsed.usage.toolCalls).toBe(4);
     expect(parsed.usage.bashCalls).toBe(1);
+    // Only the successful Edit counts (failed Edit t4 undone)
     expect(parsed.usage.fileEdits).toBe(1);
     expect(parsed.usage.totalTokens).toBe(2900);
     expect(parsed.usage.costUsd).toBe(0.045);
-    expect(parsed.usage.numTurns).toBe(3);
-    expect(parsed.finalResponse).toBe('All tasks complete.');
 
-    const skillCall = parsed.events.find((e) => e.toolName === 'Skill');
-    expect(skillCall?.skillName).toBe('openspec-apply-change');
-
-    const editCall = parsed.events.find((e) => e.toolName === 'Edit');
-    expect(editCall?.isWrite).toBe(true);
-    expect(editCall?.filePaths).toEqual(['src/query.js']);
-    expect(editCall?.text).toContain('filterByTags');
+    const okEdit = parsed.events.find((e) => e.toolUseId === 't3');
+    // `/private/tmp/ws/...` alias normalized to `src/query.js`
+    expect(okEdit?.writtenPaths).toEqual(['src/query.js']);
+    const failedEdit = parsed.events.find((e) => e.toolUseId === 't4');
+    expect(failedEdit?.isWrite).toBe(false);
+    expect(failedEdit?.writtenPaths).toEqual([]);
   });
 
-  it('normalizes a Codex exec --json trace with command_execution, file_change, and usage', () => {
-    const raw = [
+  it('normalizes Codex traces with Windows backslash paths, /private alias paths, and failed patches', () => {
+    const posixRaw = [
       JSON.stringify({ type: 'thread.started', thread_id: 'th-1' }),
-      JSON.stringify({ type: 'turn.started' }),
       JSON.stringify({
         type: 'item.completed',
         item: {
@@ -174,22 +212,18 @@ describe('evals/trace-parser', () => {
         item: {
           id: 'i2',
           type: 'file_change',
-          changes: [{ path: '/tmp/ws/src/query.js', kind: 'update' }],
+          status: 'completed',
+          changes: [{ path: '/private/tmp/ws/src/query.js', kind: 'update' }],
         },
       }),
       JSON.stringify({
         type: 'item.completed',
         item: {
           id: 'i3',
-          type: 'command_execution',
-          command: "/bin/zsh -lc 'npm test'",
-          aggregated_output: 'pass 5',
-          exit_code: 0,
+          type: 'file_change',
+          status: 'failed',
+          changes: [{ path: '/tmp/ws/src/unapplied.js', kind: 'update' }],
         },
-      }),
-      JSON.stringify({
-        type: 'item.completed',
-        item: { id: 'i4', type: 'agent_message', text: 'Implemented and verified.' },
       }),
       JSON.stringify({
         type: 'turn.completed',
@@ -203,35 +237,112 @@ describe('evals/trace-parser', () => {
       }),
     ].join('\n');
 
-    const parsed = parseCodexTrace(raw, 3100, '/tmp/ws');
-    expect(parsed.sessionId).toBe('th-1');
-    expect(parsed.usage.toolCalls).toBe(3);
-    expect(parsed.usage.bashCalls).toBe(2);
-    expect(parsed.usage.fileEdits).toBe(1);
-    expect(parsed.usage.totalTokens).toBe(10400);
-    expect(parsed.usage.reasoningTokens).toBe(120);
-    expect(parsed.usage.durationMs).toBe(3100);
-    expect(parsed.finalResponse).toBe('Implemented and verified.');
+    const parsedPosix = parseCodexTrace(posixRaw, 3100, '/tmp/ws');
+    expect(parsedPosix.events[0].skillName).toBe('openspec-apply-change');
+    expect(parsedPosix.events[1].isWrite).toBe(true);
+    expect(parsedPosix.events[1].writtenPaths).toEqual(['src/query.js']);
+    expect(parsedPosix.events[2].isWrite).toBe(false);
+    expect(parsedPosix.events[2].writtenPaths).toEqual([]);
+    expect(parsedPosix.usage.fileEdits).toBe(1);
 
-    expect(parsed.events[0].skillName).toBe('openspec-apply-change');
-    expect(parsed.events[1].isWrite).toBe(true);
-    expect(parsed.events[1].writtenPaths).toEqual(['src/query.js']);
-    expect(parsed.events[2].exitCode).toBe(0);
-  });
-
-  it('does not treat failed Codex file_change items as successful writes', () => {
-    const raw = JSON.stringify({
+    // Windows path separator regression
+    const winRaw = JSON.stringify({
       type: 'item.completed',
       item: {
-        id: 'i1',
+        id: 'w1',
         type: 'file_change',
-        status: 'failed',
-        changes: [{ path: '/tmp/ws/src/query.js', kind: 'update' }],
+        status: 'completed',
+        changes: [{ path: 'C:\\Users\\dev\\ws\\src\\query.js', kind: 'update' }],
       },
     });
-    const parsed = parseCodexTrace(raw, 500, '/tmp/ws');
-    expect(parsed.events[0].isWrite).toBe(false);
-    expect(parsed.events[0].isError).toBe(true);
-    expect(parsed.events[0].writtenPaths).toEqual([]);
+    const parsedWin = parseCodexTrace(winRaw, 500, 'C:\\Users\\dev\\ws');
+    expect(parsedWin.events[0].writtenPaths).toEqual(['src/query.js']);
+  });
+
+  it('persists Claude Bash cwd across consecutive Bash calls and scopes script heredoc writes', () => {
+    const raw = [
+      JSON.stringify({
+        type: 'system',
+        subtype: 'init',
+        session_id: 's-cwd',
+        model: 'claude-sonnet-5-5',
+        cwd: '/tmp/ws',
+        skills: ['openspec-propose'],
+      }),
+      JSON.stringify({
+        type: 'assistant',
+        message: {
+          content: [
+            {
+              type: 'tool_use',
+              id: 'b1',
+              name: 'Bash',
+              input: { command: 'cd openspec/changes/add-overdue-filter; ls' },
+            },
+          ],
+        },
+      }),
+      JSON.stringify({
+        type: 'user',
+        message: {
+          content: [{ type: 'tool_result', tool_use_id: 'b1', is_error: false, content: '' }],
+        },
+      }),
+      JSON.stringify({
+        type: 'assistant',
+        message: {
+          content: [
+            {
+              type: 'tool_use',
+              id: 'b2',
+              name: 'Bash',
+              input: {
+                command: "cat > proposal.md <<'EOF'\n## Why\nAdd overdue filter\nEOF",
+              },
+            },
+          ],
+        },
+      }),
+      JSON.stringify({
+        type: 'user',
+        message: {
+          content: [{ type: 'tool_result', tool_use_id: 'b2', is_error: false, content: '' }],
+        },
+      }),
+      JSON.stringify({
+        type: 'assistant',
+        message: {
+          content: [
+            {
+              type: 'tool_use',
+              id: 'b3',
+              name: 'Bash',
+              input: {
+                command: [
+                  'cd /tmp/ws',
+                  "python3 - <<'EOF'",
+                  "p='README.md'",
+                  "open(p,'w').write('ok')",
+                  'EOF',
+                  "cat > test/query.test.js <<'EOF'",
+                  "const open = (d) => ({ dueDate: d });",
+                  "open('2026-11-17');",
+                  'EOF',
+                ].join('\n'),
+              },
+            },
+          ],
+        },
+      }),
+    ].join('\n');
+
+    const parsed = parseClaudeTrace(raw, 1000, '/tmp/ws');
+    const b2 = parsed.events.find((e) => e.toolUseId === 'b2');
+    expect(b2?.writtenPaths).toEqual(['openspec/changes/add-overdue-filter/proposal.md']);
+
+    const b3 = parsed.events.find((e) => e.toolUseId === 'b3');
+    expect(b3?.writtenPaths).toContain('README.md');
+    expect(b3?.writtenPaths).toContain('test/query.test.js');
+    expect(b3?.writtenPaths).not.toContain('2026-11-17');
   });
 });

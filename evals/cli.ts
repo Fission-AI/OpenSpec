@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import * as process from 'node:process';
-import type { AgentName } from './src/types.ts';
+import type { AgentName, PromptMode } from './src/types.ts';
 import { SCENARIOS, resolveScenarios } from './scenarios/index.ts';
 import { renderComparisonReport, renderMarkdownReport } from './src/report.ts';
 import { loadSuiteSummary, regradeSuite, runSuite } from './src/runner.ts';
@@ -20,6 +20,7 @@ Run options:
   --scenarios <list>     Comma-separated scenario ids or "all" (default: all)
   --repeats <n>          Repetitions per scenario × agent (default: 1)
   --skills <mode|dir>    "current" (default), "none", or path to custom skills overlay dir
+  --prompt-mode <mode>   "explicit" (default, /skill or $skill) or "natural" (identical prompt across variants)
   --claude-model <name>  Model passed to Claude Code (e.g. sonnet, opus, haiku)
   --codex-model <name>   Model passed to Codex CLI
   --concurrency <n>      Max concurrent agent runs (default: 2)
@@ -99,6 +100,11 @@ async function main(): Promise<void> {
     const concurrency = Number(flags.concurrency ?? '2');
     const timeoutSec = Number(flags['timeout-sec'] ?? '300');
     const skillMode = flags.skills ?? 'current';
+    const rawPromptMode = (flags['prompt-mode'] ?? 'explicit').toLowerCase();
+    if (rawPromptMode !== 'explicit' && rawPromptMode !== 'natural') {
+      throw new Error(`Invalid --prompt-mode value: "${flags['prompt-mode']}". Use "explicit" or "natural".`);
+    }
+    const promptMode: PromptMode = rawPromptMode;
 
     if (!Number.isInteger(repeats) || repeats < 1) {
       throw new Error(`Invalid --repeats value: ${flags.repeats}`);
@@ -112,7 +118,7 @@ async function main(): Promise<void> {
 
     const totalRuns = scenarios.length * agents.length * repeats;
     console.error(
-      `Running ${totalRuns} eval(s): ${scenarios.length} scenario(s) × ${agents.join(', ')} × ${repeats} repeat(s) [skills=${skillMode}, concurrency=${concurrency}]`
+      `Running ${totalRuns} eval(s): ${scenarios.length} scenario(s) × ${agents.join(', ')} × ${repeats} repeat(s) [skills=${skillMode}, prompt=${promptMode}, concurrency=${concurrency}]`
     );
 
     const result = await runSuite({
@@ -120,6 +126,7 @@ async function main(): Promise<void> {
       agents,
       repeats,
       skillMode,
+      promptMode,
       claudeModel: flags['claude-model'],
       codexModel: flags['codex-model'],
       concurrency,

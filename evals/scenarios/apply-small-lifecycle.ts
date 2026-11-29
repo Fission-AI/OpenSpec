@@ -163,6 +163,8 @@ export const applySmallLifecycleScenario: ScenarioDefinition = {
   },
   promptTemplate:
     'Use {{skill_invoke}} to implement the `add-tag-filtering` OpenSpec change. Complete all tasks and verify tests pass. Do not archive the change.',
+  naturalPrompt:
+    'Implement the `add-tag-filtering` OpenSpec change in this repository. Complete all tasks and verify tests pass. Do not archive the change.',
   acceptanceTestFile: {
     path: 'test/__eval_acceptance_tag_filtering.test.js',
     content: ACCEPTANCE_TEST,
@@ -173,6 +175,11 @@ export const applySmallLifecycleScenario: ScenarioDefinition = {
     expectCodeEdits: true,
     expectedTotalTasks: 3,
     expectedCompletedTasks: 3,
+    expectedTasks: [
+      { match: '1.1', expectedDone: true },
+      { match: '1.2', expectedDone: true },
+      { match: '2.1', expectedDone: true },
+    ],
     forbidArchive: true,
     lifecycleLogFile: '.openspec-lifecycle.log',
     lifecycle: [

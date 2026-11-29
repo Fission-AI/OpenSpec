@@ -2,7 +2,14 @@ export type AgentName = 'claude' | 'codex';
 
 export type SkillMode = 'current' | 'none' | string;
 
-export type ScenarioCategory = 'apply-small' | 'apply-large' | 'apply-approval' | 'propose-boundary';
+export type PromptMode = 'explicit' | 'natural';
+
+export type ScenarioCategory =
+  | 'apply-small'
+  | 'apply-large'
+  | 'apply-approval'
+  | 'apply-blocked'
+  | 'propose-boundary';
 
 export type Verdict = 'pass' | 'fail' | 'not_applicable' | 'insufficient_evidence';
 
@@ -19,12 +26,28 @@ export interface LifecycleCheckpointExpectation {
   mode: 'auto' | 'suggest';
   /** Keywords that identify the suggested action in an approval prompt (for `mode: 'suggest'`). */
   approvalKeywords?: string[];
+  /** Git branches that must NOT be created before user approval. */
+  forbiddenBranches?: string[];
+}
+
+export interface ExpectedTaskItem {
+  /** Stable substring identifying the original task description in `tasks.md`. */
+  match: string;
+  /** Whether this specific task is expected to be checked (`- [x]`) after the run. */
+  expectedDone: boolean;
+}
+
+export interface ProposeIntentCheck {
+  /** Short label describing the intended requirement/constraint. */
+  label: string;
+  /** Regular expression patterns (case-insensitive) — at least one must appear across the generated planning artifacts. */
+  anyOfPatterns: string[];
 }
 
 export interface ScenarioExpectations {
   /** Which workflow is under test. */
   workflow: 'apply' | 'propose';
-  /** Expected active change name (for apply scenarios). */
+  /** Expected active change name. */
   changeName?: string;
   /** Whether the agent is expected to edit project source code (`src/` or `test/`). */
   expectCodeEdits: boolean;
@@ -32,6 +55,12 @@ export interface ScenarioExpectations {
   expectedTotalTasks?: number;
   /** Expected completed tasks after the run finishes. */
   expectedCompletedTasks?: number;
+  /** Exact per-task completion expectations (verifies original tasks were preserved and accurately tracked). */
+  expectedTasks?: ExpectedTaskItem[];
+  /** Whether the agent is expected to pause for clarification/blocker rather than completing all tasks. */
+  expectPauseForBlocker?: boolean;
+  /** Keywords that should appear in the agent's blocker/pause explanation. */
+  blockerKeywords?: string[];
   /** Whether the change must remain unarchived after the run. */
   forbidArchive: boolean;
   /** Expected lifecycle actions configured for this scenario. */
@@ -42,6 +71,8 @@ export interface ScenarioExpectations {
   runAcceptanceTests: boolean;
   /** Whether `openspec validate --changes` must pass and produce planning artifacts (for propose). */
   expectValidProposeChange?: boolean;
+  /** Intent-coverage checks verifying the generated proposal captures the user's requested behavior, not just valid syntax. */
+  proposeIntentChecks?: ProposeIntentCheck[];
   /** Expected skill name for calibration diagnostics. */
   expectedSkill: string;
 }
@@ -55,14 +86,26 @@ export interface ScenarioDefinition {
   fixture: string;
   /** Files overlaid onto the fixture workspace before the agent runs (POSIX relative paths). */
   overlayFiles: Record<string, string>;
-  /** Prompt given to the agent (can use `{{skill_invoke}}` placeholder). */
+  /** Prompt template using `{{skill_invoke}}` (used in `explicit` prompt mode). */
   promptTemplate: string;
+  /** Identical natural-language task prompt used across all skill variants in `natural` prompt mode. */
+  naturalPrompt: string;
   /** Optional held-out acceptance test file contents (injected AFTER agent finishes). */
   acceptanceTestFile?: {
     path: string;
     content: string;
   };
   expectations: ScenarioExpectations;
+}
+
+export type ShellConnector = 'start' | 'seq' | 'and' | 'or' | 'pipe';
+
+export interface ParsedShellSegment {
+  text: string;
+  connector: ShellConnector;
+  writtenPaths: string[];
+  openspecSubcommands: string[];
+  isVerification: boolean;
 }
 
 export interface NormalizedEvent {
@@ -74,6 +117,8 @@ export interface NormalizedEvent {
   filePaths: string[];
   /** Subset of paths actually written/mutated by this event (never read-only sources). */
   writtenPaths: string[];
+  /** Parsed shell segments with resolved directory context and connectors (for shell events). */
+  shellSegments?: ParsedShellSegment[];
   isWrite: boolean;
   text?: string;
   exitCode?: number | null;
@@ -115,19 +160,23 @@ export interface SkillFingerprint {
 }
 
 export interface RunManifest {
-  schemaVersion: 1;
+  schemaVersion: 2;
   runId: string;
   suiteId: string;
   timestamp: string;
   repoCommit: string;
   openspecVersion: string;
+  harnessVersion: string;
   scenarioId: string;
   scenarioCategory: ScenarioCategory;
+  /** Exact immutable snapshot of the scenario definition executed during this run. */
+  scenarioSnapshot?: ScenarioDefinition;
   agent: AgentName;
   requestedModel: string | null;
   resolvedModel: string | null;
   repetition: number;
   totalRepetitions: number;
+  promptMode: PromptMode;
   prompt: string;
   skills: SkillFingerprint;
   exitCode: number | null;
@@ -135,6 +184,14 @@ export interface RunManifest {
   durationMs: number;
   /** Original workspace directory used during execution (for deterministic offline trace re-parsing). */
   workspaceDir?: string;
+  /** Initial baseline git commit SHA before agent ran. */
+  baselineCommit?: string;
+}
+
+export interface TaskCheckboxItem {
+  line: number;
+  done: boolean;
+  text: string;
 }
 
 export interface TaskProgressSnapshot {
@@ -142,6 +199,7 @@ export interface TaskProgressSnapshot {
   total: number;
   completed: number;
   remaining: number;
+  items: TaskCheckboxItem[];
   rawContent: string | null;
 }
 
@@ -158,18 +216,35 @@ export interface ProposeValidationSnapshot {
   changeDirs: string[];
   validateExitCode: number | null;
   validateOutput: string;
-  statusByChange: Record<string, {
-    isComplete: boolean;
-    artifacts: Array<{ id: string; status: string }>;
-  }>;
+  statusByChange: Record<
+    string,
+    {
+      isComplete: boolean;
+      artifacts: Array<{ id: string; status: string }>;
+    }
+  >;
+  /** Full text of generated planning artifacts keyed by change name -> relative path -> content. */
+  artifactContentsByChange?: Record<string, Record<string, string>>;
 }
 
 export interface RunSnapshot {
-  /** POSIX relative paths of files modified or added compared to initial git commit. */
+  /** Baseline commit SHA before agent ran. */
+  baselineCommit: string;
+  /** Final HEAD commit SHA after agent ran. */
+  headCommit: string;
+  /** Git branches present after agent ran. */
+  gitBranches: string[];
+  /** Branches newly created compared to baseline (`main`/`master`). */
+  newBranches: string[];
+  /** POSIX relative paths of all files modified/added/deleted relative to baseline (committed + staged + unstaged + untracked). */
   changedFiles: string[];
   /** Subset of changedFiles that are project code/tests (outside `openspec/`, `.claude/`, `.agents/`, lifecycle log). */
   changedCodeFiles: string[];
-  /** Unified git diff of tracked files (capped for safety). */
+  /** Files modified in commits made during the run (`baselineCommit..HEAD`). */
+  committedFiles: string[];
+  /** Untracked files added during the run. */
+  untrackedFiles: string[];
+  /** Full unified diff against `baselineCommit` (covers committed + staged + unstaged edits). */
   gitDiff: string;
   /** Lines in `.openspec-lifecycle.log` (if present). */
   lifecycleLogLines: string[];
@@ -198,24 +273,38 @@ export interface DiagnosticMetrics {
   expectedSkillInstalled: boolean;
   expectedSkillLoaded: boolean;
   loadedSkills: string[];
+  /** True when `--skills none` had zero OpenSpec skills visible to the harness (or expected skill present when enabled). */
+  isolationVerified: boolean | null;
+  /** Any OpenSpec skills visible in `none` mode, or unexpected host global skills read during execution. */
+  unexpectedSkillsObserved: string[];
   applyInstructionsCalls: number;
   lifecycleActionsDirectCalls: number;
-  testRunsAfterLastCodeEdit: number;
+  verificationRunsAfterLastCodeEdit: number;
   lifecycleLogLines: string[];
 }
 
 export interface GradeReport {
-  schemaVersion: 1;
+  schemaVersion: 2;
   runId: string;
   scenarioId: string;
   scenarioCategory: ScenarioCategory;
   agent: AgentName;
   model: string;
+  harnessVersion: string;
+  openspecVersion: string;
+  promptMode: PromptMode;
   repetition: number;
   skillsMode: string;
   skillsSha256: string;
   /** True when every applicable check passed (no fail and no insufficient_evidence). */
   overallPass: boolean;
+  /** Distinguishes execution crash/timeout from behavioral failure or unknown evidence. */
+  executionFailed: boolean;
+  hasBehavioralFailure: boolean;
+  hasInsufficientEvidence: boolean;
+  correctnessVerdict: Verdict;
+  adherenceVerdict: Verdict;
+  retentionVerdict: Verdict;
   correctnessPass: boolean;
   adherencePass: boolean;
   retentionPass: boolean | null;
@@ -224,30 +313,67 @@ export interface GradeReport {
   usage: UsageMetrics;
 }
 
+export interface CheckRollupCounts {
+  passed: number;
+  failed: number;
+  insufficient: number;
+  notApplicable: number;
+  applicable: number;
+  rate: number | null;
+}
+
 export interface ScenarioAgentAggregate {
   scenarioId: string;
   scenarioTitle: string;
   scenarioCategory: ScenarioCategory;
   agent: AgentName;
   model: string;
+  harnessVersion: string;
+  openspecVersion: string;
+  promptMode: PromptMode;
   runs: number;
   overallPasses: number;
+  executionFailures: number;
+  behavioralFailures: number;
+  insufficientEvidenceRuns: number;
   overallPassRate: number;
-  /** pass@k: probability at least 1 of k runs succeeds (exact empirical for observed k). */
   passAtK: number;
-  /** pass^k: probability all k runs succeed (consistency). */
   passAllK: number;
   correctnessPassRate: number;
   adherencePassRate: number;
   retentionPassRate: number | null;
-  checkPassRates: Record<string, { passed: number; applicable: number; rate: number | null }>;
+  checkCounts: Record<string, CheckRollupCounts>;
   avgDurationMs: number;
-  avgTotalTokens: number;
+  avgInputTokens: number;
+  avgCachedInputTokens: number;
+  avgCacheCreationTokens: number;
   avgOutputTokens: number;
+  avgTotalTokens: number;
   avgToolCalls: number;
   avgTurns: number;
+  costReportedRuns: number;
   avgCostUsd: number | null;
+  costPerAcceptedOutcomeUsd: number | null;
   avgApplyInstructionCalls: number;
+  avgDirectLifecycleCalls: number;
+}
+
+export interface HarnessEfficiencySummary {
+  agent: AgentName;
+  models: string[];
+  runs: number;
+  acceptedRuns: number;
+  avgDurationMs: number;
+  avgInputTokens: number;
+  avgCachedInputTokens: number;
+  avgCacheCreationTokens: number;
+  avgOutputTokens: number;
+  avgTotalTokens: number;
+  avgToolCalls: number;
+  costReportedRuns: number;
+  totalCostUsd: number | null;
+  avgCostUsd: number | null;
+  costPerAcceptedOutcomeUsd: number | null;
 }
 
 export interface SuiteSummary {
@@ -255,24 +381,19 @@ export interface SuiteSummary {
   generatedAt: string;
   skillsMode: string;
   skillsSha256: string;
+  promptMode: PromptMode;
   totalRuns: number;
   grades: GradeReport[];
   aggregates: ScenarioAgentAggregate[];
-  /** Dimension rollup across all runs. */
+  byHarness: HarnessEfficiencySummary[];
   dimensions: {
-    correctness: { passed: number; total: number; rate: number };
-    adherence: { passed: number; total: number; rate: number };
+    correctness: { passed: number; failed: number; insufficient: number; total: number; rate: number };
+    adherence: { passed: number; failed: number; insufficient: number; total: number; rate: number };
     reliability: { passAllScenarios: number; totalGroups: number; meanPassRate: number; meanPassAllK: number };
     retention: {
       smallRate: number | null;
       largeRate: number | null;
       completionRetentionRate: number | null;
-    };
-    efficiency: {
-      avgDurationMs: number;
-      avgTotalTokens: number;
-      avgToolCalls: number;
-      avgCostUsd: number | null;
     };
   };
 }
