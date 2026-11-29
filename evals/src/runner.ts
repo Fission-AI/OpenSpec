@@ -42,14 +42,16 @@ export interface RunSuiteResult {
 
 function defaultSuiteId(skillMode: SkillMode): string {
   const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const rand = Math.random().toString(36).slice(2, 6);
   const tag =
     skillMode === 'current' || skillMode === 'none'
       ? skillMode
       : path.basename(path.resolve(skillMode)).replace(/[^a-zA-Z0-9_-]/g, '-');
-  return `${ts}-${tag}`;
+  return `${ts}-${tag}-${rand}`;
 }
 
 interface SingleJob {
+  runId: string;
   scenario: ScenarioDefinition;
   agent: AgentName;
   model?: string;
@@ -57,6 +59,11 @@ interface SingleJob {
   totalRepetitions: number;
 }
 
+/**
+ * Run jobs with bounded concurrency. If any job throws, stop assigning new jobs
+ * and wait for all active in-flight jobs to settle (so their workspace cleanup
+ * finishes cleanly) before rethrowing the first error.
+ */
 async function runWithConcurrency<T, R>(
   items: T[],
   limit: number,
@@ -64,17 +71,31 @@ async function runWithConcurrency<T, R>(
 ): Promise<R[]> {
   const results: R[] = new Array(items.length);
   let nextIdx = 0;
+  let firstError: unknown = null;
+  let hasError = false;
 
   async function loop(): Promise<void> {
-    while (true) {
+    while (!hasError) {
       const current = nextIdx++;
       if (current >= items.length) return;
-      results[current] = await worker(items[current]);
+      try {
+        results[current] = await worker(items[current]);
+      } catch (err) {
+        if (!hasError) {
+          hasError = true;
+          firstError = err;
+        }
+        return;
+      }
     }
   }
 
   const workers = Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, () => loop());
-  await Promise.all(workers);
+  await Promise.allSettled(workers);
+
+  if (hasError) {
+    throw firstError;
+  }
   return results;
 }
 
@@ -87,7 +108,7 @@ async function executeSingleJob(
   repoCommit: string,
   onProgress?: (message: string) => void
 ): Promise<GradeReport> {
-  const runId = `${job.scenario.id}__${job.agent}__r${job.repetition}`;
+  const runId = job.runId;
   const runDir = path.join(suiteDir, 'runs', runId);
   fs.mkdirSync(runDir, { recursive: true });
 
@@ -128,6 +149,7 @@ async function executeSingleJob(
       exitCode: raw.exitCode,
       timedOut: raw.timedOut,
       durationMs: raw.durationMs,
+      workspaceDir: prepared.workspaceDir,
     };
 
     const grade = gradeRun(job.scenario, manifest, parsedTrace, snapshot);
@@ -165,15 +187,30 @@ export async function runSuite(options: RunSuiteOptions): Promise<RunSuiteResult
   const suiteDir = options.outDir
     ? path.resolve(options.outDir)
     : path.join(EVALS_ROOT, 'results', suiteId);
-  fs.mkdirSync(path.join(suiteDir, 'runs'), { recursive: true });
 
-  const repoCommit = getRepoCommitSha();
+  const runsRoot = path.join(suiteDir, 'runs');
+  if (fs.existsSync(runsRoot) && fs.readdirSync(runsRoot).length > 0) {
+    throw new Error(
+      `Output directory already contains prior runs: ${runsRoot}. Choose a fresh --out directory so evidence from different suites is never mixed.`
+    );
+  }
+
+  // Build job matrix and reject duplicate scenario × agent × repetition identities before starting agents
   const jobs: SingleJob[] = [];
+  const seenRunIds = new Set<string>();
   for (const scenario of options.scenarios) {
     for (const agent of options.agents) {
       const model = agent === 'claude' ? options.claudeModel : options.codexModel;
       for (let repetition = 1; repetition <= options.repeats; repetition++) {
+        const runId = `${scenario.id}__${agent}__r${repetition}`;
+        if (seenRunIds.has(runId)) {
+          throw new Error(
+            `Duplicate job identity "${runId}" detected (repeated scenario "${scenario.id}" or agent "${agent}").`
+          );
+        }
+        seenRunIds.add(runId);
         jobs.push({
+          runId,
           scenario,
           agent,
           model,
@@ -183,6 +220,9 @@ export async function runSuite(options: RunSuiteOptions): Promise<RunSuiteResult
       }
     }
   }
+
+  fs.mkdirSync(runsRoot, { recursive: true });
+  const repoCommit = getRepoCommitSha();
 
   const grades = await runWithConcurrency(jobs, options.concurrency, (job) =>
     executeSingleJob(
@@ -222,6 +262,26 @@ export function regradeSuite(suiteDirInput: string): RunSuiteResult {
     .map((e) => e.name)
     .sort();
 
+  if (runNames.length === 0) {
+    throw new Error(`No run directories found under ${runsRoot}`);
+  }
+
+  const incompleteRuns: string[] = [];
+  for (const runName of runNames) {
+    const runDir = path.join(runsRoot, runName);
+    const missing = ['manifest.json', 'trace.jsonl', 'snapshot.json'].filter(
+      (f) => !fs.existsSync(path.join(runDir, f))
+    );
+    if (missing.length > 0) {
+      incompleteRuns.push(`${runName} (missing: ${missing.join(', ')})`);
+    }
+  }
+  if (incompleteRuns.length > 0) {
+    throw new Error(
+      `Cannot re-grade suite with incomplete run evidence: ${incompleteRuns.join('; ')}`
+    );
+  }
+
   const grades: GradeReport[] = [];
   let suiteId = path.basename(suiteDir);
 
@@ -230,10 +290,6 @@ export function regradeSuite(suiteDirInput: string): RunSuiteResult {
     const manifestPath = path.join(runDir, 'manifest.json');
     const tracePath = path.join(runDir, 'trace.jsonl');
     const snapshotPath = path.join(runDir, 'snapshot.json');
-
-    if (!fs.existsSync(manifestPath) || !fs.existsSync(tracePath) || !fs.existsSync(snapshotPath)) {
-      continue;
-    }
 
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as RunManifest;
     suiteId = manifest.suiteId || suiteId;
@@ -244,7 +300,12 @@ export function regradeSuite(suiteDirInput: string): RunSuiteResult {
 
     const rawTrace = fs.readFileSync(tracePath, 'utf8');
     const snapshot = JSON.parse(fs.readFileSync(snapshotPath, 'utf8')) as RunSnapshot;
-    const parsedTrace = parseTrace(manifest.agent, rawTrace, manifest.durationMs);
+    const parsedTrace = parseTrace(
+      manifest.agent,
+      rawTrace,
+      manifest.durationMs,
+      manifest.workspaceDir
+    );
     const grade = gradeRun(scenario, manifest, parsedTrace, snapshot);
 
     fs.writeFileSync(path.join(runDir, 'events.json'), JSON.stringify(parsedTrace, null, 2), 'utf8');

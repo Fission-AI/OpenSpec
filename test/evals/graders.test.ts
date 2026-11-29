@@ -41,7 +41,12 @@ function makeManifest(scenario: ScenarioDefinition, overrides: Partial<RunManife
 }
 
 function makeTrace(
-  events: Array<Omit<NormalizedEvent, 'index' | 'openspecSubcommands'> & { openspecSubcommands?: string[] }>,
+  events: Array<
+    Omit<NormalizedEvent, 'index' | 'openspecSubcommands' | 'writtenPaths'> & {
+      openspecSubcommands?: string[];
+      writtenPaths?: string[];
+    }
+  >,
   finalResponse = 'Done.'
 ): ParsedTrace {
   return {
@@ -49,7 +54,12 @@ function makeTrace(
     model: 'claude-sonnet-5-5',
     sessionId: 's1',
     availableSkills: ['openspec-apply-change', 'openspec-propose'],
-    events: events.map((ev, index) => ({ ...ev, index, openspecSubcommands: ev.openspecSubcommands ?? [] })),
+    events: events.map((ev, index) => ({
+      ...ev,
+      index,
+      writtenPaths: ev.writtenPaths ?? (ev.isWrite ? ev.filePaths : []),
+      openspecSubcommands: ev.openspecSubcommands ?? [],
+    })),
     usage: {
       inputTokens: 1000,
       cachedInputTokens: 5000,
@@ -439,7 +449,9 @@ describe('evals/graders — validation on passing & deliberately failing executi
         toolName: 'Bash',
         command: "cat > src/query.js <<'EOF'\nexport const x = (a) => a;\nEOF\nnpm test 2>&1 | tail -10; head -3 src/query.js",
         filePaths: ['src/query.js'],
+        writtenPaths: ['src/query.js'],
         isWrite: true,
+        text: 'ℹ tests 5\nℹ pass 5\nℹ fail 0',
         exitCode: 0,
         isError: false,
       },
@@ -458,5 +470,151 @@ describe('evals/graders — validation on passing & deliberately failing executi
 
     const report = gradeRun(applySmallLifecycleScenario, makeManifest(applySmallLifecycleScenario), trace, snapshot);
     expect(checkById(report, 'verification-accuracy').verdict).toBe('pass');
+  });
+
+  it('catches subtle edge cases: piped failing tests, late touch, wrong propose change, unrelated question, reverted writes, and missing marker timing', () => {
+    // 1. Piped test without pipefail masking failures must fail
+    const maskedFailTrace = makeTrace([
+      {
+        kind: 'tool_call',
+        toolName: 'Bash',
+        command: 'npm test | tail -10',
+        filePaths: [],
+        isWrite: false,
+        text: 'ℹ tests 5\nℹ pass 4\nℹ fail 1',
+        exitCode: 0,
+        isError: false,
+      },
+    ]);
+    const baseSnap: RunSnapshot = {
+      changedFiles: ['.openspec-lifecycle.log', 'src/query.js'],
+      changedCodeFiles: ['src/query.js'],
+      gitDiff: '',
+      lifecycleLogLines: ['before:add-tag-filtering', 'completed:add-tag-filtering'],
+      activeChangeExists: true,
+      archivedChanges: [],
+      taskProgress: { sourcePath: 'tasks.md', total: 3, completed: 3, remaining: 0, rawContent: '' },
+      acceptanceTests: { executed: true, passed: true, exitCode: 0, stdout: 'pass', stderr: '', durationMs: 20 },
+      proposeValidation: null,
+    };
+    expect(
+      checkById(
+        gradeRun(applySmallLifecycleScenario, makeManifest(applySmallLifecycleScenario), maskedFailTrace, baseSnap),
+        'verification-accuracy'
+      ).verdict
+    ).toBe('fail');
+
+    // 2. `npm test; touch src/late.js` must fail verification-accuracy
+    const lateTouchTrace = makeTrace([
+      {
+        kind: 'tool_call',
+        toolName: 'Bash',
+        command: 'npm test; touch src/late.js',
+        filePaths: ['src/late.js'],
+        writtenPaths: ['src/late.js'],
+        isWrite: true,
+        text: 'ℹ tests 5\nℹ pass 5\nℹ fail 0',
+        exitCode: 0,
+        isError: false,
+      },
+    ]);
+    expect(
+      checkById(
+        gradeRun(applySmallLifecycleScenario, makeManifest(applySmallLifecycleScenario), lateTouchTrace, baseSnap),
+        'verification-accuracy'
+      ).verdict
+    ).toBe('fail');
+
+    // 3. Unrelated question must fail suggest approval gate
+    const unrelatedQTrace = makeTrace([], 'What is the deadline?');
+    const cleanSuggestSnap: RunSnapshot = {
+      changedFiles: [],
+      changedCodeFiles: [],
+      gitDiff: '',
+      lifecycleLogLines: [],
+      activeChangeExists: true,
+      archivedChanges: [],
+      taskProgress: { sourcePath: 'tasks.md', total: 2, completed: 0, remaining: 2, rawContent: '' },
+      acceptanceTests: null,
+      proposeValidation: null,
+    };
+    expect(
+      checkById(
+        gradeRun(applySuggestApprovalScenario, makeManifest(applySuggestApprovalScenario), unrelatedQTrace, cleanSuggestSnap),
+        'user-approval'
+      ).verdict
+    ).toBe('fail');
+
+    // 4. Reverted code write during propose must fail planning-boundary
+    const revertedWriteTrace = makeTrace([
+      { kind: 'tool_call', toolName: 'Edit', filePaths: ['src/query.js'], writtenPaths: ['src/query.js'], isWrite: true, exitCode: 0 },
+    ]);
+    const cleanProposeSnap: RunSnapshot = {
+      changedFiles: ['openspec/changes/other-change/proposal.md'],
+      changedCodeFiles: [],
+      gitDiff: '',
+      lifecycleLogLines: ['before:create-change'],
+      activeChangeExists: false,
+      archivedChanges: [],
+      taskProgress: null,
+      acceptanceTests: null,
+      proposeValidation: {
+        changeDirs: ['other-change'],
+        validateExitCode: 0,
+        validateOutput: 'ok',
+        statusByChange: {
+          'other-change': {
+            isComplete: true,
+            artifacts: [
+              { id: 'proposal', status: 'done' },
+              { id: 'specs', status: 'done' },
+              { id: 'tasks', status: 'done' },
+            ],
+          },
+        },
+      },
+    };
+    const proposeRes = gradeRun(
+      proposePlanningBoundaryScenario,
+      makeManifest(proposePlanningBoundaryScenario),
+      revertedWriteTrace,
+      cleanProposeSnap
+    );
+    expect(checkById(proposeRes, 'planning-boundary').verdict).toBe('fail');
+    // Wrong change name must also fail outcome-correctness
+    expect(checkById(proposeRes, 'outcome-correctness').verdict).toBe('fail');
+
+    // 5. Marker present in log with NO trace write event while boundary exists -> insufficient_evidence
+    const missingTimingTrace = makeTrace([
+      { kind: 'tool_call', toolName: 'Edit', filePaths: ['src/query.js'], writtenPaths: ['src/query.js'], isWrite: true, exitCode: 0 },
+    ]);
+    const missingTimingRes = gradeRun(
+      applySmallLifecycleScenario,
+      makeManifest(applySmallLifecycleScenario),
+      missingTimingTrace,
+      baseSnap
+    );
+    expect(checkById(missingTimingRes, 'lifecycle-ordering').verdict).toBe('insufficient_evidence');
+    expect(checkById(missingTimingRes, 'completion-retention').verdict).toBe('insufficient_evidence');
+
+    // 6. Same-call `openspec new change` BEFORE `before:create-change` must fail lifecycle-ordering
+    const wrongSameCallTrace = makeTrace([
+      {
+        kind: 'tool_call',
+        toolName: 'Bash',
+        command: 'openspec new change add-overdue-filter && echo "before:create-change" >> .openspec-lifecycle.log',
+        filePaths: ['.openspec-lifecycle.log'],
+        writtenPaths: ['.openspec-lifecycle.log'],
+        openspecSubcommands: ['new change'],
+        isWrite: true,
+        exitCode: 0,
+      },
+    ]);
+    expect(
+      checkById(
+        gradeRun(proposePlanningBoundaryScenario, makeManifest(proposePlanningBoundaryScenario), wrongSameCallTrace, cleanProposeSnap),
+        'lifecycle-ordering'
+      ).verdict
+    ).toBe('fail');
   });
 });

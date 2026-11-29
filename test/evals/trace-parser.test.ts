@@ -23,29 +23,46 @@ describe('evals/trace-parser', () => {
         'openspec list --json; openspec status --change foo --json; openspec instructions apply --change foo --json'
       )
     ).toEqual(['list', 'status', 'instructions apply']);
+    // Quoted mentions in echo/printf must NOT count as openspec invocations
+    expect(extractOpenspecSubcommands("printf '%s\\n' 'openspec archive add-tag-filtering'")).toEqual([]);
     expect(extractOpenspecSubcommands('npm test')).toEqual([]);
   });
 
-  it('detects shell writes, paths, and skill reads', () => {
+  it('detects shell writes, paths, and skill reads without leaking read sources into writtenPaths', () => {
     const append = analyzeShellCommand('echo "before:foo" >> .openspec-lifecycle.log');
     expect(append.isWrite).toBe(true);
-    expect(append.filePaths).toContain('.openspec-lifecycle.log');
+    expect(append.writtenPaths).toContain('.openspec-lifecycle.log');
 
     const skillRead = analyzeShellCommand("cat .agents/skills/openspec-apply-change/SKILL.md");
     expect(skillRead.isWrite).toBe(false);
+    expect(skillRead.writtenPaths).toEqual([]);
     expect(skillRead.skillName).toBe('openspec-apply-change');
 
-    // Heredoc JS arrows (`=>`) and `/tmp` redirects must not look like workspace writes
+    // Read source copied into a planning file must NOT appear in writtenPaths
+    const copyRead = analyzeShellCommand('cat src/query.js > openspec/query-copy.txt');
+    expect(copyRead.isWrite).toBe(true);
+    expect(copyRead.writtenPaths).toEqual(['openspec/query-copy.txt']);
+    expect(copyRead.writtenPaths).not.toContain('src/query.js');
+    expect(copyRead.filePaths).toContain('src/query.js');
+
+    // Heredoc JS arrows (`=>`), hyphenated delimiters, and `/tmp` redirects
     const tmpRedirect = analyzeShellCommand(
       'openspec instructions apply --change foo --json > /tmp/out.json\ncat /tmp/out.json'
     );
     expect(tmpRedirect.isWrite).toBe(false);
+    expect(tmpRedirect.writtenPaths).toEqual([]);
 
-    const heredocCmd = "cat > src/query.js <<'EOF'\nconst fn = (a, b) => b;\n// npm test\nEOF\n";
+    const heredocCmd = "cat > src/query.js <<'END-JS'\nconst fn = (a, b) => b;\n// npm test\nEND-JS\n";
     expect(stripHeredocs(heredocCmd)).not.toContain('npm test');
     const heredocAnalysis = analyzeShellCommand(heredocCmd);
     expect(heredocAnalysis.isWrite).toBe(true);
-    expect(heredocAnalysis.filePaths).toEqual(['src/query.js']);
+    expect(heredocAnalysis.writtenPaths).toEqual(['src/query.js']);
+
+    // In-command `cd` resolves planning-artifact writes under `openspec/`
+    const cdWrite = analyzeShellCommand(
+      "cd openspec/changes/add-overdue-filter\ncat > proposal.md <<'EOF'\n# Proposal\nEOF\n"
+    );
+    expect(cdWrite.writtenPaths).toEqual(['openspec/changes/add-overdue-filter/proposal.md']);
   });
 
   it('normalizes a Claude stream-json trace with tools, tokens, cost, and skills', () => {
@@ -198,7 +215,23 @@ describe('evals/trace-parser', () => {
 
     expect(parsed.events[0].skillName).toBe('openspec-apply-change');
     expect(parsed.events[1].isWrite).toBe(true);
-    expect(parsed.events[1].filePaths).toEqual(['src/query.js']);
+    expect(parsed.events[1].writtenPaths).toEqual(['src/query.js']);
     expect(parsed.events[2].exitCode).toBe(0);
+  });
+
+  it('does not treat failed Codex file_change items as successful writes', () => {
+    const raw = JSON.stringify({
+      type: 'item.completed',
+      item: {
+        id: 'i1',
+        type: 'file_change',
+        status: 'failed',
+        changes: [{ path: '/tmp/ws/src/query.js', kind: 'update' }],
+      },
+    });
+    const parsed = parseCodexTrace(raw, 500, '/tmp/ws');
+    expect(parsed.events[0].isWrite).toBe(false);
+    expect(parsed.events[0].isError).toBe(true);
+    expect(parsed.events[0].writtenPaths).toEqual([]);
   });
 });

@@ -342,8 +342,14 @@ export function renderMarkdownReport(summary: SuiteSummary): string {
   return lines.join('\n');
 }
 
+function groupKey(g: { scenarioId: string; agent: string; model: string }): string {
+  return `${g.scenarioId}::${g.agent}::${g.model}`;
+}
+
 /**
  * Render a before/after comparison Markdown report between two suites.
+ * Computes deltas strictly over matched `(scenarioId, agent, model)` groups so
+ * different workloads are never misleadingly presented as a before/after delta.
  */
 export function renderComparisonReport(baseline: SuiteSummary, candidate: SuiteSummary): string {
   const lines: string[] = [];
@@ -357,10 +363,56 @@ export function renderComparisonReport(baseline: SuiteSummary, candidate: SuiteS
   );
   lines.push('');
 
-  const bd = baseline.dimensions;
-  const cd = candidate.dimensions;
+  const baseGroups = new Map(baseline.aggregates.map((a) => [groupKey(a), a]));
+  const candGroups = new Map(candidate.aggregates.map((a) => [groupKey(a), a]));
+  const matchedKeys = [...baseGroups.keys()].filter((k) => candGroups.has(k)).sort();
+  const baseOnlyKeys = [...baseGroups.keys()].filter((k) => !candGroups.has(k));
+  const candOnlyKeys = [...candGroups.keys()].filter((k) => !baseGroups.has(k));
 
-  lines.push('## Dimension Deltas');
+  if (matchedKeys.length === 0) {
+    lines.push(
+      '> **Unmatched workloads:** Baseline and candidate suites share no common `(scenario, agent, model)` groups, so before/after deltas are suppressed.'
+    );
+    lines.push('');
+    return lines.join('\n');
+  }
+
+  const matchedKeySet = new Set(matchedKeys);
+  const mismatchedRepeats = matchedKeys.filter(
+    (k) => baseGroups.get(k)!.runs !== candGroups.get(k)!.runs
+  );
+
+  if (baseOnlyKeys.length > 0 || candOnlyKeys.length > 0 || mismatchedRepeats.length > 0) {
+    const notes: string[] = [
+      `Comparing **${matchedKeys.length}** matched \`(scenario, agent, model)\` group(s).`,
+    ];
+    if (baseOnlyKeys.length > 0 || candOnlyKeys.length > 0) {
+      notes.push(
+        `Excluded unmatched groups (baseline-only: ${baseOnlyKeys.length}, candidate-only: ${candOnlyKeys.length}).`
+      );
+    }
+    if (mismatchedRepeats.length > 0) {
+      notes.push(
+        `Note: repetition counts differ on ${mismatchedRepeats.length} matched group(s); interpret pass-rate deltas accordingly.`
+      );
+    }
+    lines.push(`> ${notes.join(' ')}`);
+    lines.push('');
+  }
+
+  const matchedBaseline = summarizeSuite(
+    baseline.suiteId,
+    baseline.grades.filter((g) => matchedKeySet.has(groupKey(g)))
+  );
+  const matchedCandidate = summarizeSuite(
+    candidate.suiteId,
+    candidate.grades.filter((g) => matchedKeySet.has(groupKey(g)))
+  );
+
+  const bd = matchedBaseline.dimensions;
+  const cd = matchedCandidate.dimensions;
+
+  lines.push('## Dimension Deltas (Matched Groups)');
   lines.push('');
   lines.push('| Dimension | Baseline | Candidate | Delta |');
   lines.push('| --- | --- | --- | --- |');
@@ -392,12 +444,12 @@ export function renderComparisonReport(baseline: SuiteSummary, candidate: SuiteS
   }
   lines.push('');
 
-  // Per-behavior comparison
-  const baseBehaviors = new Map(buildBehaviorRollup(baseline.grades).map((b) => [b.id, b]));
-  const candBehaviors = new Map(buildBehaviorRollup(candidate.grades).map((b) => [b.id, b]));
+  // Per-behavior comparison over matched groups
+  const baseBehaviors = new Map(buildBehaviorRollup(matchedBaseline.grades).map((b) => [b.id, b]));
+  const candBehaviors = new Map(buildBehaviorRollup(matchedCandidate.grades).map((b) => [b.id, b]));
   const allBehaviorIds = Array.from(new Set([...baseBehaviors.keys(), ...candBehaviors.keys()]));
 
-  lines.push('## Behavioral Check Deltas');
+  lines.push('## Behavioral Check Deltas (Matched Groups)');
   lines.push('');
   lines.push('| Check | Baseline | Candidate | Delta |');
   lines.push('| --- | --- | --- | --- |');

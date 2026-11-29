@@ -119,27 +119,42 @@ export function runAgent(options: AgentRunOptions): Promise<AgentRawExecution> {
     const stdoutChunks: Buffer[] = [];
     const stderrChunks: Buffer[] = [];
     let timedOut = false;
+    let exited = false;
+    let killTimer: ReturnType<typeof setTimeout> | null = null;
 
     child.stdout.on('data', (chunk: Buffer) => stdoutChunks.push(chunk));
     child.stderr.on('data', (chunk: Buffer) => stderrChunks.push(chunk));
 
+    const clearTimers = (): void => {
+      clearTimeout(timer);
+      if (killTimer !== null) {
+        clearTimeout(killTimer);
+        killTimer = null;
+      }
+    };
+
     const timer = setTimeout(() => {
       timedOut = true;
-      child.kill('SIGTERM');
-      setTimeout(() => {
-        if (!child.killed) {
-          child.kill('SIGKILL');
-        }
-      }, 5_000).unref();
+      if (!exited) {
+        child.kill('SIGTERM');
+        killTimer = setTimeout(() => {
+          if (!exited) {
+            child.kill('SIGKILL');
+          }
+        }, 5_000);
+        killTimer.unref();
+      }
     }, options.timeoutMs);
 
     child.on('error', (err) => {
-      clearTimeout(timer);
+      exited = true;
+      clearTimers();
       reject(new Error(`Failed to launch "${bin}": ${err.message}`));
     });
 
     child.on('close', (code) => {
-      clearTimeout(timer);
+      exited = true;
+      clearTimers();
       resolve({
         prompt,
         rawTrace: Buffer.concat(stdoutChunks).toString('utf8'),

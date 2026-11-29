@@ -17,6 +17,8 @@ export interface LifecycleCheckpointExpectation {
   phase: 'before' | 'completed';
   /** Trigger mode configured in openspec/config.yaml. */
   mode: 'auto' | 'suggest';
+  /** Keywords that identify the suggested action in an approval prompt (for `mode: 'suggest'`). */
+  approvalKeywords?: string[];
 }
 
 export interface ScenarioExpectations {
@@ -70,6 +72,8 @@ export interface NormalizedEvent {
   toolUseId?: string;
   command?: string;
   filePaths: string[];
+  /** Subset of paths actually written/mutated by this event (never read-only sources). */
+  writtenPaths: string[];
   isWrite: boolean;
   text?: string;
   exitCode?: number | null;
@@ -129,6 +133,8 @@ export interface RunManifest {
   exitCode: number | null;
   timedOut: boolean;
   durationMs: number;
+  /** Original workspace directory used during execution (for deterministic offline trace re-parsing). */
+  workspaceDir?: string;
 }
 
 export interface TaskProgressSnapshot {

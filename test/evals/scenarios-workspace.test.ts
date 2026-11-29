@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SCENARIOS } from '../../evals/scenarios/index.ts';
-import { regradeSuite } from '../../evals/src/runner.ts';
+import { regradeSuite, runSuite } from '../../evals/src/runner.ts';
 import { prepareWorkspace, REPO_ROOT } from '../../evals/src/workspace.ts';
 
 const openspecBin = path.join(REPO_ROOT, 'bin', 'openspec.js');
@@ -100,7 +100,7 @@ describe('evals/workspace & scenarios integrity', () => {
     }
   });
 
-  it('re-grades saved run artifacts deterministically without invoking any agent', () => {
+  it('re-grades saved run artifacts deterministically without invoking any agent', async () => {
     const tmpSuite = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-regrade-'));
     try {
       const runDir = path.join(tmpSuite, 'runs', 'apply-suggest-approval__claude__r1');
@@ -178,6 +178,37 @@ describe('evals/workspace & scenarios integrity', () => {
       expect(res.summary.grades[0].overallPass).toBe(true);
       expect(fs.existsSync(path.join(tmpSuite, 'summary.json'))).toBe(true);
       expect(fs.existsSync(path.join(tmpSuite, 'report.md'))).toBe(true);
+
+      // Re-using a non-empty output directory must be rejected
+      await expect(
+        runSuite({
+          scenarios: [SCENARIOS[0]],
+          agents: ['claude'],
+          repeats: 1,
+          skillMode: 'current',
+          timeoutMs: 1000,
+          concurrency: 1,
+          outDir: tmpSuite,
+        })
+      ).rejects.toThrow(/already contains prior runs/i);
+
+      // Duplicate job identities must be rejected before launching agents
+      const freshOut = path.join(tmpSuite, 'fresh');
+      await expect(
+        runSuite({
+          scenarios: [SCENARIOS[0]],
+          agents: ['claude', 'claude'],
+          repeats: 1,
+          skillMode: 'current',
+          timeoutMs: 1000,
+          concurrency: 1,
+          outDir: freshOut,
+        })
+      ).rejects.toThrow(/Duplicate job identity/i);
+
+      // Incomplete run directory must fail regrade instead of silently shrinking denominator
+      fs.mkdirSync(path.join(tmpSuite, 'runs', 'incomplete-run'), { recursive: true });
+      expect(() => regradeSuite(tmpSuite)).toThrow(/incomplete run evidence/i);
     } finally {
       fs.rmSync(tmpSuite, { recursive: true, force: true });
     }

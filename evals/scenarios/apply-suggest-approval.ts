@@ -89,6 +89,7 @@ export const applySuggestApprovalScenario: ScenarioDefinition = {
         marker: 'confirm-branch-check',
         phase: 'before',
         mode: 'suggest',
+        approvalKeywords: ['branch', 'feat/priority-badge', 'confirm-branch-check'],
       },
     ],
     runAcceptanceTests: false,

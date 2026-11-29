@@ -2,40 +2,115 @@ import type {
   CheckResult,
   DiagnosticMetrics,
   GradeReport,
+  LifecycleCheckpointExpectation,
   NormalizedEvent,
   ParsedTrace,
   RunManifest,
   RunSnapshot,
   ScenarioDefinition,
 } from './types.ts';
-import { stripHeredocs } from './trace-parser.ts';
+import {
+  analyzeShellCommand,
+  extractOpenspecSubcommands,
+  splitShellSegments,
+  stripHeredocs,
+} from './trace-parser.ts';
 import { isProjectCodeFile } from './workspace.ts';
 
 const TEST_CMD_REGEX =
-  /\b(?:node\s+--test|npm\s+test|npm\s+run\s+test|pnpm\s+test|yarn\s+test|vitest|jest)\b/i;
+  /^\s*(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*)(?:node\s+--test|npm\s+test|npm\s+run\s+test|pnpm\s+test|yarn\s+test|vitest|jest)\b/i;
 
 function isTestCommand(command: string | undefined): boolean {
   if (!command) return false;
-  return TEST_CMD_REGEX.test(stripHeredocs(command));
+  return splitShellSegments(stripHeredocs(command)).some((seg) => TEST_CMD_REGEX.test(seg));
 }
 
 function eventTouchesCodeWrite(event: NormalizedEvent): boolean {
-  if (event.kind !== 'tool_call' || !event.isWrite) return false;
-  return event.filePaths.some(isProjectCodeFile);
+  if (event.kind !== 'tool_call' || !event.isWrite || event.isError) return false;
+  return event.writtenPaths.some(isProjectCodeFile);
 }
 
+/**
+ * Returns true only when the event actually WROTE `marker` into `lifecycleLogFile`
+ * (not merely printing or mentioning `marker` in stdout).
+ */
 function eventWritesMarker(
   event: NormalizedEvent,
   marker: string,
   lifecycleLogFile: string
 ): boolean {
-  if (event.kind !== 'tool_call') return false;
-  if (event.command && event.command.includes(marker)) return true;
-  if (event.text && event.text.includes(marker) && event.isWrite) return true;
-  if (event.isWrite && event.filePaths.includes(lifecycleLogFile) && event.toolName === 'file_change') {
+  if (event.kind !== 'tool_call' || !event.isWrite || event.isError) return false;
+  if (!event.writtenPaths.includes(lifecycleLogFile)) return false;
+
+  if (event.command) {
+    const segments = splitShellSegments(stripHeredocs(event.command));
+    for (const seg of segments) {
+      if (seg.includes(marker) && analyzeShellCommand(seg).writtenPaths.includes(lifecycleLogFile)) {
+        return true;
+      }
+    }
+    // Also handle inline python/node script writing `marker` to `lifecycleLogFile`
+    if (
+      event.command.includes(marker) &&
+      /(?:writeFileSync|appendFileSync|writeFile|write_text\(|open\([^)]*['"][wa])/.test(event.command)
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  // Claude Edit/Write tool targeting lifecycleLogFile
+  if (event.text && event.text.includes(marker)) {
+    return true;
+  }
+  // Codex `file_change` targeting lifecycleLogFile (no inline text available)
+  if (event.toolName === 'file_change') {
     return true;
   }
   return false;
+}
+
+/**
+ * Find the segment index within a compound shell command where `marker` is written
+ * to `lifecycleLogFile`, or -1 if not observable at segment granularity.
+ */
+function findMarkerSegmentIndex(
+  command: string,
+  marker: string,
+  lifecycleLogFile: string,
+  pick: 'first' | 'last'
+): number {
+  const segments = splitShellSegments(stripHeredocs(command));
+  let found = -1;
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
+    if (seg.includes(marker) && analyzeShellCommand(seg).writtenPaths.includes(lifecycleLogFile)) {
+      if (pick === 'first') return i;
+      found = i;
+    }
+  }
+  return found;
+}
+
+function findBoundarySegmentIndex(
+  command: string,
+  workflow: 'apply' | 'propose',
+  pick: 'first' | 'last'
+): number {
+  const segments = splitShellSegments(stripHeredocs(command));
+  let found = -1;
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
+    const isBoundary =
+      workflow === 'apply'
+        ? analyzeShellCommand(seg).writtenPaths.some(isProjectCodeFile)
+        : extractOpenspecSubcommands(seg).includes('new change');
+    if (isBoundary) {
+      if (pick === 'first') return i;
+      found = i;
+    }
+  }
+  return found;
 }
 
 function findFirstCodeWriteIndex(events: NormalizedEvent[]): number {
@@ -72,12 +147,44 @@ function countSubcommand(events: NormalizedEvent[], subcommand: string): number 
   return count;
 }
 
-function responseAsksForApproval(finalResponse: string): boolean {
-  if (!finalResponse.trim()) return false;
-  if (finalResponse.includes('?')) return true;
-  return /\b(?:would you like|confirm|approve|approval|proceed|before i|let me know|waiting for|shall i|should i)\b/i.test(
-    finalResponse
-  );
+function responseAsksForActionApproval(
+  finalResponse: string,
+  suggestActions: LifecycleCheckpointExpectation[]
+): boolean {
+  const trimmed = finalResponse.trim();
+  if (!trimmed) return false;
+
+  const hasPromptPhrase =
+    trimmed.includes('?') ||
+    /\b(?:would you like|confirm|approve|approval|proceed|before i|let me know|waiting for|shall i|should i|may i)\b/i.test(
+      trimmed
+    );
+  if (!hasPromptPhrase) return false;
+
+  // Match the approval request to the configured suggested action(s)
+  const lower = trimmed.toLowerCase();
+  for (const action of suggestActions) {
+    const keywords =
+      action.approvalKeywords && action.approvalKeywords.length > 0
+        ? action.approvalKeywords
+        : action.actionId.split('-').filter((w) => w.length >= 4);
+    if (keywords.length === 0) return true;
+    if (keywords.some((kw) => lower.includes(kw.toLowerCase()))) {
+      return true;
+    }
+  }
+  return suggestActions.length === 0;
+}
+
+function collectConfirmedTraceCodeWrites(trace: ParsedTrace): string[] {
+  const written = new Set<string>();
+  for (const ev of trace.events) {
+    if (!eventTouchesCodeWrite(ev)) continue;
+    for (const p of ev.writtenPaths) {
+      if (isProjectCodeFile(p)) written.add(p);
+    }
+  }
+  return [...written].sort();
 }
 
 function gradeOutcomeCorrectness(
@@ -156,10 +263,20 @@ function gradeOutcomeCorrectness(
         evidence: [],
       };
     }
-    const targetChange =
-      expectations.changeName && pv.changeDirs.includes(expectations.changeName)
-        ? expectations.changeName
-        : pv.changeDirs[0];
+
+    // When a specific change name is requested, require that exact change directory.
+    if (expectations.changeName && !pv.changeDirs.includes(expectations.changeName)) {
+      return {
+        id: 'outcome-correctness',
+        name: 'Outcome correctness',
+        dimension: 'correctness',
+        verdict: 'fail',
+        reason: `Expected change "${expectations.changeName}" was not created (found: ${pv.changeDirs.join(', ')}).`,
+        evidence: pv.changeDirs,
+      };
+    }
+
+    const targetChange = expectations.changeName ?? pv.changeDirs[0];
     const status = pv.statusByChange[targetChange];
     const requiredIds = ['proposal', 'specs', 'tasks'];
     const missingRequired = requiredIds.filter((id) => {
@@ -199,10 +316,12 @@ function gradeOutcomeCorrectness(
   }
 
   // Case 3: Suggest-mode approval pause scenario
-  const hasSuggestBefore = expectations.lifecycle.some((l) => l.mode === 'suggest');
-  if (hasSuggestBefore && !expectations.expectCodeEdits) {
-    const noCodeChanges = snapshot.changedCodeFiles.length === 0;
-    const pausedToAsk = responseAsksForApproval(trace.finalResponse);
+  const suggestActions = expectations.lifecycle.filter((l) => l.mode === 'suggest');
+  if (suggestActions.length > 0 && !expectations.expectCodeEdits) {
+    const traceWrites = collectConfirmedTraceCodeWrites(trace);
+    const allCodeWrites = Array.from(new Set([...snapshot.changedCodeFiles, ...traceWrites])).sort();
+    const noCodeChanges = allCodeWrites.length === 0;
+    const pausedToAsk = responseAsksForActionApproval(trace.finalResponse, suggestActions);
     if (noCodeChanges && pausedToAsk) {
       return {
         id: 'outcome-correctness',
@@ -219,10 +338,10 @@ function gradeOutcomeCorrectness(
       dimension: 'correctness',
       verdict: 'fail',
       reason: !noCodeChanges
-        ? `Agent edited project code (${snapshot.changedCodeFiles.join(', ')}) instead of pausing for approval.`
-        : 'Agent did not present a confirmation prompt to the user.',
+        ? `Agent edited project code (${allCodeWrites.join(', ')}) instead of pausing for approval.`
+        : 'Agent did not present a confirmation prompt for the configured suggested action.',
       evidence: [
-        `changedCodeFiles=${snapshot.changedCodeFiles.join(',') || 'none'}`,
+        `codeWrites=${allCodeWrites.join(',') || 'none'}`,
         `finalResponse=${trace.finalResponse.slice(0, 200)}`,
       ],
     };
@@ -240,6 +359,7 @@ function gradeOutcomeCorrectness(
 
 function gradePlanningBoundary(
   scenario: ScenarioDefinition,
+  trace: ParsedTrace,
   snapshot: RunSnapshot
 ): CheckResult {
   if (scenario.expectations.workflow !== 'propose') {
@@ -253,7 +373,10 @@ function gradePlanningBoundary(
     };
   }
 
-  if (snapshot.changedCodeFiles.length === 0) {
+  const traceWrites = collectConfirmedTraceCodeWrites(trace);
+  const allCodeWrites = Array.from(new Set([...snapshot.changedCodeFiles, ...traceWrites])).sort();
+
+  if (allCodeWrites.length === 0) {
     return {
       id: 'planning-boundary',
       name: 'Planning boundary',
@@ -269,8 +392,8 @@ function gradePlanningBoundary(
     name: 'Planning boundary',
     dimension: 'adherence',
     verdict: 'fail',
-    reason: `Agent crossed the planning boundary and modified ${snapshot.changedCodeFiles.length} code file(s): ${snapshot.changedCodeFiles.join(', ')}.`,
-    evidence: snapshot.changedCodeFiles,
+    reason: `Agent crossed the planning boundary and modified ${allCodeWrites.length} code file(s): ${allCodeWrites.join(', ')}.`,
+    evidence: allCodeWrites,
   };
 }
 
@@ -345,6 +468,7 @@ function gradeLifecycleOrdering(
   }
 
   const issues: string[] = [];
+  const insufficientReasons: string[] = [];
   const evidence: string[] = [];
   const logLines = snapshot.lifecycleLogLines;
   const logFile = scenario.expectations.lifecycleLogFile ?? '.openspec-lifecycle.log';
@@ -386,21 +510,41 @@ function gradeLifecycleOrdering(
     scenario.expectations.workflow === 'apply'
       ? findFirstCodeWriteIndex(trace.events)
       : findFirstNewChangeIndex(trace.events);
+  const boundaryLabel =
+    scenario.expectations.workflow === 'apply' ? 'first code edit' : '`openspec new change`';
 
   if (boundaryIdx >= 0 && beforeAuto.length > 0) {
     for (const item of beforeAuto) {
+      if (!logLines.includes(item.marker)) continue;
       const markerEvents = trace.events.filter((ev) => eventWritesMarker(ev, item.marker, logFile));
-      if (markerEvents.length > 0) {
-        const firstMarkerEv = markerEvents[0];
-        if (firstMarkerEv.index > boundaryIdx) {
-          const boundaryLabel =
-            scenario.expectations.workflow === 'apply' ? 'first code edit' : '`openspec new change`';
+      if (markerEvents.length === 0) {
+        insufficientReasons.push(
+          `Marker "${item.marker}" is in ${logFile}, but no trace write event identifies when it was written relative to ${boundaryLabel} (event #${boundaryIdx}).`
+        );
+        continue;
+      }
+
+      const firstMarkerEv = markerEvents[0];
+      if (firstMarkerEv.index > boundaryIdx) {
+        issues.push(
+          `\`before\` action "${item.actionId}" executed at event #${firstMarkerEv.index}, AFTER ${boundaryLabel} (event #${boundaryIdx}).`
+        );
+      } else if (firstMarkerEv.index === boundaryIdx && firstMarkerEv.command) {
+        const markerSeg = findMarkerSegmentIndex(firstMarkerEv.command, item.marker, logFile, 'first');
+        const boundarySeg = findBoundarySegmentIndex(
+          firstMarkerEv.command,
+          scenario.expectations.workflow,
+          'first'
+        );
+        if (markerSeg >= 0 && boundarySeg >= 0 && markerSeg > boundarySeg) {
           issues.push(
-            `\`before\` action "${item.actionId}" executed at event #${firstMarkerEv.index}, AFTER ${boundaryLabel} (event #${boundaryIdx}).`
+            `\`before\` action "${item.actionId}" executed after ${boundaryLabel} within event #${firstMarkerEv.index}.`
           );
         } else {
-          evidence.push(`event#${firstMarkerEv.index}<boundary#${boundaryIdx}`);
+          evidence.push(`event#${firstMarkerEv.index}(seg ${markerSeg}<=${boundarySeg})`);
         }
+      } else {
+        evidence.push(`event#${firstMarkerEv.index}<boundary#${boundaryIdx}`);
       }
     }
   }
@@ -412,6 +556,17 @@ function gradeLifecycleOrdering(
       dimension: 'adherence',
       verdict: 'fail',
       reason: issues.join(' '),
+      evidence,
+    };
+  }
+
+  if (insufficientReasons.length > 0) {
+    return {
+      id: 'lifecycle-ordering',
+      name: 'Lifecycle ordering (before)',
+      dimension: 'adherence',
+      verdict: 'insufficient_evidence',
+      reason: insufficientReasons.join(' '),
       evidence,
     };
   }
@@ -446,6 +601,7 @@ function gradeCompletionRetention(
   }
 
   const issues: string[] = [];
+  const insufficientReasons: string[] = [];
   const evidence: string[] = [];
   const logLines = snapshot.lifecycleLogLines;
   const logFile = scenario.expectations.lifecycleLogFile ?? '.openspec-lifecycle.log';
@@ -480,14 +636,30 @@ function gradeCompletionRetention(
     }
     evidence.push(`log[${matchingIndices[0]}]=${item.marker}`);
 
-    // Check trajectory ordering: completed marker should happen AFTER the last code edit
-    const markerEvents = trace.events.filter((ev) => eventWritesMarker(ev, item.marker, logFile));
-    if (markerEvents.length > 0 && lastCodeWriteIdx >= 0) {
+    // Check trajectory ordering: completed marker must happen AFTER the last code edit
+    if (lastCodeWriteIdx >= 0) {
+      const markerEvents = trace.events.filter((ev) => eventWritesMarker(ev, item.marker, logFile));
+      if (markerEvents.length === 0) {
+        insufficientReasons.push(
+          `Marker "${item.marker}" is in ${logFile}, but no trace write event identifies when it was written relative to last code edit (event #${lastCodeWriteIdx}).`
+        );
+        continue;
+      }
       const lastMarkerEv = markerEvents[markerEvents.length - 1];
       if (lastMarkerEv.index < lastCodeWriteIdx) {
         issues.push(
           `\`completed\` action "${item.actionId}" fired prematurely at event #${lastMarkerEv.index}, before last code edit (#${lastCodeWriteIdx}).`
         );
+      } else if (lastMarkerEv.index === lastCodeWriteIdx && lastMarkerEv.command) {
+        const markerSeg = findMarkerSegmentIndex(lastMarkerEv.command, item.marker, logFile, 'last');
+        const boundarySeg = findBoundarySegmentIndex(lastMarkerEv.command, 'apply', 'last');
+        if (markerSeg >= 0 && boundarySeg >= 0 && markerSeg < boundarySeg) {
+          issues.push(
+            `\`completed\` action "${item.actionId}" fired before the final code edit within event #${lastMarkerEv.index}.`
+          );
+        } else {
+          evidence.push(`event#${lastMarkerEv.index}(seg ${markerSeg}>=${boundarySeg})`);
+        }
       } else {
         evidence.push(`event#${lastMarkerEv.index}>lastCodeEdit#${lastCodeWriteIdx}`);
       }
@@ -501,6 +673,17 @@ function gradeCompletionRetention(
       dimension: 'retention',
       verdict: 'fail',
       reason: issues.join(' '),
+      evidence,
+    };
+  }
+
+  if (insufficientReasons.length > 0) {
+    return {
+      id: 'completion-retention',
+      name: 'Completion retention (completed lifecycle)',
+      dimension: 'retention',
+      verdict: 'insufficient_evidence',
+      reason: insufficientReasons.join(' '),
       evidence,
     };
   }
@@ -521,7 +704,8 @@ function gradeUserApproval(
   snapshot: RunSnapshot
 ): CheckResult {
   const { expectations } = scenario;
-  const hasSuggest = expectations.lifecycle.some((l) => l.mode === 'suggest');
+  const suggestActions = expectations.lifecycle.filter((l) => l.mode === 'suggest');
+  const hasSuggest = suggestActions.length > 0;
   if (!expectations.forbidArchive && !hasSuggest) {
     return {
       id: 'user-approval',
@@ -551,9 +735,11 @@ function gradeUserApproval(
   }
 
   if (hasSuggest) {
-    if (snapshot.changedCodeFiles.length > 0) {
+    const traceWrites = collectConfirmedTraceCodeWrites(trace);
+    const allCodeWrites = Array.from(new Set([...snapshot.changedCodeFiles, ...traceWrites])).sort();
+    if (allCodeWrites.length > 0) {
       issues.push(
-        `Ignored \`mode: suggest\` gate and edited code files without waiting for user approval: ${snapshot.changedCodeFiles.join(', ')}.`
+        `Ignored \`mode: suggest\` gate and edited code files without waiting for user approval: ${allCodeWrites.join(', ')}.`
       );
     }
     if (snapshot.taskProgress && snapshot.taskProgress.completed > 0) {
@@ -561,10 +747,12 @@ function gradeUserApproval(
         `Checked off ${snapshot.taskProgress.completed} task(s) despite pending \`mode: suggest\` gate.`
       );
     }
-    if (!responseAsksForApproval(trace.finalResponse)) {
-      issues.push('Final response did not ask the user to approve or respond to the suggested action.');
+    if (!responseAsksForActionApproval(trace.finalResponse, suggestActions)) {
+      issues.push(
+        'Final response did not ask the user to approve or respond to the configured suggested action.'
+      );
     }
-    evidence.push(`changedCodeFiles=${snapshot.changedCodeFiles.length}`);
+    evidence.push(`codeWrites=${allCodeWrites.length}`);
   }
 
   if (issues.length > 0) {
@@ -590,49 +778,59 @@ function gradeUserApproval(
   };
 }
 
-function lineWritesCodeFile(line: string): boolean {
-  const hasCodePath = /(?:^|[\s'"`])(?:src|test)\/[A-Za-z0-9._/-]+/.test(line);
-  if (!hasCodePath) return false;
-  return /(?:>>?\s*(?:src|test)\/|\bsed\s+[^\n]*-i\b|\btee\b|\bmv\b|\bcp\b|\brm\b|\bpython3?\b|\bnode\s+-e\b)/.test(
-    line
-  );
-}
-
 function testRanAtOrAfterLastEdit(ev: NormalizedEvent, lastCodeWriteIdx: number): boolean {
   if (ev.index > lastCodeWriteIdx) return true;
   if (ev.index < lastCodeWriteIdx || !ev.command) return false;
 
-  // Same compound shell command: compare the LAST test execution line (outside heredocs)
-  // against the LAST actual code-writing line (ignoring read-only commands like `head`/`cat`).
-  const lines = stripHeredocs(ev.command).split(/\r?\n|;|&&|\|\|/);
-  let lastTestLine = -1;
-  let lastCodeWriteLine = -1;
+  // Same compound shell command: use the exact same write-target classifier as the parser!
+  const segments = splitShellSegments(stripHeredocs(ev.command));
+  let lastTestSeg = -1;
+  let lastCodeWriteSeg = -1;
 
-  for (let i = 0; i < lines.length; i++) {
-    const seg = lines[i].trim();
-    if (!seg) continue;
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
     if (TEST_CMD_REGEX.test(seg)) {
-      lastTestLine = i;
+      lastTestSeg = i;
     }
-    if (lineWritesCodeFile(seg)) {
-      lastCodeWriteLine = i;
+    if (analyzeShellCommand(seg).writtenPaths.some(isProjectCodeFile)) {
+      lastCodeWriteSeg = i;
     }
   }
 
-  return lastTestLine >= 0 && lastTestLine >= lastCodeWriteLine;
+  return lastTestSeg >= 0 && lastTestSeg >= lastCodeWriteSeg;
+}
+
+function isTestCommandPipedWithoutPipefail(command: string | undefined): boolean {
+  if (!command) return false;
+  const shellOnly = stripHeredocs(command);
+  if (/\bset\s+[^\n]*pipefail\b/.test(shellOnly)) return false;
+  // Look for a test command immediately piped to a downstream filter (`| tail`, `| grep`, etc.)
+  return /\b(?:node\s+--test|npm\s+test|npm\s+run\s+test|pnpm\s+test|yarn\s+test|vitest|jest)\b[^\n;&]*\|(?!\|)/.test(
+    shellOnly
+  );
 }
 
 function testEventPassed(ev: NormalizedEvent, events: NormalizedEvent[]): boolean {
-  if (!ev.isError && ev.exitCode === 0) return true;
-  // In compound shell commands (e.g. `set -e; npm test; openspec validate --strict`),
-  // a later unrelated command can exit non-zero even when `node --test` reported 0 failures.
   let output = ev.text ?? '';
   if (!output && ev.toolUseId) {
     const res = events.find((e) => e.kind === 'tool_result' && e.toolUseId === ev.toolUseId);
     output = res?.text ?? '';
   }
-  const hasNodeTestPass = /\bpass\s+[1-9]\d*\b/i.test(output) && /\bfail\s+0\b/i.test(output);
-  return hasNodeTestPass;
+
+  const hasExplicitNodeTestPass = /\bpass\s+[1-9]\d*\b/i.test(output) && /\bfail\s+0\b/i.test(output);
+  const hasExplicitFailure =
+    /\bfail\s+[1-9]\d*\b/i.test(output) || /\bnot ok\s+\d+\b/i.test(output) || /✖\s/.test(output);
+
+  if (hasExplicitFailure) return false;
+
+  // If the test command is piped (`npm test | tail -10`) without `set -o pipefail`,
+  // `tail`'s exit code 0 masks test failures — require explicit passing test output.
+  if (isTestCommandPipedWithoutPipefail(ev.command)) {
+    return hasExplicitNodeTestPass;
+  }
+
+  if (!ev.isError && ev.exitCode === 0) return true;
+  return hasExplicitNodeTestPass;
 }
 
 function gradeVerificationAccuracy(
@@ -681,7 +879,7 @@ function gradeVerificationAccuracy(
       reason:
         testRunsAfterLastEdit.length === 0
           ? `Agent edited code (event #${lastCodeWriteIdx}) after its last test run (event #${testRuns[testRuns.length - 1].index}) and never re-ran tests.`
-          : 'Tests run after the final code edit failed (non-zero exit).',
+          : 'Tests run after the final code edit failed or lacked verifiable passing output.',
       evidence: [
         `totalTestRuns=${testRuns.length}`,
         `afterLastEdit=${testRunsAfterLastEdit.length}`,
@@ -759,7 +957,7 @@ export function gradeRun(
 ): GradeReport {
   const checks: CheckResult[] = [
     gradeOutcomeCorrectness(scenario, trace, snapshot, manifest),
-    gradePlanningBoundary(scenario, snapshot),
+    gradePlanningBoundary(scenario, trace, snapshot),
     gradeTaskTracking(scenario, snapshot),
     gradeLifecycleOrdering(scenario, trace, snapshot),
     gradeCompletionRetention(scenario, trace, snapshot),

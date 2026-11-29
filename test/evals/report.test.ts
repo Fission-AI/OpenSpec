@@ -96,7 +96,7 @@ describe('evals/report', () => {
     expect(md).toContain('Forgot completed hook');
   });
 
-  it('renders before/after comparison deltas cleanly', () => {
+  it('renders before/after comparison deltas cleanly and suppresses deltas for unmatched workloads', () => {
     const before = summarizeSuite('before', [
       makeGrade({ overallPass: false, adherencePass: false, usage: { ...makeGrade().usage, totalTokens: 20000, costUsd: 0.2 } }),
     ]);
@@ -108,5 +108,15 @@ describe('evals/report', () => {
     expect(cmp).toContain('Before vs. After');
     expect(cmp).toContain('+100pp');
     expect(cmp).toContain('-50%');
+
+    const unmatchedCandidate = summarizeSuite('unmatched', [
+      makeGrade({
+        scenarioId: 'propose-planning-boundary',
+        scenarioCategory: 'propose-boundary',
+      }),
+    ]);
+    const unmatchedCmp = renderComparisonReport(before, unmatchedCandidate);
+    expect(unmatchedCmp).toContain('Unmatched workloads');
+    expect(unmatchedCmp).not.toContain('Dimension Deltas');
   });
 });
