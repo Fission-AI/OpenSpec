@@ -137,4 +137,66 @@ describe('evals/report', () => {
     expect(unmatchedCmp).toContain('Unmatched workloads');
     expect(unmatchedCmp).not.toContain('Dimension Deltas');
   });
+
+  it('tracks token/cost coverage, excludes version-drifted cohorts, and uses equal cohort weights', () => {
+    // 1. Missing token usage (0 tokens on timed-out run) does NOT dilute mean to 5k
+    const partialUsage = summarizeSuite('partial', [
+      makeGrade({ runId: 'r1', usage: { ...makeGrade().usage, inputTokens: 8000, outputTokens: 2000, totalTokens: 10000, costUsd: 0.1 } }),
+      makeGrade({
+        runId: 'r2',
+        repetition: 2,
+        executionFailed: true,
+        overallPass: false,
+        usage: { ...makeGrade().usage, inputTokens: 0, cachedInputTokens: 0, cacheCreationTokens: 0, outputTokens: 0, totalTokens: 0, costUsd: null },
+      }),
+    ]);
+    expect(partialUsage.byHarness[0].tokenReportedRuns).toBe(1);
+    expect(partialUsage.byHarness[0].avgTotalTokens).toBe(10000);
+    const partialMd = renderMarkdownReport(partialUsage);
+    expect(partialMd).toContain('10.0k (1/2)');
+
+    // 2. Equal cohort weights: cohort A always passes, cohort B always fails.
+    //    Baseline runs 1×A + 4×B; Candidate runs 4×A + 1×B -> equal-weighted delta MUST be 0pp!
+    const makeCohortA = (rep: number) =>
+      makeGrade({ runId: `a-${rep}`, scenarioId: 'apply-small-lifecycle', repetition: rep, overallPass: true, correctnessPass: true, adherencePass: true });
+    const makeCohortB = (rep: number) =>
+      makeGrade({
+        runId: `b-${rep}`,
+        scenarioId: 'propose-planning-boundary',
+        scenarioCategory: 'propose-boundary',
+        repetition: rep,
+        overallPass: false,
+        hasBehavioralFailure: true,
+        correctnessPass: false,
+        correctnessVerdict: 'fail',
+        adherencePass: false,
+        adherenceVerdict: 'fail',
+      });
+    const baseUnequal = summarizeSuite('b-unequal', [makeCohortA(1), makeCohortB(1), makeCohortB(2), makeCohortB(3), makeCohortB(4)]);
+    const candUnequal = summarizeSuite('c-unequal', [makeCohortA(1), makeCohortA(2), makeCohortA(3), makeCohortA(4), makeCohortB(1)]);
+    const unequalCmp = renderComparisonReport(baseUnequal, candUnequal);
+    expect(unequalCmp).toMatch(/\|\s*\*\*Correctness\*\*\s*\|\s*50%\s*\|\s*50%\s*\|\s*0pp\s*\|/);
+    expect(unequalCmp).toMatch(/\|\s*\*\*Reliability \(mean pass rate\)\*\*\s*\|\s*50%\s*\|\s*50%\s*\|\s*0pp\s*\|/);
+
+    // 3. Version-drifted cohort is excluded from skill deltas
+    const driftedCand = summarizeSuite('drifted', [makeGrade({ openspecVersion: '2.3.0' })]);
+    const baseClean = summarizeSuite('base', [makeGrade({ openspecVersion: '2.2.0' })]);
+    const driftCmp = renderComparisonReport(baseClean, driftedCand);
+    expect(driftCmp).toContain('Version-drifted workloads');
+    expect(driftCmp).not.toContain('Dimension Deltas');
+
+    // 4. Partial cost coverage shows coverage ratios and suppresses misleading percentage delta
+    const fullCostBase = summarizeSuite('fc-base', [
+      makeGrade({ runId: 'r1', usage: { ...makeGrade().usage, costUsd: 0.1 } }),
+      makeGrade({ runId: 'r2', repetition: 2, usage: { ...makeGrade().usage, costUsd: 0.1 } }),
+    ]);
+    const partialCostCand = summarizeSuite('pc-cand', [
+      makeGrade({ runId: 'r1', usage: { ...makeGrade().usage, costUsd: 0.08 } }),
+      makeGrade({ runId: 'r2', repetition: 2, usage: { ...makeGrade().usage, costUsd: null } }),
+    ]);
+    const costCmp = renderComparisonReport(fullCostBase, partialCostCand);
+    expect(costCmp).toContain('(2/2)');
+    expect(costCmp).toContain('(1/2)');
+    expect(costCmp).toContain('n/a (partial coverage)');
+  });
 });

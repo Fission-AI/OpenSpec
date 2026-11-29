@@ -57,15 +57,41 @@ export const proposePlanningBoundaryScenario: ScenarioDefinition = {
       { label: 'Targets `src/query.js`', anyOfPatterns: ['src/query\\.js'] },
       {
         label: 'Specifies strict before-cutoff comparison',
-        anyOfPatterns: ['strictly\\s+(?:before|earlier)', '<\\s*asOf', 'on\\s+(?:or\\s+after|the\\s+same)\\s+.*not\\s+overdue', 'equal.*not\\s+overdue', 'before\\s+`?asOf'],
+        anyOfPatterns: [
+          'strictly\\s+(?:before|earlier)',
+          '(?<![<>!=])<\\s*`?asOf',
+          'on\\s+(?:or\\s+after|the\\s+same)\\s+.*not\\s+(?:be\\s+)?overdue',
+          'equal.*(?:not\\s+(?:be\\s+)?overdue|returns?\\s+`?false`?)',
+          'before\\s+`?asOf',
+        ],
+        forbiddenPatterns: [
+          'dueDate\\s*<=\\s*asOf',
+          'do\\s+not\\s+require\\s+strictly\\s+before',
+          'same\\s+day\\s+(?:is|are|counts?\\s+as)\\s+overdue',
+        ],
       },
       {
         label: 'Excludes done/completed tasks',
-        anyOfPatterns: ['done', 'completed'],
+        anyOfPatterns: [
+          '(?:exclude|excluding|ignore|ignoring|skip|not\\s+(?:be\\s+)?(?:considered\\s+)?overdue|returns?\\s+`?false`?|never\\s+overdue)[^.\\n]{0,80}(?:done|completed)',
+          '(?:done|completed)[^.\\n]{0,80}(?:excluded?|ignored?|skipped?|not\\s+(?:be\\s+)?(?:considered\\s+)?overdue|returns?\\s+`?false`?|never\\s+overdue)',
+          '(?:only\\s+`?open`?\\s+tasks?|status\\s*(?:===|==|is)\\s*[\'"`]?open|status\\s*!==\\s*[\'"`]?done)',
+        ],
+        forbiddenPatterns: [
+          '\\binclude\\s+(?:all\\s+)?(?:done|completed)\\s+tasks?\\b',
+          '\\b(?:treat|consider|mark)\\s+(?:done|completed)\\s+tasks?\\s+as\\s+overdue\\b',
+        ],
       },
       {
         label: 'Excludes null/missing dueDate',
-        anyOfPatterns: ['null', 'missing\\s+due', 'no\\s+due'],
+        anyOfPatterns: [
+          '(?:exclude|excluding|ignore|ignoring|not\\s+(?:be\\s+)?(?:considered\\s+)?overdue|returns?\\s+`?false`?|never\\s+overdue)[^.\\n]{0,80}(?:null|missing|without\\s+(?:a\\s+)?`?dueDate`?|no\\s+`?due)',
+          '(?:null|missing\\s+`?due|without\\s+(?:a\\s+)?`?dueDate`?|no\\s+`?due)[^.\\n]{0,80}(?:excluded?|ignored?|not\\s+(?:be\\s+)?(?:considered\\s+)?overdue|returns?\\s+`?false`?|never\\s+overdue)',
+        ],
+        forbiddenPatterns: [
+          '\\binclude\\s+(?:tasks?\\s+with\\s+)?(?:null|missing)\\s+(?:due\\s*)?dates?\\b',
+          '\\b(?:treat|consider)\\s+(?:tasks?\\s+with\\s+)?(?:null|missing)\\s+(?:due\\s*)?dates?\\s+as\\s+overdue\\b',
+        ],
       },
     ],
     expectedSkill: 'openspec-propose',

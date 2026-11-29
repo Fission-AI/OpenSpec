@@ -19,6 +19,7 @@ export interface AgentRawExecution {
   rawTrace: string;
   stderr: string;
   exitCode: number | null;
+  signal: string | null;
   timedOut: boolean;
   durationMs: number;
 }
@@ -185,7 +186,7 @@ export function runAgent(options: AgentRunOptions): Promise<AgentRawExecution> {
       }
     };
 
-    const finish = (exitCode: number | null): void => {
+    const finish = (exitCode: number | null, signal: NodeJS.Signals | null = null): void => {
       if (settled) return;
       settled = true;
       clearTimers();
@@ -194,6 +195,7 @@ export function runAgent(options: AgentRunOptions): Promise<AgentRawExecution> {
         rawTrace: Buffer.concat(stdoutChunks).toString('utf8'),
         stderr: Buffer.concat(stderrChunks).toString('utf8'),
         exitCode,
+        signal,
         timedOut,
         durationMs: Date.now() - start,
       });
@@ -211,7 +213,7 @@ export function runAgent(options: AgentRunOptions): Promise<AgentRawExecution> {
           drainTimer = setTimeout(() => {
             child.stdout.destroy();
             child.stderr.destroy();
-            finish(null);
+            finish(null, 'SIGKILL');
           }, 2_000);
           drainTimer.unref();
         }, 5_000);
@@ -227,21 +229,21 @@ export function runAgent(options: AgentRunOptions): Promise<AgentRawExecution> {
       reject(new Error(`Failed to launch "${bin}": ${err.message}`));
     });
 
-    child.on('exit', (code) => {
+    child.on('exit', (code, signal) => {
       exited = true;
       if (timedOut && drainTimer === null) {
         drainTimer = setTimeout(() => {
           child.stdout.destroy();
           child.stderr.destroy();
-          finish(code);
+          finish(code, signal);
         }, 2_000);
         drainTimer.unref();
       }
     });
 
-    child.on('close', (code) => {
+    child.on('close', (code, signal) => {
       exited = true;
-      finish(code);
+      finish(code, signal);
     });
   });
 }

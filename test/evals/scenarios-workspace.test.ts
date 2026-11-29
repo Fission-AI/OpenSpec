@@ -265,6 +265,19 @@ describe('evals/workspace & scenarios integrity', () => {
         })
       ).rejects.toThrow(/Duplicate job identity/i);
 
+      // Suite manifest listing a planned run that never ran must fail regrade
+      fs.writeFileSync(
+        path.join(tmpSuite, 'suite-manifest.json'),
+        JSON.stringify({
+          schemaVersion: 2,
+          suiteId: 'regrade-test',
+          createdAt: new Date().toISOString(),
+          plannedRunIds: ['apply-suggest-approval__claude__r1', 'apply-suggest-approval__claude__r2'],
+        })
+      );
+      expect(() => regradeSuite(tmpSuite)).toThrow(/missing 1 planned run/i);
+      fs.rmSync(path.join(tmpSuite, 'suite-manifest.json'));
+
       fs.mkdirSync(path.join(tmpSuite, 'runs', 'incomplete-run'), { recursive: true });
       expect(() => regradeSuite(tmpSuite)).toThrow(/incomplete run evidence/i);
     } finally {

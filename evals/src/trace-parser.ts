@@ -94,6 +94,45 @@ interface ExtractedHeredoc {
   body: string;
 }
 
+function matchUnquotedHeredoc(line: string): { stripTabs: boolean; delimiter: string } | null {
+  let quote: "'" | '"' | null = null;
+  let escaped = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (ch === '\\' && quote !== "'") {
+      escaped = true;
+      continue;
+    }
+    if (quote !== null) {
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      continue;
+    }
+    if (ch === '#') {
+      // Shell comment for rest of line
+      break;
+    }
+    if (ch === '<' && line[i + 1] === '<' && line[i + 2] !== '<') {
+      const rest = line.slice(i);
+      const m = rest.match(/^<<(-?)\s*(?:'([^']+)'|"([^"]+)"|\\?([^\s;|&<>()]+))/);
+      if (m) {
+        const delimiter = m[2] ?? m[3] ?? m[4] ?? '';
+        if (delimiter) {
+          return { stripTabs: m[1] === '-', delimiter };
+        }
+      }
+    }
+  }
+  return null;
+}
+
 function stripHeredocsWithBodies(command: string): {
   shellOnly: string;
   heredocs: ExtractedHeredoc[];
@@ -122,12 +161,10 @@ function stripHeredocsWithBodies(command: string): {
       continue;
     }
     out.push(line);
-    const heredocMatch = line.match(
-      /<<(-?)\s*(?:'([^']+)'|"([^"]+)"|\\?([^\s;|&<>()]+))/
-    );
-    if (heredocMatch) {
-      stripTabs = heredocMatch[1] === '-';
-      activeDelimiter = heredocMatch[2] ?? heredocMatch[3] ?? heredocMatch[4] ?? null;
+    const heredoc = matchUnquotedHeredoc(line);
+    if (heredoc) {
+      stripTabs = heredoc.stripTabs;
+      activeDelimiter = heredoc.delimiter;
       activeHeader = line;
       activeBodyLines = [];
     }
@@ -217,6 +254,12 @@ export function splitShellSegmentsWithConnectors(shellScript: string): RawShellS
 
     if (ch === '\n' || ch === '\r' || ch === ';') {
       flush('seq');
+      continue;
+    }
+    if (ch === '>' && next === '|') {
+      // Noclobber redirection `>|`, NOT a pipeline separator
+      current += '>|';
+      i++;
       continue;
     }
     if (ch === '&' && next === '&') {
@@ -417,15 +460,20 @@ function extractUnquotedRedirectTargets(seg: string): string[] {
 const VERIFICATION_SEGMENT_REGEX =
   /^\s*(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*)(?:node\s+--test|npm\s+test|npm\s+run\s+test|pnpm\s+test|yarn\s+test|vitest|jest|node\s+--input-type=module|node\s+-e\b|node\s+test\/)/i;
 
-function isVerificationSegment(seg: string): boolean {
-  if (VERIFICATION_SEGMENT_REGEX.test(seg)) {
-    // Exclude plain `node -e` file writes that don't assert/test
-    if (/^\s*node\s+-e\b/i.test(seg) && !/(?:assert|test|expect)/i.test(seg)) {
-      return false;
-    }
-    return true;
+function isVerificationSegment(seg: string, heredocBody = ''): boolean {
+  if (!VERIFICATION_SEGMENT_REGEX.test(seg)) return false;
+  // Inline `node -e` or `node --input-type=module` only counts as verification if it both
+  // asserts/checks AND exercises project code (imports/references src/ or test/), so
+  // `node --input-type=module -e "console.log('done')"` or `assert.equal(1,1)` does not pass.
+  if (/^\s*(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*)node\s+(?:--input-type=module|-e\b)/i.test(seg)) {
+    const code = heredocBody ? `${seg}\n${heredocBody}` : seg;
+    const hasAssertion = /(?:assert|expect|throw\s+new\s+Error|\btest\()/i.test(code);
+    const referencesProject = /(?:['"`]\.?\.?\/(?:src|test)\/|\b(?:src|test)\/[A-Za-z0-9._/-]+|\b(?:index|query|store|export|format|stats)\.js\b)/i.test(
+      code
+    );
+    return hasAssertion && referencesProject;
   }
-  return false;
+  return true;
 }
 
 function isWorkspaceRelativeTarget(rel: string): boolean {
@@ -455,6 +503,8 @@ export function analyzeShellCommand(
   segments: ParsedShellSegment[];
   skillName?: string;
   finalSubdir: string;
+  hasCd: boolean;
+  cdConfirmed: boolean;
 } {
   const { shellOnly, heredocs } = stripHeredocsWithBodies(command);
   const rawSegments = splitShellSegmentsWithConnectors(shellOnly);
@@ -464,6 +514,8 @@ export function analyzeShellCommand(
   let isWrite = false;
   let currentSubdir = initialSubdir;
   let heredocCursor = 0;
+  let hasCd = false;
+  let cdConfirmed = true;
 
   const resolveRelativeToSubdir = (rel: string): string => {
     if (!currentSubdir || rel.startsWith('/') || /^[A-Za-z]:\//.test(rel)) return rel;
@@ -471,22 +523,24 @@ export function analyzeShellCommand(
     return joined === '.' ? '' : joined.replace(/^\.\//, '');
   };
 
-  for (const rawSeg of rawSegments) {
+  for (let segIdx = 0; segIdx < rawSegments.length; segIdx++) {
+    const rawSeg = rawSegments[segIdx];
     const seg = rawSeg.text;
     const segWritten = new Set<string>();
     const segOpenspec = extractSegmentOpenspecSubcommands(seg);
-    const segVerification = isVerificationSegment(seg);
-    const segHasHeredoc = /<<-?\s*(?:'[^']+'|"[^"]+"|\\?[^\s;|&<>()]+)/.test(seg);
+    const segHasHeredoc = matchUnquotedHeredoc(seg) !== null;
     const segHeredocBody =
       segHasHeredoc && heredocCursor < heredocs.length
         ? heredocs[heredocCursor++].body
         : '';
+    const segVerification = isVerificationSegment(seg, segHeredocBody);
 
     const recordWriteTarget = (raw: string, useSubdir = true): void => {
       const cleaned = raw.replace(/^['"]|['"]$/g, '');
+      const wasOriginallyAbsolute = cleaned.startsWith('/') || /^[A-Za-z]:[\\/]/.test(cleaned);
       let rel = toPosixRelative(cleaned, cwd);
       if (!rel || rel.startsWith('/dev/') || rel.startsWith('&')) return;
-      if (useSubdir) rel = resolveRelativeToSubdir(rel);
+      if (useSubdir && !wasOriginallyAbsolute) rel = resolveRelativeToSubdir(rel);
       if (!rel.startsWith('/') && !/^[A-Za-z]:\//.test(rel)) {
         rel = path.posix.normalize(rel).replace(/^\.\//, '');
       }
@@ -500,6 +554,15 @@ export function analyzeShellCommand(
 
     const cdMatch = seg.match(/^\s*cd(?:\s+(['"]?)([^\s'"|&;]+)\1)?\s*$/);
     if (cdMatch) {
+      hasCd = true;
+      const nextSeg = rawSegments[segIdx + 1];
+      // A `cd` is provably confirmed on exit-0 only if it is the final segment or
+      // chained with `&&` (and not itself conditional via `||` or `|`).
+      if (rawSeg.connector === 'or' || rawSeg.connector === 'pipe') {
+        cdConfirmed = false;
+      } else if (nextSeg && nextSeg.connector !== 'and') {
+        cdConfirmed = false;
+      }
       const rawTarget = cdMatch[2];
       if (!rawTarget) {
         currentSubdir = '';
@@ -634,6 +697,8 @@ export function analyzeShellCommand(
     segments: parsedSegments,
     skillName,
     finalSubdir: currentSubdir,
+    hasCd,
+    cdConfirmed,
   };
 }
 
@@ -668,30 +733,41 @@ export function parseClaudeTrace(
   let sessionId: string | null = null;
   let cwd: string | null = fallbackCwd ?? null;
   let availableSkills: string[] = [];
+  let skillInventoryReported = false;
   let finalResponse = '';
   let parseErrors = 0;
 
   const toolCallsById = new Map<string, NormalizedEvent>();
   const countedEditIds = new Set<string>();
-  let persistentBashSubdir = '';
-  const bashSubdirTransitions = new Map<string, { prev: string; onlyCd: boolean }>();
+  // `null` means persistent shell cwd is uncertain (e.g. an earlier non-gated `cd`).
+  let persistentBashSubdir: string | null = '';
+  const pendingBashSubdir = new Map<
+    string,
+    { prev: string | null; next: string; hasCd: boolean; cdConfirmed: boolean; onlyCd: boolean }
+  >();
 
   for (const line of rawJsonl.split(/\r?\n/)) {
     const trimmed = line.trim();
     if (!trimmed) continue;
-    let obj: Record<string, any>;
+    let parsedJson: unknown;
     try {
-      obj = JSON.parse(trimmed);
+      parsedJson = JSON.parse(trimmed);
     } catch {
       parseErrors++;
       continue;
     }
+    if (!parsedJson || typeof parsedJson !== 'object' || Array.isArray(parsedJson)) {
+      parseErrors++;
+      continue;
+    }
+    const obj = parsedJson as Record<string, any>;
 
     if (obj.type === 'system' && obj.subtype === 'init') {
       if (typeof obj.model === 'string') model = obj.model;
       if (typeof obj.session_id === 'string') sessionId = obj.session_id;
       if (typeof obj.cwd === 'string') cwd = obj.cwd;
       if (Array.isArray(obj.skills)) {
+        skillInventoryReported = true;
         availableSkills = obj.skills.filter((s: unknown): s is string => typeof s === 'string');
       }
       continue;
@@ -723,6 +799,7 @@ export function parseClaudeTrace(
           let filePaths: string[] = [];
           let writtenPaths: string[] = [];
           let shellSegments: ParsedShellSegment[] | undefined;
+          let cwdUncertain = false;
           let isWrite = false;
           let skillName: string | undefined;
           let openspecSubcommands: string[] = [];
@@ -731,13 +808,22 @@ export function parseClaudeTrace(
             usage.bashCalls++;
             command = typeof input.command === 'string' ? input.command : '';
             const prevSubdir = persistentBashSubdir;
-            const analysis = analyzeShellCommand(command, cwd, prevSubdir);
-            persistentBashSubdir = analysis.finalSubdir;
+            cwdUncertain = prevSubdir === null;
+            const analysis = analyzeShellCommand(command, cwd, prevSubdir ?? '');
+            if (analysis.hasCd && !analysis.cdConfirmed) {
+              cwdUncertain = true;
+            }
             if (toolUseId) {
               const onlyCd =
                 analysis.segments.length > 0 &&
                 analysis.segments.every((s) => /^\s*cd(?:\s|$)/.test(s.text));
-              bashSubdirTransitions.set(toolUseId, { prev: prevSubdir, onlyCd });
+              pendingBashSubdir.set(toolUseId, {
+                prev: prevSubdir,
+                next: analysis.finalSubdir,
+                hasCd: analysis.hasCd,
+                cdConfirmed: analysis.cdConfirmed,
+                onlyCd,
+              });
             }
             isWrite = analysis.isWrite;
             filePaths = analysis.filePaths;
@@ -791,6 +877,7 @@ export function parseClaudeTrace(
             filePaths,
             writtenPaths,
             shellSegments,
+            ...(cwdUncertain ? { cwdUncertain: true } : {}),
             isWrite,
             text: writeSnippet,
             skillName,
@@ -817,10 +904,22 @@ export function parseClaudeTrace(
           if (parentCall) {
             parentCall.isError = isError;
             parentCall.exitCode = isError ? 1 : 0;
-            if (isError && toolUseId && parentCall.toolName === 'Bash') {
-              const transition = bashSubdirTransitions.get(toolUseId);
-              if (transition?.onlyCd) {
-                persistentBashSubdir = transition.prev;
+            if (toolUseId && parentCall.toolName === 'Bash') {
+              const transition = pendingBashSubdir.get(toolUseId);
+              if (transition?.hasCd) {
+                const cdErrorInOutput = /\bcd:\s.*(?:no such file|not a directory|permission denied|cannot)/i.test(
+                  contentText
+                );
+                if (isError || cdErrorInOutput) {
+                  // Only keep prev if this was purely a failed `cd`; otherwise cwd is uncertain
+                  persistentBashSubdir = transition.onlyCd ? transition.prev : null;
+                } else if (transition.cdConfirmed) {
+                  // `cd` was sole/final segment or `&&`-gated and exited 0 -> confirmed
+                  persistentBashSubdir = transition.next;
+                } else {
+                  // `cd` was followed by `;`/`||`/`|` without gating -> cwd cannot be confirmed
+                  persistentBashSubdir = null;
+                }
               }
             }
             if (
@@ -889,6 +988,7 @@ export function parseClaudeTrace(
     model,
     sessionId,
     availableSkills,
+    skillInventoryReported,
     events,
     usage,
     finalResponse,
@@ -910,13 +1010,18 @@ export function parseCodexTrace(rawJsonl: string, fallbackDurationMs = 0, cwd?: 
   for (const line of rawJsonl.split(/\r?\n/)) {
     const trimmed = line.trim();
     if (!trimmed) continue;
-    let obj: Record<string, any>;
+    let parsedJson: unknown;
     try {
-      obj = JSON.parse(trimmed);
+      parsedJson = JSON.parse(trimmed);
     } catch {
       parseErrors++;
       continue;
     }
+    if (!parsedJson || typeof parsedJson !== 'object' || Array.isArray(parsedJson)) {
+      parseErrors++;
+      continue;
+    }
+    const obj = parsedJson as Record<string, any>;
 
     if (obj.type === 'thread.started') {
       if (typeof obj.thread_id === 'string') sessionId = obj.thread_id;
@@ -1040,6 +1145,7 @@ export function parseCodexTrace(rawJsonl: string, fallbackDurationMs = 0, cwd?: 
     model,
     sessionId,
     availableSkills: [],
+    skillInventoryReported: false,
     events,
     usage,
     finalResponse,

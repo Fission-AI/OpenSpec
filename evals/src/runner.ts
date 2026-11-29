@@ -8,6 +8,7 @@ import type {
   RunSnapshot,
   ScenarioDefinition,
   SkillMode,
+  SuiteManifest,
   SuiteSummary,
 } from './types.ts';
 import { getScenarioById } from '../scenarios/index.ts';
@@ -130,15 +131,12 @@ async function executeSingleJob(
       timeoutMs,
     });
 
-    const parsedTrace = parseTrace(job.agent, raw.rawTrace, raw.durationMs, prepared.workspaceDir);
-    const shimEnv = buildIsolatedEnv(prepared.shimDir);
-    const snapshot = captureWorkspaceSnapshot(
-      prepared.workspaceDir,
-      job.scenario,
-      shimEnv,
-      prepared.baselineCommit,
-      prepared.baselineBranches
-    );
+    // Persist raw execution evidence immediately before derived parsing/snapshot capture,
+    // so trace.jsonl, stderr.log, and manifest.json survive even if snapshot capture throws.
+    fs.writeFileSync(path.join(runDir, 'trace.jsonl'), raw.rawTrace, 'utf8');
+    if (raw.stderr.trim().length > 0) {
+      fs.writeFileSync(path.join(runDir, 'stderr.log'), raw.stderr, 'utf8');
+    }
 
     const manifest: RunManifest = {
       schemaVersion: 2,
@@ -153,28 +151,40 @@ async function executeSingleJob(
       scenarioSnapshot: job.scenario,
       agent: job.agent,
       requestedModel: job.model ?? null,
-      resolvedModel: parsedTrace.model ?? job.model ?? null,
+      resolvedModel: job.model ?? null,
       repetition: job.repetition,
       totalRepetitions: job.totalRepetitions,
       promptMode,
       prompt: raw.prompt,
       skills: prepared.skills,
       exitCode: raw.exitCode,
+      signal: raw.signal,
       timedOut: raw.timedOut,
       durationMs: raw.durationMs,
       workspaceDir: prepared.workspaceDir,
       baselineCommit: prepared.baselineCommit,
     };
+    fs.writeFileSync(path.join(runDir, 'manifest.json'), JSON.stringify(manifest, null, 2), 'utf8');
+
+    const parsedTrace = parseTrace(job.agent, raw.rawTrace, raw.durationMs, prepared.workspaceDir);
+    if (parsedTrace.model && parsedTrace.model !== manifest.resolvedModel) {
+      manifest.resolvedModel = parsedTrace.model;
+      fs.writeFileSync(path.join(runDir, 'manifest.json'), JSON.stringify(manifest, null, 2), 'utf8');
+    }
+
+    const shimEnv = buildIsolatedEnv(prepared.shimDir);
+    const snapshot = captureWorkspaceSnapshot(
+      prepared.workspaceDir,
+      job.scenario,
+      shimEnv,
+      prepared.baselineCommit,
+      prepared.baselineBranches
+    );
 
     const grade = gradeRun(job.scenario, manifest, parsedTrace, snapshot);
 
-    // Persist complete decoupled evidence + full resulting artifacts + derived grade
+    // Persist full resulting artifacts + derived trajectory/snapshot/grade
     persistRunArtifacts(prepared.workspaceDir, snapshot, runDir);
-    fs.writeFileSync(path.join(runDir, 'manifest.json'), JSON.stringify(manifest, null, 2), 'utf8');
-    fs.writeFileSync(path.join(runDir, 'trace.jsonl'), raw.rawTrace, 'utf8');
-    if (raw.stderr.trim().length > 0) {
-      fs.writeFileSync(path.join(runDir, 'stderr.log'), raw.stderr, 'utf8');
-    }
     fs.writeFileSync(path.join(runDir, 'events.json'), JSON.stringify(parsedTrace, null, 2), 'utf8');
     fs.writeFileSync(path.join(runDir, 'snapshot.json'), JSON.stringify(snapshot, null, 2), 'utf8');
     fs.writeFileSync(path.join(runDir, 'grade.json'), JSON.stringify(grade, null, 2), 'utf8');
@@ -241,6 +251,17 @@ export async function runSuite(options: RunSuiteOptions): Promise<RunSuiteResult
   }
 
   fs.mkdirSync(runsRoot, { recursive: true });
+  const suiteManifest: SuiteManifest = {
+    schemaVersion: 2,
+    suiteId,
+    createdAt: new Date().toISOString(),
+    plannedRunIds: jobs.map((j) => j.runId),
+  };
+  fs.writeFileSync(
+    path.join(suiteDir, 'suite-manifest.json'),
+    JSON.stringify(suiteManifest, null, 2),
+    'utf8'
+  );
   snapshotSkillsDirectory(options.skillMode, path.join(suiteDir, 'skills-snapshot'));
   const repoCommit = getRepoCommitSha();
 
@@ -287,6 +308,18 @@ export function regradeSuite(suiteDirInput: string): RunSuiteResult {
 
   if (runNames.length === 0) {
     throw new Error(`No run directories found under ${runsRoot}`);
+  }
+
+  const suiteManifestPath = path.join(suiteDir, 'suite-manifest.json');
+  if (fs.existsSync(suiteManifestPath)) {
+    const suiteManifest = JSON.parse(fs.readFileSync(suiteManifestPath, 'utf8')) as SuiteManifest;
+    const present = new Set(runNames);
+    const missingPlanned = (suiteManifest.plannedRunIds ?? []).filter((id) => !present.has(id));
+    if (missingPlanned.length > 0) {
+      throw new Error(
+        `Cannot re-grade incomplete suite: missing ${missingPlanned.length} planned run(s): ${missingPlanned.join(', ')}`
+      );
+    }
   }
 
   const incompleteRuns: string[] = [];

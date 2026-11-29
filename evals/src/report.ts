@@ -76,6 +76,10 @@ function computeCheckCounts(grades: GradeReport[], checkId: string): CheckRollup
   };
 }
 
+function hasReportedTokens(g: GradeReport): boolean {
+  return g.usage.totalTokens > 0 || g.usage.inputTokens > 0 || g.usage.outputTokens > 0;
+}
+
 function buildHarnessEfficiency(grades: GradeReport[]): HarnessEfficiencySummary[] {
   const byAgent = new Map<AgentName, GradeReport[]>();
   for (const g of grades) {
@@ -87,6 +91,7 @@ function buildHarnessEfficiency(grades: GradeReport[]): HarnessEfficiencySummary
   const summaries: HarnessEfficiencySummary[] = [];
   for (const [agent, list] of [...byAgent.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     const acceptedRuns = list.filter((g) => g.overallPass).length;
+    const tokenList = list.filter(hasReportedTokens);
     const costs = list.map((g) => g.usage.costUsd).filter((c): c is number => c !== null);
     const totalCostUsd = costs.length > 0 ? costs.reduce((s, c) => s + c, 0) : null;
     const avgCostUsd = costs.length > 0 ? avg(costs) : null;
@@ -102,11 +107,12 @@ function buildHarnessEfficiency(grades: GradeReport[]): HarnessEfficiencySummary
       runs: list.length,
       acceptedRuns,
       avgDurationMs: avg(list.map((g) => g.usage.durationMs)),
-      avgInputTokens: avg(list.map((g) => g.usage.inputTokens)),
-      avgCachedInputTokens: avg(list.map((g) => g.usage.cachedInputTokens)),
-      avgCacheCreationTokens: avg(list.map((g) => g.usage.cacheCreationTokens)),
-      avgOutputTokens: avg(list.map((g) => g.usage.outputTokens)),
-      avgTotalTokens: avg(list.map((g) => g.usage.totalTokens)),
+      avgInputTokens: avg(tokenList.map((g) => g.usage.inputTokens)),
+      avgCachedInputTokens: avg(tokenList.map((g) => g.usage.cachedInputTokens)),
+      avgCacheCreationTokens: avg(tokenList.map((g) => g.usage.cacheCreationTokens)),
+      avgOutputTokens: avg(tokenList.map((g) => g.usage.outputTokens)),
+      avgTotalTokens: avg(tokenList.map((g) => g.usage.totalTokens)),
+      tokenReportedRuns: tokenList.length,
       avgToolCalls: avg(list.map((g) => g.usage.toolCalls)),
       costReportedRuns: costs.length,
       totalCostUsd,
@@ -165,6 +171,7 @@ export function summarizeSuite(suiteId: string, grades: GradeReport[]): SuiteSum
       checkCounts[checkId] = computeCheckCounts(groupGrades, checkId);
     }
 
+    const tokenList = groupGrades.filter(hasReportedTokens);
     const costs = groupGrades
       .map((g) => g.usage.costUsd)
       .filter((c): c is number => c !== null);
@@ -196,11 +203,12 @@ export function summarizeSuite(suiteId: string, grades: GradeReport[]): SuiteSum
       retentionPassRate,
       checkCounts,
       avgDurationMs: avg(groupGrades.map((g) => g.usage.durationMs)),
-      avgInputTokens: avg(groupGrades.map((g) => g.usage.inputTokens)),
-      avgCachedInputTokens: avg(groupGrades.map((g) => g.usage.cachedInputTokens)),
-      avgCacheCreationTokens: avg(groupGrades.map((g) => g.usage.cacheCreationTokens)),
-      avgOutputTokens: avg(groupGrades.map((g) => g.usage.outputTokens)),
-      avgTotalTokens: avg(groupGrades.map((g) => g.usage.totalTokens)),
+      avgInputTokens: avg(tokenList.map((g) => g.usage.inputTokens)),
+      avgCachedInputTokens: avg(tokenList.map((g) => g.usage.cachedInputTokens)),
+      avgCacheCreationTokens: avg(tokenList.map((g) => g.usage.cacheCreationTokens)),
+      avgOutputTokens: avg(tokenList.map((g) => g.usage.outputTokens)),
+      avgTotalTokens: avg(tokenList.map((g) => g.usage.totalTokens)),
+      tokenReportedRuns: tokenList.length,
       avgToolCalls: avg(groupGrades.map((g) => g.usage.toolCalls)),
       avgTurns: avg(groupGrades.map((g) => g.usage.numTurns)),
       costReportedRuns: costs.length,
@@ -364,13 +372,22 @@ export function renderMarkdownReport(summary: SuiteSummary): string {
   );
   lines.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
   for (const h of summary.byHarness) {
-    const tokenSplit = `${fmtTokens(h.avgInputTokens)} / ${fmtTokens(h.avgCachedInputTokens)} / ${fmtTokens(h.avgCacheCreationTokens)} / ${fmtTokens(h.avgOutputTokens)}`;
+    const tokenSplit =
+      h.tokenReportedRuns > 0
+        ? `${fmtTokens(h.avgInputTokens)} / ${fmtTokens(h.avgCachedInputTokens)} / ${fmtTokens(h.avgCacheCreationTokens)} / ${fmtTokens(h.avgOutputTokens)}`
+        : 'n/a';
+    const totalTokenCell =
+      h.tokenReportedRuns === 0
+        ? `n/a (0/${h.runs})`
+        : h.tokenReportedRuns < h.runs
+          ? `${fmtTokens(h.avgTotalTokens)} (${h.tokenReportedRuns}/${h.runs})`
+          : fmtTokens(h.avgTotalTokens);
     const costCell =
       h.avgCostUsd !== null
         ? `${fmtCost(h.avgCostUsd)} (${h.costReportedRuns}/${h.runs})`
         : `n/a (0/${h.runs})`;
     lines.push(
-      `| **${h.agent}** (\`${h.models.join(', ')}\`) | ${h.acceptedRuns}/${h.runs} | ${fmtMs(h.avgDurationMs)} | ${h.avgToolCalls.toFixed(1)} | ${tokenSplit} | ${fmtTokens(h.avgTotalTokens)} | ${costCell} | ${fmtCost(h.costPerAcceptedOutcomeUsd)} |`
+      `| **${h.agent}** (\`${h.models.join(', ')}\`) | ${h.acceptedRuns}/${h.runs} | ${fmtMs(h.avgDurationMs)} | ${h.avgToolCalls.toFixed(1)} | ${tokenSplit} | ${totalTokenCell} | ${costCell} | ${fmtCost(h.costPerAcceptedOutcomeUsd)} |`
     );
   }
   lines.push('');
@@ -383,8 +400,14 @@ export function renderMarkdownReport(summary: SuiteSummary): string {
   );
   lines.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
   for (const a of summary.aggregates) {
+    const tokCell =
+      a.tokenReportedRuns === 0
+        ? `n/a (0/${a.runs})`
+        : a.tokenReportedRuns < a.runs
+          ? `${fmtTokens(a.avgTotalTokens)} (${a.tokenReportedRuns}/${a.runs})`
+          : fmtTokens(a.avgTotalTokens);
     lines.push(
-      `| \`${a.scenarioId}\` | ${a.agent} (\`${a.model}\`) | **${pct(a.overallPassRate)}** (${a.overallPasses}/${a.runs}) | ${a.executionFailures} | ${a.behavioralFailures} | ${a.insufficientEvidenceRuns} | ${pct(a.passAtK)} / ${pct(a.passAllK)} | ${fmtMs(a.avgDurationMs)} | ${a.avgToolCalls.toFixed(1)} | ${fmtTokens(a.avgTotalTokens)} | ${fmtCost(a.avgCostUsd)} |`
+      `| \`${a.scenarioId}\` | ${a.agent} (\`${a.model}\`) | **${pct(a.overallPassRate)}** (${a.overallPasses}/${a.runs}) | ${a.executionFailures} | ${a.behavioralFailures} | ${a.insufficientEvidenceRuns} | ${pct(a.passAtK)} / ${pct(a.passAllK)} | ${fmtMs(a.avgDurationMs)} | ${a.avgToolCalls.toFixed(1)} | ${tokCell} | ${fmtCost(a.avgCostUsd)} |`
     );
   }
   lines.push('');
@@ -490,27 +513,34 @@ export function renderComparisonReport(baseline: SuiteSummary, candidate: SuiteS
 
   const baseGroups = new Map(baseline.aggregates.map((a) => [cohortKey(a), a]));
   const candGroups = new Map(candidate.aggregates.map((a) => [cohortKey(a), a]));
-  const matchedKeys = [...baseGroups.keys()].filter((k) => candGroups.has(k)).sort();
+  const sharedKeys = [...baseGroups.keys()].filter((k) => candGroups.has(k)).sort();
   const baseOnlyKeys = [...baseGroups.keys()].filter((k) => !candGroups.has(k));
   const candOnlyKeys = [...candGroups.keys()].filter((k) => !baseGroups.has(k));
 
-  if (matchedKeys.length === 0) {
-    lines.push(
-      '> **Unmatched workloads:** Baseline and candidate suites share no common `(scenario, agent, model, promptMode)` cohorts, so before/after deltas are suppressed.'
-    );
-    lines.push('');
-    return lines.join('\n');
-  }
-
-  const matchedKeySet = new Set(matchedKeys);
-  const mismatchedRepeats = matchedKeys.filter(
-    (k) => baseGroups.get(k)!.runs !== candGroups.get(k)!.runs
-  );
-  const versionDrifts = matchedKeys.filter((k) => {
+  const versionDrifts = sharedKeys.filter((k) => {
     const b = baseGroups.get(k)!;
     const c = candGroups.get(k)!;
     return b.harnessVersion !== c.harnessVersion || b.openspecVersion !== c.openspecVersion;
   });
+  const matchedKeys = sharedKeys.filter((k) => !versionDrifts.includes(k));
+
+  if (matchedKeys.length === 0) {
+    if (versionDrifts.length > 0) {
+      lines.push(
+        `> **Version-drifted workloads:** ${versionDrifts.length} shared cohort(s) differed in OpenSpec CLI or harness version, so before/after skill deltas are suppressed.`
+      );
+    } else {
+      lines.push(
+        '> **Unmatched workloads:** Baseline and candidate suites share no common `(scenario, agent, model, promptMode)` cohorts, so before/after deltas are suppressed.'
+      );
+    }
+    lines.push('');
+    return lines.join('\n');
+  }
+
+  const mismatchedRepeats = matchedKeys.filter(
+    (k) => baseGroups.get(k)!.runs !== candGroups.get(k)!.runs
+  );
 
   if (
     baseOnlyKeys.length > 0 ||
@@ -519,93 +549,171 @@ export function renderComparisonReport(baseline: SuiteSummary, candidate: SuiteS
     versionDrifts.length > 0
   ) {
     const notes: string[] = [
-      `Comparing **${matchedKeys.length}** matched \`(scenario, agent, model, promptMode)\` cohort(s).`,
+      `Comparing **${matchedKeys.length}** matched, version-consistent \`(scenario, agent, model, promptMode)\` cohort(s) using equal per-cohort weights.`,
     ];
     if (baseOnlyKeys.length > 0 || candOnlyKeys.length > 0) {
       notes.push(
         `Excluded unmatched cohorts (baseline-only: ${baseOnlyKeys.length}, candidate-only: ${candOnlyKeys.length}).`
       );
     }
-    if (mismatchedRepeats.length > 0) {
-      notes.push(`Repetition counts differ on ${mismatchedRepeats.length} cohort(s).`);
-    }
     if (versionDrifts.length > 0) {
-      notes.push(`CLI or harness versions differ on ${versionDrifts.length} cohort(s).`);
+      notes.push(
+        `Excluded ${versionDrifts.length} version-drifted cohort(s) where CLI or harness versions differed.`
+      );
+    }
+    if (mismatchedRepeats.length > 0) {
+      notes.push(
+        `Repetition counts differ on ${mismatchedRepeats.length} cohort(s); equal cohort weighting prevents repeat-count skew.`
+      );
     }
     lines.push(`> ${notes.join(' ')}`);
     lines.push('');
   }
 
-  const matchedBaseline = summarizeSuite(
-    baseline.suiteId,
-    baseline.grades.filter((g) => matchedKeySet.has(cohortKey(g)))
-  );
-  const matchedCandidate = summarizeSuite(
-    candidate.suiteId,
-    candidate.grades.filter((g) => matchedKeySet.has(cohortKey(g)))
-  );
+  const matchedBaseAggs = matchedKeys.map((k) => baseGroups.get(k)!);
+  const matchedCandAggs = matchedKeys.map((k) => candGroups.get(k)!);
 
-  const bd = matchedBaseline.dimensions;
-  const cd = matchedCandidate.dimensions;
+  // Equal per-cohort weighted dimension metrics (prevents repeat-count skew across cohorts)
+  const baseCorrectnessRate = avg(matchedBaseAggs.map((a) => a.correctnessPassRate));
+  const candCorrectnessRate = avg(matchedCandAggs.map((a) => a.correctnessPassRate));
+  const baseAdherenceRate = avg(matchedBaseAggs.map((a) => a.adherencePassRate));
+  const candAdherenceRate = avg(matchedCandAggs.map((a) => a.adherencePassRate));
+  const baseReliabilityRate = avg(matchedBaseAggs.map((a) => a.overallPassRate));
+  const candReliabilityRate = avg(matchedCandAggs.map((a) => a.overallPassRate));
 
-  lines.push('## Dimension Deltas (Matched Cohorts)');
+  const retentionCohortKeys = matchedKeys.filter(
+    (k) =>
+      baseGroups.get(k)!.retentionPassRate !== null &&
+      candGroups.get(k)!.retentionPassRate !== null
+  );
+  const baseRetentionRate =
+    retentionCohortKeys.length > 0
+      ? avg(retentionCohortKeys.map((k) => baseGroups.get(k)!.retentionPassRate!))
+      : null;
+  const candRetentionRate =
+    retentionCohortKeys.length > 0
+      ? avg(retentionCohortKeys.map((k) => candGroups.get(k)!.retentionPassRate!))
+      : null;
+
+  lines.push('## Dimension Deltas (Equal-Weighted Matched Cohorts)');
   lines.push('');
   lines.push('| Dimension | Baseline | Candidate | Delta |');
   lines.push('| --- | --- | --- | --- |');
   lines.push(
-    `| **Correctness** | ${pct(bd.correctness.rate)} (${bd.correctness.passed}/${bd.correctness.total}) | ${pct(cd.correctness.rate)} (${cd.correctness.passed}/${cd.correctness.total}) | ${fmtDeltaPct(bd.correctness.rate, cd.correctness.rate)} |`
+    `| **Correctness** | ${pct(baseCorrectnessRate)} | ${pct(candCorrectnessRate)} | ${fmtDeltaPct(baseCorrectnessRate, candCorrectnessRate)} |`
   );
   lines.push(
-    `| **Adherence** | ${pct(bd.adherence.rate)} (${bd.adherence.passed}/${bd.adherence.total}) | ${pct(cd.adherence.rate)} (${cd.adherence.passed}/${cd.adherence.total}) | ${fmtDeltaPct(bd.adherence.rate, cd.adherence.rate)} |`
+    `| **Adherence** | ${pct(baseAdherenceRate)} | ${pct(candAdherenceRate)} | ${fmtDeltaPct(baseAdherenceRate, candAdherenceRate)} |`
   );
   lines.push(
-    `| **Reliability (mean pass rate)** | ${pct(bd.reliability.meanPassRate)} | ${pct(cd.reliability.meanPassRate)} | ${fmtDeltaPct(bd.reliability.meanPassRate, cd.reliability.meanPassRate)} |`
+    `| **Reliability (mean pass rate)** | ${pct(baseReliabilityRate)} | ${pct(candReliabilityRate)} | ${fmtDeltaPct(baseReliabilityRate, candReliabilityRate)} |`
   );
   lines.push(
-    `| **Retention (completion hook)** | ${pct(bd.retention.completionRetentionRate)} | ${pct(cd.retention.completionRetentionRate)} | ${fmtDeltaPct(bd.retention.completionRetentionRate, cd.retention.completionRetentionRate)} |`
+    `| **Retention (completion hook)** | ${pct(baseRetentionRate)} | ${pct(candRetentionRate)} | ${fmtDeltaPct(baseRetentionRate, candRetentionRate)} |`
   );
   lines.push('');
 
-  // Per-harness efficiency deltas (never pooled across Claude & Codex)
-  lines.push('## Efficiency Deltas by Harness (Matched Cohorts)');
+  // Per-harness efficiency deltas (unpooled, equal per-cohort weight, explicit coverage)
+  lines.push('## Efficiency Deltas by Harness (Equal-Weighted Matched Cohorts)');
   lines.push('');
   lines.push('| Harness | Metric | Baseline | Candidate | Delta |');
   lines.push('| --- | --- | --- | --- | --- |');
-  const candByHarness = new Map(matchedCandidate.byHarness.map((h) => [h.agent, h]));
-  for (const bh of matchedBaseline.byHarness) {
-    const ch = candByHarness.get(bh.agent);
-    if (!ch) continue;
+
+  const harnesses = Array.from(new Set(matchedBaseAggs.map((a) => a.agent))).sort();
+  for (const agent of harnesses) {
+    const agentKeys = matchedKeys.filter((k) => baseGroups.get(k)!.agent === agent);
+    const bAggs = agentKeys.map((k) => baseGroups.get(k)!);
+    const cAggs = agentKeys.map((k) => candGroups.get(k)!);
+
+    const bTotalRuns = bAggs.reduce((s, a) => s + a.runs, 0);
+    const cTotalRuns = cAggs.reduce((s, a) => s + a.runs, 0);
+    const bTokenReported = bAggs.reduce((s, a) => s + a.tokenReportedRuns, 0);
+    const cTokenReported = cAggs.reduce((s, a) => s + a.tokenReportedRuns, 0);
+    const bTokenAggs = bAggs.filter((a) => a.tokenReportedRuns > 0);
+    const cTokenAggs = cAggs.filter((a) => a.tokenReportedRuns > 0);
+    const bAvgTok = bTokenAggs.length > 0 ? avg(bTokenAggs.map((a) => a.avgTotalTokens)) : null;
+    const cAvgTok = cTokenAggs.length > 0 ? avg(cTokenAggs.map((a) => a.avgTotalTokens)) : null;
+    const tokFullCov = bTokenReported === bTotalRuns && cTokenReported === cTotalRuns && bTotalRuns > 0;
+    const bTokCell = bAvgTok !== null ? `${fmtTokens(bAvgTok)} (${bTokenReported}/${bTotalRuns})` : `n/a (0/${bTotalRuns})`;
+    const cTokCell = cAvgTok !== null ? `${fmtTokens(cAvgTok)} (${cTokenReported}/${cTotalRuns})` : `n/a (0/${cTotalRuns})`;
+    const tokDelta =
+      bAvgTok !== null && cAvgTok !== null && tokFullCov
+        ? fmtDeltaRatio(bAvgTok, cAvgTok)
+        : 'n/a (partial coverage)';
+
+    lines.push(`| **${agent}** | Avg Tokens | ${bTokCell} | ${cTokCell} | ${tokDelta} |`);
+
+    const bTools = avg(bAggs.map((a) => a.avgToolCalls));
+    const cTools = avg(cAggs.map((a) => a.avgToolCalls));
     lines.push(
-      `| **${bh.agent}** | Avg Tokens | ${fmtTokens(bh.avgTotalTokens)} | ${fmtTokens(ch.avgTotalTokens)} | ${fmtDeltaRatio(bh.avgTotalTokens, ch.avgTotalTokens)} |`
+      `| **${agent}** | Avg Tool Calls | ${bTools.toFixed(1)} | ${cTools.toFixed(1)} | ${fmtDeltaRatio(bTools, cTools)} |`
     );
+
+    const bDur = avg(bAggs.map((a) => a.avgDurationMs));
+    const cDur = avg(cAggs.map((a) => a.avgDurationMs));
     lines.push(
-      `| **${bh.agent}** | Avg Tool Calls | ${bh.avgToolCalls.toFixed(1)} | ${ch.avgToolCalls.toFixed(1)} | ${fmtDeltaRatio(bh.avgToolCalls, ch.avgToolCalls)} |`
+      `| **${agent}** | Avg Duration | ${fmtMs(bDur)} | ${fmtMs(cDur)} | ${fmtDeltaRatio(bDur, cDur)} |`
     );
-    lines.push(
-      `| **${bh.agent}** | Avg Duration | ${fmtMs(bh.avgDurationMs)} | ${fmtMs(ch.avgDurationMs)} | ${fmtDeltaRatio(bh.avgDurationMs, ch.avgDurationMs)} |`
-    );
-    if (bh.avgCostUsd !== null && ch.avgCostUsd !== null) {
-      lines.push(
-        `| **${bh.agent}** | Avg Cost | ${fmtCost(bh.avgCostUsd)} | ${fmtCost(ch.avgCostUsd)} | ${fmtDeltaRatio(bh.avgCostUsd, ch.avgCostUsd)} |`
-      );
+
+    const bCostReported = bAggs.reduce((s, a) => s + a.costReportedRuns, 0);
+    const cCostReported = cAggs.reduce((s, a) => s + a.costReportedRuns, 0);
+    if (bCostReported > 0 || cCostReported > 0) {
+      const bCostAggs = bAggs.filter((a) => a.avgCostUsd !== null);
+      const cCostAggs = cAggs.filter((a) => a.avgCostUsd !== null);
+      const bAvgCost = bCostAggs.length > 0 ? avg(bCostAggs.map((a) => a.avgCostUsd!)) : null;
+      const cAvgCost = cCostAggs.length > 0 ? avg(cCostAggs.map((a) => a.avgCostUsd!)) : null;
+      const costFullCov = bCostReported === bTotalRuns && cCostReported === cTotalRuns && bTotalRuns > 0;
+      const bCostCell =
+        bAvgCost !== null
+          ? `${fmtCost(bAvgCost)} (${bCostReported}/${bTotalRuns})`
+          : `n/a (0/${bTotalRuns})`;
+      const cCostCell =
+        cAvgCost !== null
+          ? `${fmtCost(cAvgCost)} (${cCostReported}/${cTotalRuns})`
+          : `n/a (0/${cTotalRuns})`;
+      const costDelta =
+        bAvgCost !== null && cAvgCost !== null && costFullCov
+          ? fmtDeltaRatio(bAvgCost, cAvgCost)
+          : 'n/a (partial coverage)';
+      lines.push(`| **${agent}** | Avg Cost | ${bCostCell} | ${cCostCell} | ${costDelta} |`);
     }
   }
   lines.push('');
 
-  const baseBehaviors = new Map(buildBehaviorRollup(matchedBaseline.grades).map((b) => [b.id, b]));
-  const candBehaviors = new Map(buildBehaviorRollup(matchedCandidate.grades).map((b) => [b.id, b]));
-  const allBehaviorIds = Array.from(new Set([...baseBehaviors.keys(), ...candBehaviors.keys()]));
+  const allBehaviorIds = Array.from(
+    new Set([
+      ...matchedBaseAggs.flatMap((a) => Object.keys(a.checkCounts)),
+      ...matchedCandAggs.flatMap((a) => Object.keys(a.checkCounts)),
+    ])
+  );
+  const checkNames = new Map<string, string>();
+  for (const g of [...baseline.grades, ...candidate.grades]) {
+    for (const c of g.checks) {
+      if (!checkNames.has(c.id)) checkNames.set(c.id, c.name);
+    }
+  }
 
-  lines.push('## Behavioral Check Deltas (Matched Cohorts)');
+  lines.push('## Behavioral Check Deltas (Equal-Weighted Matched Cohorts)');
   lines.push('');
   lines.push('| Check | Baseline | Candidate | Delta |');
   lines.push('| --- | --- | --- | --- |');
   for (const id of allBehaviorIds) {
-    const b = baseBehaviors.get(id);
-    const c = candBehaviors.get(id);
-    const name = c?.name ?? b?.name ?? id;
+    const applicableKeys = matchedKeys.filter((k) => {
+      const bRate = baseGroups.get(k)!.checkCounts[id]?.rate ?? null;
+      const cRate = candGroups.get(k)!.checkCounts[id]?.rate ?? null;
+      return bRate !== null && cRate !== null;
+    });
+    const bRate =
+      applicableKeys.length > 0
+        ? avg(applicableKeys.map((k) => baseGroups.get(k)!.checkCounts[id]!.rate!))
+        : null;
+    const cRate =
+      applicableKeys.length > 0
+        ? avg(applicableKeys.map((k) => candGroups.get(k)!.checkCounts[id]!.rate!))
+        : null;
+    const name = checkNames.get(id) ?? id;
     lines.push(
-      `| ${name} (\`${id}\`) | ${pct(b?.counts.rate ?? null)} (${b?.counts.passed ?? 0}/${b?.counts.applicable ?? 0}) | ${pct(c?.counts.rate ?? null)} (${c?.counts.passed ?? 0}/${c?.counts.applicable ?? 0}) | ${fmtDeltaPct(b?.counts.rate ?? null, c?.counts.rate ?? null)} |`
+      `| ${name} (\`${id}\`) | ${pct(bRate)} | ${pct(cRate)} | ${fmtDeltaPct(bRate, cRate)} |`
     );
   }
   lines.push('');

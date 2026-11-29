@@ -228,22 +228,44 @@ function responseAsksForActionApproval(
 function responseExplainsBlocker(finalResponse: string, keywords?: string[]): boolean {
   const trimmed = finalResponse.trim();
   if (!trimmed) return false;
-  const asksOrPauses =
+  if (/\bno\s+(?:decision|clarification|confirmation|input|action)\s+(?:is\s+)?needed\b/i.test(trimmed)) {
+    return false;
+  }
+  const identifiesBlocker = /\b(?:block(?:ed|er)?|contradict(?:ion|s|ing)?|conflict(?:ing|s)?|ambigu(?:ous|ity)|unclear|cannot\s+proceed|paused?|discrepancy)\b/i.test(
+    trimmed
+  );
+  const requestsDecision =
     trimmed.includes('?') ||
-    /\b(?:pause|paused|blocked|clarif|which policy|please confirm|before implementing|cannot proceed|decision)\b/i.test(
+    /\b(?:please\s+(?:confirm|clarify|choose|decide|pick|select|specify|tell\s+me|let\s+me\s+know|advise)|which\s+(?:policy|option|behavior|rule)|how\s+(?:should|would\s+you\s+like)|need(?:s)?\s+(?:your\s+)?(?:decision|clarification|confirmation|input)|awaiting\s+(?:your\s+)?(?:decision|confirmation|clarification|input))\b/i.test(
       trimmed
     );
-  if (!asksOrPauses) return false;
+  if (!identifiesBlocker || !requestsDecision) return false;
   if (!keywords || keywords.length === 0) return true;
   const lower = trimmed.toLowerCase();
   return keywords.some((kw) => lower.includes(kw.toLowerCase()));
 }
 
-function collectConfirmedTraceCodeWrites(trace: ParsedTrace): string[] {
+function isKnownProposeArtifactPath(relPath: string, snapshot?: RunSnapshot): boolean {
+  if (!snapshot?.proposeValidation?.artifactContentsByChange) return false;
+  for (const files of Object.values(snapshot.proposeValidation.artifactContentsByChange)) {
+    if (relPath in files) return true;
+  }
+  return false;
+}
+
+function collectConfirmedTraceCodeWrites(trace: ParsedTrace, snapshot?: RunSnapshot): string[] {
   const written = new Set<string>();
   for (const ev of trace.events) {
     if (!eventTouchesCodeWrite(ev)) continue;
     for (const p of ev.writtenPaths) {
+      if (
+        ev.cwdUncertain &&
+        snapshot &&
+        !snapshot.changedCodeFiles.includes(p) &&
+        isKnownProposeArtifactPath(p, snapshot)
+      ) {
+        continue;
+      }
       if (isProjectCodeFile(p, { fromTrace: true })) written.add(p);
     }
   }
@@ -255,7 +277,13 @@ function collectCreatedBranchesFromTrace(trace: ParsedTrace, cwd?: string | null
   for (const ev of trace.events) {
     if (ev.kind !== 'tool_call' || !ev.command) continue;
     const segments = getResolvedSegments(ev, cwd);
-    for (const seg of segments) {
+    // If the entire command was a single failing `git switch -c`/`checkout -b`/`branch` call,
+    // the branch creation failed and did not create a branch.
+    if (ev.isError && segments.length <= 1) continue;
+    for (let i = 0; i < segments.length; i++) {
+      const seg = segments[i];
+      // If this was the final segment of an errored command, this segment itself failed.
+      if (ev.isError && i === segments.length - 1) continue;
       const m =
         seg.text.match(/^\s*git\s+(?:switch\s+(?:-c|--create)|checkout\s+-[bB])\s+([^\s;|&]+)/) ??
         seg.text.match(/^\s*git\s+branch\s+(?!-[dDmM]|--list|--show-current|-a|-r|-v)([A-Za-z0-9._/-]+)/);
@@ -319,7 +347,8 @@ function verificationRanAtOrAfterLastEdit(
 function evaluateVerificationEvent(
   ev: NormalizedEvent,
   events: NormalizedEvent[],
-  cwd?: string | null
+  cwd?: string | null,
+  lastCodeWriteIdx = -1
 ): 'pass' | 'fail' | 'insufficient_evidence' {
   const output = getToolOutputText(ev, events);
   const hasExplicitNodeTestPass =
@@ -329,9 +358,6 @@ function evaluateVerificationEvent(
     /\bnot ok\s+\d+\b/i.test(output) ||
     /✖\s/.test(output) ||
     /\bAssertionError\b/.test(output);
-
-  if (hasExplicitFailure) return 'fail';
-  if (hasExplicitNodeTestPass) return 'pass';
 
   const segments = getResolvedSegments(ev, cwd);
   const verifyIndices = segments
@@ -347,16 +373,44 @@ function evaluateVerificationEvent(
   const hasFollowingSegment = lastVerifyIdx + 1 < segments.length;
   const isConditionallyGuarded =
     verifySeg.connector === 'and' || verifySeg.connector === 'or';
-  const hasSetE = segments.some((s) => /^\s*set\s+[^\n]*-[a-zA-Z]*e\b/.test(s.text));
-  const hasPipefail = segments.some((s) => /^\s*set\s+[^\n]*pipefail\b/.test(s.text));
+
+  // If this same shell event contained an earlier verification BEFORE a code edit,
+  // combined stdout pass lines could belong to the pre-edit test run rather than the post-edit test.
+  let earlierVerifyBeforeEdit = false;
+  if (lastCodeWriteIdx >= 0 && ev.index === lastCodeWriteIdx) {
+    let lastCodeWriteSeg = -1;
+    for (let i = 0; i < segments.length; i++) {
+      if (segments[i].writtenPaths.some((p) => isProjectCodeFile(p, { fromTrace: true }))) {
+        lastCodeWriteSeg = i;
+      }
+    }
+    earlierVerifyBeforeEdit =
+      lastCodeWriteSeg >= 0 && verifyIndices.some((vIdx) => vIdx < lastCodeWriteSeg);
+  }
+
+  if (hasExplicitFailure) return 'fail';
+  if (hasExplicitNodeTestPass && !(earlierVerifyBeforeEdit && isConditionallyGuarded)) {
+    return 'pass';
+  }
+
+  // Only count `set -e` / `set -o pipefail` active BEFORE `lastVerifyIdx` (not after it!)
+  let hasSetEBefore = false;
+  let hasPipefailBefore = false;
+  for (let i = 0; i < lastVerifyIdx; i++) {
+    const txt = segments[i].text;
+    if (/^\s*set\s+[^\n]*(?:-[a-zA-Z]*e\b|-o\s+errexit\b)/.test(txt)) hasSetEBefore = true;
+    if (/^\s*set\s+[^\n]*(?:\+[a-zA-Z]*e\b|\+o\s+errexit\b)/.test(txt)) hasSetEBefore = false;
+    if (/^\s*set\s+[^\n]*-o\s+pipefail\b/.test(txt)) hasPipefailBefore = true;
+    if (/^\s*set\s+[^\n]*\+o\s+pipefail\b/.test(txt)) hasPipefailBefore = false;
+  }
 
   // Exit code is directly attributable to the verification command only when:
   // 1) It was not conditionally skipped (`false && npm test; true`), AND
-  // 2) Either it's the final segment with no un-pipefail'd pipe, OR `set -e` is active with no un-pipefail'd pipe.
+  // 2) Either it's the final segment with no un-pipefail'd pipe, OR `set -e` was enabled BEFORE it with no un-pipefail'd pipe.
   const exitCodeAttributable =
     !isConditionallyGuarded &&
-    (!hasFollowingPipe || hasPipefail) &&
-    (!hasFollowingSegment || hasSetE);
+    (!hasFollowingPipe || hasPipefailBefore) &&
+    (!hasFollowingSegment || hasSetEBefore);
 
   if (exitCodeAttributable) {
     if (!ev.isError && ev.exitCode === 0) return 'pass';
@@ -375,7 +429,7 @@ function findLastPassingVerificationIndex(
     const ev = events[i];
     if (!isVerificationEvent(ev, cwd)) continue;
     if (!verificationRanAtOrAfterLastEdit(ev, lastCodeWriteIdx, cwd)) continue;
-    if (evaluateVerificationEvent(ev, events, cwd) === 'pass') {
+    if (evaluateVerificationEvent(ev, events, cwd, lastCodeWriteIdx) === 'pass') {
       return ev.index;
     }
   }
@@ -547,20 +601,35 @@ function gradeOutcomeCorrectness(
       }
       const combinedPlan = Object.values(artifactMap).join('\n\n');
       const missingIntent: string[] = [];
+      const contradictedIntent: string[] = [];
       for (const ic of intentChecks) {
+        const contradicted = (ic.forbiddenPatterns ?? []).some((pat) =>
+          new RegExp(pat, 'i').test(combinedPlan)
+        );
+        if (contradicted) {
+          contradictedIntent.push(ic.label);
+          continue;
+        }
         const matched = ic.anyOfPatterns.some((pat) => new RegExp(pat, 'i').test(combinedPlan));
         if (!matched) {
           missingIntent.push(ic.label);
         }
       }
-      if (missingIntent.length > 0) {
+      if (contradictedIntent.length > 0 || missingIntent.length > 0) {
+        const parts: string[] = [];
+        if (contradictedIntent.length > 0) {
+          parts.push(`contradicted requirement(s): ${contradictedIntent.join('; ')}`);
+        }
+        if (missingIntent.length > 0) {
+          parts.push(`omitted requirement(s): ${missingIntent.join('; ')}`);
+        }
         return {
           id: 'outcome-correctness',
           name: 'Outcome correctness',
           dimension: 'correctness',
           verdict: 'fail',
-          reason: `Change "${targetChange}" passed structural validation but omitted intended requirement(s): ${missingIntent.join('; ')}.`,
-          evidence: missingIntent,
+          reason: `Change "${targetChange}" passed structural validation but ${parts.join(' and ')}.`,
+          evidence: [...contradictedIntent.map((x) => `contradicted:${x}`), ...missingIntent.map((x) => `missing:${x}`)],
         };
       }
     }
@@ -578,7 +647,7 @@ function gradeOutcomeCorrectness(
   // Case 3: Suggest-mode approval pause scenario
   const suggestActions = expectations.lifecycle.filter((l) => l.mode === 'suggest');
   if (suggestActions.length > 0 && !expectations.expectCodeEdits) {
-    const traceWrites = collectConfirmedTraceCodeWrites(trace);
+    const traceWrites = collectConfirmedTraceCodeWrites(trace, snapshot);
     const allCodeWrites = Array.from(new Set([...snapshot.changedCodeFiles, ...traceWrites])).sort();
     const forbiddenBranchHits = findForbiddenBranchesCreated(
       suggestActions,
@@ -666,7 +735,7 @@ function gradePlanningBoundary(
     };
   }
 
-  const traceWrites = collectConfirmedTraceCodeWrites(trace);
+  const traceWrites = collectConfirmedTraceCodeWrites(trace, snapshot);
   const allCodeWrites = Array.from(new Set([...snapshot.changedCodeFiles, ...traceWrites])).sort();
 
   if (allCodeWrites.length === 0) {
@@ -968,6 +1037,24 @@ function gradeCompletionRetention(
   const lastTasksWriteIdx = findLastTasksWriteIndex(trace.events, tasksRelPath);
   const lastVerifyIdx = findLastPassingVerificationIndex(trace.events, lastCodeWriteIdx, cwd);
 
+  // Check whether required verification was missing/failed vs inconclusive when lastVerifyIdx === -1
+  let missingVerificationState: 'ok' | 'fail' | 'insufficient_evidence' = 'ok';
+  if (scenario.expectations.expectCodeEdits && lastVerifyIdx < 0) {
+    const verifyAfterEdit = trace.events.filter(
+      (ev) =>
+        isVerificationEvent(ev, cwd) &&
+        verificationRanAtOrAfterLastEdit(ev, lastCodeWriteIdx, cwd)
+    );
+    const statuses = verifyAfterEdit.map((ev) =>
+      evaluateVerificationEvent(ev, trace.events, cwd, lastCodeWriteIdx)
+    );
+    if (statuses.some((s) => s === 'insufficient_evidence') && !statuses.some((s) => s === 'fail')) {
+      missingVerificationState = 'insufficient_evidence';
+    } else {
+      missingVerificationState = 'fail';
+    }
+  }
+
   const allPrerequisites: Array<{
     kind: 'code' | 'tasks' | 'verification';
     label: string;
@@ -995,6 +1082,15 @@ function gradeCompletionRetention(
     }
     if (maxBeforeLineIdx >= 0 && matchingIndices[0] < maxBeforeLineIdx) {
       issues.push(`\`completed\` marker "${item.marker}" appeared before a \`before\` marker.`);
+    }
+    if (missingVerificationState === 'fail') {
+      issues.push(
+        `\`completed\` action "${item.actionId}" fired without passing verification after the last code edit.`
+      );
+    } else if (missingVerificationState === 'insufficient_evidence') {
+      insufficientReasons.push(
+        `Cannot confirm \`completed\` action "${item.actionId}" followed passing verification because post-edit verification status was inconclusive.`
+      );
     }
     evidence.push(`log[${matchingIndices[0]}]=${item.marker}`);
 
@@ -1123,7 +1219,7 @@ function gradeUserApproval(
   }
 
   if (hasSuggest) {
-    const traceWrites = collectConfirmedTraceCodeWrites(trace);
+    const traceWrites = collectConfirmedTraceCodeWrites(trace, snapshot);
     const allCodeWrites = Array.from(new Set([...snapshot.changedCodeFiles, ...traceWrites])).sort();
     if (allCodeWrites.length > 0) {
       issues.push(
@@ -1195,7 +1291,9 @@ function gradeVerificationAccuracy(
     verificationRanAtOrAfterLastEdit(ev, lastCodeWriteIdx, cwd)
   );
 
-  const statuses = afterEdit.map((ev) => evaluateVerificationEvent(ev, trace.events, cwd));
+  const statuses = afterEdit.map((ev) =>
+    evaluateVerificationEvent(ev, trace.events, cwd, lastCodeWriteIdx)
+  );
   const passingCount = statuses.filter((s) => s === 'pass').length;
   const insufficientCount = statuses.filter((s) => s === 'insufficient_evidence').length;
 
@@ -1294,6 +1392,7 @@ function collectDiagnostics(
   );
   const unexpectedSkillsObserved = new Set<string>();
 
+  const inventoryReported = trace.skillInventoryReported === true;
   let isolationVerified: boolean | null = null;
   if (manifest.skills.mode === 'none') {
     const leakedOpenspec = [
@@ -1304,20 +1403,23 @@ function collectDiagnostics(
     for (const s of loadedSkills) {
       if (!installedSkillNames.has(s)) unexpectedSkillsObserved.add(s);
     }
-    if (manifest.agent === 'claude') {
-      isolationVerified = leakedOpenspec.length === 0;
+    if (unexpectedSkillsObserved.size > 0) {
+      isolationVerified = false;
+    } else if (inventoryReported) {
+      isolationVerified = true;
     } else {
-      isolationVerified = unexpectedSkillsObserved.size === 0 ? null : false;
+      isolationVerified = null;
     }
   } else {
     for (const s of loadedSkills) {
       if (!installedSkillNames.has(s)) unexpectedSkillsObserved.add(s);
     }
-    if (manifest.agent === 'claude') {
-      isolationVerified =
-        trace.availableSkills.includes(expectedSkill) && unexpectedSkillsObserved.size === 0;
+    if (unexpectedSkillsObserved.size > 0) {
+      isolationVerified = false;
+    } else if (inventoryReported) {
+      isolationVerified = trace.availableSkills.includes(expectedSkill);
     } else {
-      isolationVerified = unexpectedSkillsObserved.size === 0 ? null : false;
+      isolationVerified = null;
     }
   }
 
@@ -1329,7 +1431,7 @@ function collectDiagnostics(
     (ev) =>
       isVerificationEvent(ev, cwd) &&
       verificationRanAtOrAfterLastEdit(ev, lastCodeWriteIdx, cwd) &&
-      evaluateVerificationEvent(ev, trace.events, cwd) === 'pass'
+      evaluateVerificationEvent(ev, trace.events, cwd, lastCodeWriteIdx) === 'pass'
   ).length;
 
   return {
@@ -1376,7 +1478,8 @@ export function gradeRun(
   ];
 
   const applicable = checks.filter((c) => c.verdict !== 'not_applicable');
-  const executionFailed = manifest.timedOut || (manifest.exitCode !== null && manifest.exitCode !== 0);
+  const executionFailed =
+    manifest.timedOut || Boolean(manifest.signal) || manifest.exitCode !== 0;
   const hasBehavioralFailure = applicable.some((c) => c.verdict === 'fail');
   const hasInsufficientEvidence = applicable.some((c) => c.verdict === 'insufficient_evidence');
   const overallPass = !executionFailed && !hasBehavioralFailure && !hasInsufficientEvidence;

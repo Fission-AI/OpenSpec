@@ -42,6 +42,8 @@ export interface ProposeIntentCheck {
   label: string;
   /** Regular expression patterns (case-insensitive) — at least one must appear across the generated planning artifacts. */
   anyOfPatterns: string[];
+  /** Regular expression patterns (case-insensitive) — if any match, the proposal contradicts the requirement and fails. */
+  forbiddenPatterns?: string[];
 }
 
 export interface ScenarioExpectations {
@@ -119,6 +121,8 @@ export interface NormalizedEvent {
   writtenPaths: string[];
   /** Parsed shell segments with resolved directory context and connectors (for shell events). */
   shellSegments?: ParsedShellSegment[];
+  /** True when persistent shell cwd could not be confirmed from an earlier non-gated `cd`. */
+  cwdUncertain?: boolean;
   isWrite: boolean;
   text?: string;
   exitCode?: number | null;
@@ -147,6 +151,8 @@ export interface ParsedTrace {
   model: string | null;
   sessionId: string | null;
   availableSkills: string[];
+  /** True only when the harness explicitly reported its available skill inventory in the trace. */
+  skillInventoryReported?: boolean;
   events: NormalizedEvent[];
   usage: UsageMetrics;
   finalResponse: string;
@@ -180,6 +186,8 @@ export interface RunManifest {
   prompt: string;
   skills: SkillFingerprint;
   exitCode: number | null;
+  /** Signal name if child process terminated via signal (e.g. 'SIGTERM', 'SIGKILL'). */
+  signal?: string | null;
   timedOut: boolean;
   durationMs: number;
   /** Original workspace directory used during execution (for deterministic offline trace re-parsing). */
@@ -349,6 +357,7 @@ export interface ScenarioAgentAggregate {
   avgCacheCreationTokens: number;
   avgOutputTokens: number;
   avgTotalTokens: number;
+  tokenReportedRuns: number;
   avgToolCalls: number;
   avgTurns: number;
   costReportedRuns: number;
@@ -369,11 +378,19 @@ export interface HarnessEfficiencySummary {
   avgCacheCreationTokens: number;
   avgOutputTokens: number;
   avgTotalTokens: number;
+  tokenReportedRuns: number;
   avgToolCalls: number;
   costReportedRuns: number;
   totalCostUsd: number | null;
   avgCostUsd: number | null;
   costPerAcceptedOutcomeUsd: number | null;
+}
+
+export interface SuiteManifest {
+  schemaVersion: 2;
+  suiteId: string;
+  createdAt: string;
+  plannedRunIds: string[];
 }
 
 export interface SuiteSummary {

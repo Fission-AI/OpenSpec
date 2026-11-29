@@ -277,7 +277,7 @@ describe('evals/trace-parser', () => {
               type: 'tool_use',
               id: 'b1',
               name: 'Bash',
-              input: { command: 'cd openspec/changes/add-overdue-filter; ls' },
+              input: { command: 'cd openspec/changes/add-overdue-filter && ls' },
             },
           ],
         },
@@ -344,5 +344,76 @@ describe('evals/trace-parser', () => {
     expect(b3?.writtenPaths).toContain('README.md');
     expect(b3?.writtenPaths).toContain('test/query.test.js');
     expect(b3?.writtenPaths).not.toContain('2026-11-17');
+  });
+
+  it('handles quoted heredocs, >| noclobber redirects, absolute paths after cd, null JSON lines, and unconfirmed cd', () => {
+    // 1. Quoted `<<EOF` must not swallow the next line's `openspec new change`
+    const quotedHeredocCmd = "printf '%s\\n' '<<EOF'\nopenspec new change add-overdue-filter";
+    expect(extractOpenspecSubcommands(quotedHeredocCmd)).toEqual(['new change']);
+
+    // 2. `>|` noclobber redirect is kept in one segment and records write target
+    const noclobber = analyzeShellCommand('printf x >| src/query.js', '/tmp/ws');
+    expect(noclobber.writtenPaths).toEqual(['src/query.js']);
+    expect(noclobber.segments).toHaveLength(1);
+
+    // 3. Absolute workspace path after `cd openspec` is NOT rebased under `openspec/`
+    const absAfterCd = analyzeShellCommand('cd openspec; touch /tmp/ws/src/query.js', '/tmp/ws');
+    expect(absAfterCd.writtenPaths).toEqual(['src/query.js']);
+
+    // 4. Null JSON lines increment parseErrors without throwing; unconfirmed `cd missing; touch note.md`
+    //    does NOT persist `openspec/missing` onto later `cd ..; touch query.js`.
+    const raw = [
+      'null',
+      '123',
+      JSON.stringify({
+        type: 'system',
+        subtype: 'init',
+        session_id: 's-unc',
+        model: 'claude-sonnet-5-5',
+        cwd: '/tmp/ws',
+        skills: [],
+      }),
+      JSON.stringify({
+        type: 'assistant',
+        message: {
+          content: [{ type: 'tool_use', id: 'c1', name: 'Bash', input: { command: 'cd openspec' } }],
+        },
+      }),
+      JSON.stringify({
+        type: 'user',
+        message: { content: [{ type: 'tool_result', tool_use_id: 'c1', is_error: false, content: '' }] },
+      }),
+      JSON.stringify({
+        type: 'assistant',
+        message: {
+          content: [
+            { type: 'tool_use', id: 'c2', name: 'Bash', input: { command: 'cd missing; touch note.md' } },
+          ],
+        },
+      }),
+      JSON.stringify({
+        type: 'user',
+        message: { content: [{ type: 'tool_result', tool_use_id: 'c2', is_error: false, content: '' }] },
+      }),
+      JSON.stringify({
+        type: 'assistant',
+        message: {
+          content: [
+            { type: 'tool_use', id: 'c3', name: 'Bash', input: { command: 'cd ..; touch query.js' } },
+          ],
+        },
+      }),
+    ].join('\n');
+
+    const parsedClaude = parseClaudeTrace(raw, 500, '/tmp/ws');
+    expect(parsedClaude.parseErrors).toBe(2);
+    expect(parsedClaude.skillInventoryReported).toBe(true);
+    const c3 = parsedClaude.events.find((e) => e.toolUseId === 'c3');
+    expect(c3?.cwdUncertain).toBe(true);
+    expect(c3?.writtenPaths).toEqual(['query.js']);
+
+    const parsedCodex = parseCodexTrace('null\n[]\n', 100, '/tmp/ws');
+    expect(parsedCodex.parseErrors).toBe(2);
+    expect(parsedCodex.skillInventoryReported).toBe(false);
   });
 });

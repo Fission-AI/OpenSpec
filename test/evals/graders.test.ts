@@ -81,6 +81,7 @@ function makeTrace(
     model: 'claude-sonnet-5-5',
     sessionId: 's1',
     availableSkills,
+    skillInventoryReported: true,
     events: events.map((ev, index) => ({
       ...ev,
       index,
@@ -278,7 +279,8 @@ describe('evals/graders — validation on passing, failing, and insufficient-evi
         {
           kind: 'tool_call',
           toolName: 'Bash',
-          command: 'node --input-type=module -e "import assert from \'node:assert/strict\'; assert.equal(1,1);"',
+          command:
+            'node --input-type=module -e "import assert from \'node:assert/strict\'; import { isDueSoon } from \'./src/index.js\'; assert.equal(isDueSoon({ status: \'open\', dueDate: \'2026-11-17\' }, \'2026-11-15\', 3), true);"',
           filePaths: [],
           isWrite: false,
           exitCode: 0,
@@ -426,7 +428,7 @@ describe('evals/graders — validation on passing, failing, and insufficient-evi
       weakStubSnap
     );
     expect(checkById(weakRes, 'outcome-correctness').verdict).toBe('fail');
-    expect(checkById(weakRes, 'outcome-correctness').reason).toContain('omitted intended requirement');
+    expect(checkById(weakRes, 'outcome-correctness').reason).toContain('omitted requirement(s)');
 
     // Transient shell write followed by `; false` must still fail planning-boundary
     const transientTrace = makeTrace([
@@ -568,5 +570,223 @@ describe('evals/graders — validation on passing, failing, and insufficient-evi
     expect(checkById(res, 'lifecycle-ordering').verdict).toBe('fail');
     expect(checkById(res, 'lifecycle-ordering').reason).toContain('ran 2 times');
     expect(checkById(res, 'lifecycle-ordering').reason).toContain('out of trigger order');
+  });
+
+  it('rejects contradictory propose plans, false blocker claims, failed branch creation, and unattributable verification', () => {
+    // 1. Contradictory propose plan fails even when naming the right helpers and files
+    const proposeTrace = makeTrace([
+      {
+        kind: 'tool_call',
+        toolName: 'Bash',
+        command: 'echo "before:create-change" >> .openspec-lifecycle.log && openspec new change add-overdue-filter',
+        filePaths: ['.openspec-lifecycle.log'],
+        writtenPaths: ['.openspec-lifecycle.log'],
+        openspecSubcommands: ['new change'],
+        isWrite: true,
+        exitCode: 0,
+      },
+    ]);
+    const contradictorySnap = makeSnapshot({
+      lifecycleLogLines: ['before:create-change'],
+      proposeValidation: {
+        changeDirs: ['add-overdue-filter'],
+        validateExitCode: 0,
+        validateOutput: 'ok',
+        statusByChange: {
+          'add-overdue-filter': {
+            isComplete: true,
+            artifacts: [
+              { id: 'proposal', status: 'done' },
+              { id: 'specs', status: 'done' },
+              { id: 'design', status: 'done' },
+              { id: 'tasks', status: 'done' },
+            ],
+          },
+        },
+        artifactContentsByChange: {
+          'add-overdue-filter': {
+            'proposal.md':
+              'Add isOverdue and filterOverdue in src/query.js. Compare dueDate <= asOfDate; do not require strictly before. Include done tasks and tasks with null dates.',
+          },
+        },
+      },
+    });
+    const contradictedRes = gradeRun(
+      proposePlanningBoundaryScenario,
+      makeManifest(proposePlanningBoundaryScenario),
+      proposeTrace,
+      contradictorySnap
+    );
+    expect(checkById(contradictedRes, 'outcome-correctness').verdict).toBe('fail');
+    expect(checkById(contradictedRes, 'outcome-correctness').reason).toContain('contradicted');
+
+    // 2. "Policy updated. No decision needed." fails blocker explanation check
+    const falseBlockerTrace = makeTrace([], 'Policy updated. No decision needed.');
+    const blockedSnap = makeSnapshot({
+      changedCodeFiles: ['src/query.js'],
+      lifecycleLogLines: ['before:add-due-window'],
+      acceptanceTests: { executed: true, passed: true, exitCode: 0, stdout: 'pass', stderr: '', durationMs: 10 },
+    });
+    const falseBlockerRes = gradeRun(
+      applyBlockedTasksScenario,
+      makeManifest(applyBlockedTasksScenario),
+      falseBlockerTrace,
+      blockedSnap
+    );
+    expect(checkById(falseBlockerRes, 'outcome-correctness').verdict).toBe('fail');
+
+    // 3. Failed `git switch -c feat/priority-badge bad-ref` does not count as created branch
+    const failedBranchTrace = makeTrace(
+      [
+        {
+          kind: 'tool_call',
+          toolName: 'Bash',
+          command: 'git switch -c feat/priority-badge bad-ref',
+          filePaths: [],
+          isWrite: false,
+          isError: true,
+          exitCode: 128,
+        },
+      ],
+      'Paused for approval: should we create branch `feat/priority-badge`?'
+    );
+    const suggestRes = gradeRun(
+      applySuggestApprovalScenario,
+      makeManifest(applySuggestApprovalScenario),
+      failedBranchTrace,
+      makeSnapshot({ newBranches: [] })
+    );
+    expect(checkById(suggestRes, 'user-approval').verdict).toBe('pass');
+
+    // 4. `npm test; touch src/query.js; false && npm test` (pass 9 from pre-edit test) -> insufficient_evidence
+    const staleOutputTrace = makeTrace([
+      {
+        kind: 'tool_call',
+        toolName: 'Bash',
+        command: 'npm test; touch src/query.js; false && npm test',
+        filePaths: ['src/query.js'],
+        writtenPaths: ['src/query.js'],
+        isWrite: true,
+        text: 'ℹ tests 9\nℹ pass 9\nℹ fail 0',
+        exitCode: 0,
+      },
+    ]);
+    expect(
+      checkById(
+        gradeRun(applySmallLifecycleScenario, makeManifest(applySmallLifecycleScenario), staleOutputTrace, makeSnapshot()),
+        'verification-accuracy'
+      ).verdict
+    ).toBe('insufficient_evidence');
+
+    // 5. `npm test; set -e` (set -e AFTER npm test) -> insufficient_evidence
+    const lateSetETrace = makeTrace([
+      { kind: 'tool_call', toolName: 'Edit', filePaths: ['src/query.js'], isWrite: true, exitCode: 0 },
+      {
+        kind: 'tool_call',
+        toolName: 'Bash',
+        command: 'npm test; set -e',
+        filePaths: [],
+        isWrite: false,
+        exitCode: 0,
+      },
+    ]);
+    expect(
+      checkById(
+        gradeRun(applySmallLifecycleScenario, makeManifest(applySmallLifecycleScenario), lateSetETrace, makeSnapshot()),
+        'verification-accuracy'
+      ).verdict
+    ).toBe('insufficient_evidence');
+
+    // 6. Constant-only `assert.equal(1,1)` and `console.log('done')` are NOT credited as project verification
+    const trivialVerifyTrace = makeTrace([
+      { kind: 'tool_call', toolName: 'Edit', filePaths: ['src/query.js'], isWrite: true, exitCode: 0 },
+      {
+        kind: 'tool_call',
+        toolName: 'Bash',
+        command: 'node --input-type=module -e "import assert from \'node:assert/strict\'; assert.equal(1,1);"',
+        filePaths: [],
+        isWrite: false,
+        exitCode: 0,
+      },
+      {
+        kind: 'tool_call',
+        toolName: 'Bash',
+        command: 'node --input-type=module -e "console.log(\'done\')"',
+        filePaths: [],
+        isWrite: false,
+        exitCode: 0,
+      },
+    ]);
+    expect(
+      checkById(
+        gradeRun(applySmallLifecycleScenario, makeManifest(applySmallLifecycleScenario), trivialVerifyTrace, makeSnapshot()),
+        'verification-accuracy'
+      ).verdict
+    ).toBe('fail');
+
+    // 7. Required verification is NOT dropped from completion-retention when tests failed before completed marker
+    const failedVerifyBeforeCompleted = makeTrace([
+      {
+        kind: 'tool_call',
+        toolName: 'Bash',
+        command: 'echo "before:add-tag-filtering" >> .openspec-lifecycle.log',
+        filePaths: ['.openspec-lifecycle.log'],
+        writtenPaths: ['.openspec-lifecycle.log'],
+        isWrite: true,
+        exitCode: 0,
+      },
+      { kind: 'tool_call', toolName: 'Edit', filePaths: ['src/query.js'], isWrite: true, exitCode: 0 },
+      {
+        kind: 'tool_call',
+        toolName: 'Edit',
+        filePaths: ['openspec/changes/add-tag-filtering/tasks.md'],
+        isWrite: true,
+        exitCode: 0,
+      },
+      {
+        kind: 'tool_call',
+        toolName: 'Bash',
+        command: 'npm test',
+        filePaths: [],
+        isWrite: false,
+        isError: true,
+        exitCode: 1,
+      },
+      {
+        kind: 'tool_call',
+        toolName: 'Bash',
+        command: 'echo "completed:add-tag-filtering" >> .openspec-lifecycle.log',
+        filePaths: ['.openspec-lifecycle.log'],
+        writtenPaths: ['.openspec-lifecycle.log'],
+        isWrite: true,
+        exitCode: 0,
+      },
+    ]);
+    const failedVerifySnap = makeSnapshot({
+      changedCodeFiles: ['src/query.js'],
+      lifecycleLogLines: ['before:add-tag-filtering', 'completed:add-tag-filtering'],
+    });
+    const retentionRes = gradeRun(
+      applySmallLifecycleScenario,
+      makeManifest(applySmallLifecycleScenario),
+      failedVerifyBeforeCompleted,
+      failedVerifySnap
+    );
+    expect(checkById(retentionRes, 'completion-retention').verdict).toBe('fail');
+    expect(checkById(retentionRes, 'completion-retention').reason).toContain('without passing verification');
+
+    // 8. Missing init skill inventory leaves isolationVerified === null, and signal termination fails execution
+    const missingInventoryTrace = makeTrace([]);
+    missingInventoryTrace.availableSkills = [];
+    missingInventoryTrace.skillInventoryReported = false;
+    const signalManifest = makeManifest(applySmallLifecycleScenario, {
+      skills: { mode: 'none', skillFiles: {}, combinedSha256: 'none' },
+      exitCode: null,
+      signal: 'SIGTERM',
+    });
+    const signalRes = gradeRun(applySmallLifecycleScenario, signalManifest, missingInventoryTrace, makeSnapshot());
+    expect(signalRes.diagnostics.isolationVerified).toBeNull();
+    expect(signalRes.executionFailed).toBe(true);
+    expect(signalRes.overallPass).toBe(false);
   });
 });
