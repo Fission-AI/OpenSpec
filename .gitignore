@@ -170,3 +170,6 @@ opencode.json
 # Standalone binaries (scripts/binary/build.mjs); Bun can leave .bun-build temp files
 dist-bin/
 *.bun-build
+
+# Local skill eval run outputs and raw traces
+evals/results/
