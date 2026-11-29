@@ -167,6 +167,8 @@ export function runAgent(options: AgentRunOptions): Promise<AgentRawExecution> {
     const stderrChunks: Buffer[] = [];
     let timedOut = false;
     let exited = false;
+    let exitedCode: number | null = null;
+    let exitedSignal: NodeJS.Signals | null = null;
     let settled = false;
     let killTimer: ReturnType<typeof setTimeout> | null = null;
     let drainTimer: ReturnType<typeof setTimeout> | null = null;
@@ -213,7 +215,7 @@ export function runAgent(options: AgentRunOptions): Promise<AgentRawExecution> {
           drainTimer = setTimeout(() => {
             child.stdout.destroy();
             child.stderr.destroy();
-            finish(null, 'SIGKILL');
+            finish(exitedCode, exitedSignal);
           }, 2_000);
           drainTimer.unref();
         }, 5_000);
@@ -231,11 +233,13 @@ export function runAgent(options: AgentRunOptions): Promise<AgentRawExecution> {
 
     child.on('exit', (code, signal) => {
       exited = true;
+      exitedCode = code;
+      exitedSignal = signal;
       if (timedOut && drainTimer === null) {
         drainTimer = setTimeout(() => {
           child.stdout.destroy();
           child.stderr.destroy();
-          finish(code, signal);
+          finish(exitedCode, exitedSignal);
         }, 2_000);
         drainTimer.unref();
       }

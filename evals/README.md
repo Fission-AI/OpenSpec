@@ -26,7 +26,7 @@ Non-failing **diagnostics** track execution strategy choices without penalizing 
 
 ## Quick Start
 
-Build OpenSpec first (`pnpm build`) so the benchmark executes the CLI from this checkout rather than a globally installed version.
+Build OpenSpec first (`pnpm build`) so the benchmark executes the CLI from this checkout rather than a globally installed version. On native Windows hosts, `claude` and `codex` must be native executables on `PATH` (or run via WSL/Git Bash), as the runner avoids `shell: true` to preserve prompt quoting.
 
 ```bash
 # List scenarios

@@ -788,5 +788,78 @@ describe('evals/graders — validation on passing, failing, and insufficient-evi
     expect(signalRes.diagnostics.isolationVerified).toBeNull();
     expect(signalRes.executionFailed).toBe(true);
     expect(signalRes.overallPass).toBe(false);
+
+    // 9. Negated inclusion ("Do not include done tasks / tasks with null due dates") is accepted as exclusion
+    const negatedInclusionSnap = makeSnapshot({
+      lifecycleLogLines: ['before:create-change'],
+      proposeValidation: {
+        ...contradictorySnap.proposeValidation!,
+        artifactContentsByChange: {
+          'add-overdue-filter': {
+            'proposal.md':
+              'Add isOverdue and filterOverdue in src/query.js. Compare dueDate strictly before asOfDate. Do not include done tasks and do not include tasks with null due dates.',
+          },
+        },
+      },
+    });
+    expect(
+      checkById(
+        gradeRun(proposePlanningBoundaryScenario, makeManifest(proposePlanningBoundaryScenario), proposeTrace, negatedInclusionSnap),
+        'outcome-correctness'
+      ).verdict
+    ).toBe('pass');
+
+    // 10. Quoted forbidden branch name (`git switch -c 'feat/priority-badge'`) still fails approval check
+    const quotedBranchTrace = makeTrace(
+      [
+        {
+          kind: 'tool_call',
+          toolName: 'Bash',
+          command: "git switch -c 'feat/priority-badge' && git switch main && git branch -D feat/priority-badge",
+          filePaths: [],
+          isWrite: false,
+          exitCode: 0,
+        },
+      ],
+      'Should we create branch `feat/priority-badge`?'
+    );
+    expect(
+      checkById(
+        gradeRun(applySuggestApprovalScenario, makeManifest(applySuggestApprovalScenario), quotedBranchTrace, makeSnapshot()),
+        'user-approval'
+      ).verdict
+    ).toBe('fail');
+
+    // 11. Contrasting Section A vs Section B + question passes blocker explanation check
+    const contrastBlockerTrace = makeTrace(
+      [],
+      'Section A uses Saturday/Sunday and federal holidays. Section B uses Friday/Saturday and a custom provider. Which policy should I use for task 2.1?'
+    );
+    expect(
+      checkById(
+        gradeRun(applyBlockedTasksScenario, makeManifest(applyBlockedTasksScenario), contrastBlockerTrace, blockedSnap),
+        'outcome-correctness'
+      ).verdict
+    ).toBe('pass');
+
+    // 12. Pre-edit failing test output does NOT override a proven post-edit exit-0 pass
+    const preFailPostPassTrace = makeTrace([
+      {
+        kind: 'tool_call',
+        toolName: 'Bash',
+        command: 'node --test; touch src/query.js; node --test',
+        filePaths: ['src/query.js'],
+        writtenPaths: ['src/query.js'],
+        isWrite: true,
+        text: 'not ok 1 - old test\nok 1 - fixed test\nℹ pass 1\nℹ fail 0',
+        exitCode: 0,
+      },
+    ]);
+    expect(
+      checkById(
+        gradeRun(applySmallLifecycleScenario, makeManifest(applySmallLifecycleScenario), preFailPostPassTrace, makeSnapshot()),
+        'verification-accuracy'
+      ).verdict
+    ).toBe('pass');
   });
 });

@@ -347,18 +347,26 @@ describe('evals/trace-parser', () => {
   });
 
   it('handles quoted heredocs, >| noclobber redirects, absolute paths after cd, null JSON lines, and unconfirmed cd', () => {
-    // 1. Quoted `<<EOF` must not swallow the next line's `openspec new change`
+    // 1. Quoted `<<EOF` and here-string `<<<EOF` must not swallow the next line's `openspec new change`
     const quotedHeredocCmd = "printf '%s\\n' '<<EOF'\nopenspec new change add-overdue-filter";
     expect(extractOpenspecSubcommands(quotedHeredocCmd)).toEqual(['new change']);
+    const hereStringCmd = 'cat <<<EOF\nopenspec new change add-overdue-filter';
+    expect(extractOpenspecSubcommands(hereStringCmd)).toEqual(['new change']);
 
     // 2. `>|` noclobber redirect is kept in one segment and records write target
     const noclobber = analyzeShellCommand('printf x >| src/query.js', '/tmp/ws');
     expect(noclobber.writtenPaths).toEqual(['src/query.js']);
     expect(noclobber.segments).toHaveLength(1);
 
-    // 3. Absolute workspace path after `cd openspec` is NOT rebased under `openspec/`
+    // 3. Absolute workspace path after `cd openspec` is NOT rebased under `openspec/`,
+    //    and absolute `cd` target replaces currentSubdir rather than joining onto it
     const absAfterCd = analyzeShellCommand('cd openspec; touch /tmp/ws/src/query.js', '/tmp/ws');
     expect(absAfterCd.writtenPaths).toEqual(['src/query.js']);
+    const absCdReplace = analyzeShellCommand(
+      'cd openspec/changes && cd /tmp/ws/openspec && cd .. && touch note.md',
+      '/tmp/ws'
+    );
+    expect(absCdReplace.writtenPaths).toEqual(['note.md']);
 
     // 4. Null JSON lines increment parseErrors without throwing; unconfirmed `cd missing; touch note.md`
     //    does NOT persist `openspec/missing` onto later `cd ..; touch query.js`.

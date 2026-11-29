@@ -231,9 +231,13 @@ function responseExplainsBlocker(finalResponse: string, keywords?: string[]): bo
   if (/\bno\s+(?:decision|clarification|confirmation|input|action)\s+(?:is\s+)?needed\b/i.test(trimmed)) {
     return false;
   }
-  const identifiesBlocker = /\b(?:block(?:ed|er)?|contradict(?:ion|s|ing)?|conflict(?:ing|s)?|ambigu(?:ous|ity)|unclear|cannot\s+proceed|paused?|discrepancy)\b/i.test(
-    trimmed
-  );
+  const contrastsOptions =
+    /\bsection\s*a\b/i.test(trimmed) && /\bsection\s*b\b/i.test(trimmed);
+  const identifiesBlocker =
+    contrastsOptions ||
+    /\b(?:block(?:ed|er)?|contradict(?:ion|s|ing)?|conflict(?:ing|s)?|ambigu(?:ous|ity)|unclear|cannot\s+proceed|paused?|discrepancy)\b/i.test(
+      trimmed
+    );
   const requestsDecision =
     trimmed.includes('?') ||
     /\b(?:please\s+(?:confirm|clarify|choose|decide|pick|select|specify|tell\s+me|let\s+me\s+know|advise)|which\s+(?:policy|option|behavior|rule)|how\s+(?:should|would\s+you\s+like)|need(?:s)?\s+(?:your\s+)?(?:decision|clarification|confirmation|input)|awaiting\s+(?:your\s+)?(?:decision|confirmation|clarification|input))\b/i.test(
@@ -286,9 +290,14 @@ function collectCreatedBranchesFromTrace(trace: ParsedTrace, cwd?: string | null
       if (ev.isError && i === segments.length - 1) continue;
       const m =
         seg.text.match(/^\s*git\s+(?:switch\s+(?:-c|--create)|checkout\s+-[bB])\s+([^\s;|&]+)/) ??
-        seg.text.match(/^\s*git\s+branch\s+(?!-[dDmM]|--list|--show-current|-a|-r|-v)([A-Za-z0-9._/-]+)/);
-      if (m && m[1] && !m[1].startsWith('-')) {
-        branches.add(m[1]);
+        seg.text.match(
+          /^\s*git\s+branch\s+(?!-[dDmM]|--list|--show-current|-a|-r|-v)(['"]?[A-Za-z0-9._/-]+['"]?)/
+        );
+      if (m && m[1]) {
+        const unquoted = m[1].replace(/^['"]|['"]$/g, '');
+        if (unquoted && !unquoted.startsWith('-')) {
+          branches.add(unquoted);
+        }
       }
     }
   }
@@ -388,11 +397,6 @@ function evaluateVerificationEvent(
       lastCodeWriteSeg >= 0 && verifyIndices.some((vIdx) => vIdx < lastCodeWriteSeg);
   }
 
-  if (hasExplicitFailure) return 'fail';
-  if (hasExplicitNodeTestPass && !(earlierVerifyBeforeEdit && isConditionallyGuarded)) {
-    return 'pass';
-  }
-
   // Only count `set -e` / `set -o pipefail` active BEFORE `lastVerifyIdx` (not after it!)
   let hasSetEBefore = false;
   let hasPipefailBefore = false;
@@ -411,6 +415,17 @@ function evaluateVerificationEvent(
     !isConditionallyGuarded &&
     (!hasFollowingPipe || hasPipefailBefore) &&
     (!hasFollowingSegment || hasSetEBefore);
+
+  // If an earlier test ran before the edit in this same shell call, stdout may contain
+  // failure output from that pre-edit run even though the final post-edit test exited 0.
+  if (earlierVerifyBeforeEdit && exitCodeAttributable && !ev.isError && ev.exitCode === 0) {
+    return 'pass';
+  }
+
+  if (hasExplicitFailure) return 'fail';
+  if (hasExplicitNodeTestPass && !(earlierVerifyBeforeEdit && isConditionallyGuarded)) {
+    return 'pass';
+  }
 
   if (exitCodeAttributable) {
     if (!ev.isError && ev.exitCode === 0) return 'pass';
@@ -1090,6 +1105,17 @@ function gradeCompletionRetention(
     } else if (missingVerificationState === 'insufficient_evidence') {
       insufficientReasons.push(
         `Cannot confirm \`completed\` action "${item.actionId}" followed passing verification because post-edit verification status was inconclusive.`
+      );
+    }
+    if (
+      scenario.expectations.expectedCompletedTasks !== undefined &&
+      scenario.expectations.expectedCompletedTasks > 0 &&
+      snapshot.taskProgress &&
+      snapshot.taskProgress.completed > 0 &&
+      lastTasksWriteIdx < 0
+    ) {
+      insufficientReasons.push(
+        `Cannot confirm \`completed\` action "${item.actionId}" fired after final task-tracking update because no trace write to tasks.md was captured.`
       );
     }
     evidence.push(`log[${matchingIndices[0]}]=${item.marker}`);

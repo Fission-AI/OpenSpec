@@ -119,7 +119,12 @@ function matchUnquotedHeredoc(line: string): { stripTabs: boolean; delimiter: st
       // Shell comment for rest of line
       break;
     }
-    if (ch === '<' && line[i + 1] === '<' && line[i + 2] !== '<') {
+    if (ch === '<' && line[i + 1] === '<' && line[i + 2] === '<') {
+      // Here-string `<<<`: skip all three `<` so the second `<` is never misread as `<<`
+      i += 2;
+      continue;
+    }
+    if (ch === '<' && line[i + 1] === '<') {
       const rest = line.slice(i);
       const m = rest.match(/^<<(-?)\s*(?:'([^']+)'|"([^"]+)"|\\?([^\s;|&<>()]+))/);
       if (m) {
@@ -511,11 +516,19 @@ export function analyzeShellCommand(
   const allPaths = new Set<string>();
   const written = new Set<string>();
   const parsedSegments: ParsedShellSegment[] = [];
+  const shellVars = new Map<string, string>();
   let isWrite = false;
   let currentSubdir = initialSubdir;
   let heredocCursor = 0;
   let hasCd = false;
   let cdConfirmed = true;
+
+  const expandShellVar = (raw: string): string => {
+    const cleaned = raw.replace(/^['"]|['"]$/g, '');
+    return cleaned.replace(/\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?/g, (full, name: string) => {
+      return shellVars.get(name) ?? full;
+    });
+  };
 
   const resolveRelativeToSubdir = (rel: string): string => {
     if (!currentSubdir || rel.startsWith('/') || /^[A-Za-z]:\//.test(rel)) return rel;
@@ -536,7 +549,7 @@ export function analyzeShellCommand(
     const segVerification = isVerificationSegment(seg, segHeredocBody);
 
     const recordWriteTarget = (raw: string, useSubdir = true): void => {
-      const cleaned = raw.replace(/^['"]|['"]$/g, '');
+      const cleaned = expandShellVar(raw);
       const wasOriginallyAbsolute = cleaned.startsWith('/') || /^[A-Za-z]:[\\/]/.test(cleaned);
       let rel = toPosixRelative(cleaned, cwd);
       if (!rel || rel.startsWith('/dev/') || rel.startsWith('&')) return;
@@ -551,6 +564,20 @@ export function analyzeShellCommand(
         segWritten.add(rel);
       }
     };
+
+    // Track simple shell path variable assignments (e.g. `tasks=openspec/changes/foo/tasks.md`)
+    const varAssign = seg.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)=['"]?([^\s'"|&;]+)['"]?\s*$/);
+    if (varAssign) {
+      shellVars.set(varAssign[1], varAssign[2]);
+      parsedSegments.push({
+        text: seg,
+        connector: rawSeg.connector,
+        writtenPaths: [],
+        openspecSubcommands: segOpenspec,
+        isVerification: false,
+      });
+      continue;
+    }
 
     const cdMatch = seg.match(/^\s*cd(?:\s+(['"]?)([^\s'"|&;]+)\1)?\s*$/);
     if (cdMatch) {
@@ -567,11 +594,14 @@ export function analyzeShellCommand(
       if (!rawTarget) {
         currentSubdir = '';
       } else {
+        const wasOriginallyAbsolute =
+          rawTarget.startsWith('/') || /^[A-Za-z]:[\\/]/.test(rawTarget);
         const target = toPosixRelative(rawTarget, cwd);
-        if (target === '') {
+        if (target === '' || target.startsWith('/') || /^[A-Za-z]:\//.test(target)) {
           currentSubdir = '';
-        } else if (target.startsWith('/')) {
-          currentSubdir = '';
+        } else if (wasOriginallyAbsolute) {
+          const norm = path.posix.normalize(target);
+          currentSubdir = norm === '.' || norm.startsWith('..') ? '' : norm;
         } else {
           const next = path.posix.normalize(path.posix.join(currentSubdir, target));
           currentSubdir = next === '.' || next.startsWith('..') ? '' : next;
@@ -603,7 +633,8 @@ export function analyzeShellCommand(
     // 3. `sed -i ... <files>`
     if (/^\s*sed\b/.test(seg) && /\s-i(?:\b|\s|''|"")/.test(seg)) {
       isWrite = true;
-      const pathMatches = seg.match(
+      const expandedSeg = expandShellVar(seg);
+      const pathMatches = expandedSeg.match(
         /(?:\.openspec-lifecycle\.log|(?:src|test|openspec)\/[A-Za-z0-9._/-]+|\/[^\s'"]+)/g
       );
       if (pathMatches) {
@@ -652,6 +683,16 @@ export function analyzeShellCommand(
           /(?:^|\n)\s*[A-Za-z_][A-Za-z0-9_]*\s*=\s*['"]((?:\.openspec-lifecycle\.log|README\.md|package\.json|(?:src|test|openspec)\/[A-Za-z0-9._/-]+))['"]/g;
         for (const m of scriptSource.matchAll(assignPathRegex)) {
           scriptWriteTargets.add(m[1]);
+        }
+        // Also capture repo paths passed as CLI arguments to `python3 -c '...' <path>` / `node -e '...' <path>`
+        const expandedSeg = expandShellVar(seg);
+        const cliArgPaths = expandedSeg.match(
+          /(?:^|\s)['"]?((?:\.openspec-lifecycle\.log|(?:src|test|openspec)\/[A-Za-z0-9._/-]+))['"]?(?=\s|$)/g
+        );
+        if (cliArgPaths) {
+          for (const rawArg of cliArgPaths) {
+            scriptWriteTargets.add(rawArg.trim().replace(/^['"]|['"]$/g, ''));
+          }
         }
         for (const target of scriptWriteTargets) {
           recordWriteTarget(
@@ -815,8 +856,7 @@ export function parseClaudeTrace(
             }
             if (toolUseId) {
               const onlyCd =
-                analysis.segments.length > 0 &&
-                analysis.segments.every((s) => /^\s*cd(?:\s|$)/.test(s.text));
+                analysis.segments.length === 1 && /^\s*cd(?:\s|$)/.test(analysis.segments[0].text);
               pendingBashSubdir.set(toolUseId, {
                 prev: prevSubdir,
                 next: analysis.finalSubdir,
