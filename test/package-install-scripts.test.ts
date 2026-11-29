@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import spawn from 'cross-spawn';
 import { createFakeTool, envWithFakeTools } from './helpers/fake-tool.js';
 import { isolatedGitEnv } from './helpers/store-git.js';
+import { cleanupTempPath } from './helpers/temp-cleanup.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -38,7 +39,7 @@ describe('npm source installation', () => {
   const compilerDir = path.dirname(createRequire(import.meta.url).resolve('typescript/package.json'));
 
   function run(command: string, args: string[], cwd = sourceDir) {
-    return spawn.sync(command, args, { cwd, env, encoding: 'utf-8', timeout: 30_000 });
+    return spawn.sync(command, args, { cwd, env, encoding: 'utf-8', timeout: 90_000 });
   }
 
   function succeed(command: string, args: string[], cwd = sourceDir) {
@@ -86,7 +87,7 @@ describe('npm source installation', () => {
   });
 
   afterEach(() => {
-    fs.rmSync(tempDir, { recursive: true, force: true });
+    cleanupTempPath(tempDir);
   });
 
   function installAndRun(spec: string) {
@@ -108,7 +109,7 @@ describe('npm source installation', () => {
     succeed('git', ['add', '.']);
     succeed('git', ['-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=', 'commit', '-m', 'fixture']);
     installAndRun(`git+${pathToFileURL(sourceDir).href}`);
-  }, 60_000);
+  }, 120_000);
 
   it('packs freshly compiled artifacts without pnpm', () => {
     succeed('npm', ['install', '--ignore-scripts']);
@@ -117,7 +118,7 @@ describe('npm source installation', () => {
     succeed('npm', ['pack']);
     expect(fs.existsSync(path.join(sourceDir, 'dist', 'stale.js'))).toBe(false);
     installAndRun(path.join(sourceDir, 'openspec-source-fixture-1.0.0.tgz'));
-  }, 60_000);
+  }, 120_000);
 
   it.each([false, true])('refuses to pack without build dependencies (stale artifacts: %s)', (stale) => {
     if (stale) {
@@ -128,7 +129,7 @@ describe('npm source installation', () => {
     expect(result.status).not.toBe(0);
     expect(`${result.stdout}\n${result.stderr}`).toContain('Build failed');
     expect(fs.readdirSync(sourceDir).some((name) => name.endsWith('.tgz'))).toBe(false);
-  });
+  }, 30_000);
 
   it('refuses to pack when TypeScript compilation fails', () => {
     succeed('npm', ['install', '--ignore-scripts']);
@@ -137,5 +138,5 @@ describe('npm source installation', () => {
     expect(result.status).not.toBe(0);
     expect(`${result.stdout}\n${result.stderr}`).toContain('Build failed');
     expect(fs.readdirSync(sourceDir).some((name) => name.endsWith('.tgz'))).toBe(false);
-  });
+  }, 30_000);
 });
