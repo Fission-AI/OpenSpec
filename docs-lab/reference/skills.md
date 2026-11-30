@@ -74,9 +74,9 @@ The router, one entry point for anything OpenSpec. Start here when you don't kno
 
 | Contract | Description |
 |---|---|
-| **Arguments** | Anything. A question ("where does add-auth stand?", "how do I add a schema?"), one step, or several steps in order ("verify add-auth, then archive it"). |
-| **Creates** | Nothing itself. Each request goes to the skill that does it (see the table above), and that skill's contract applies. If that skill isn't installed, the router does the step with the CLI and tells you how to add the skill. |
-| **Response** | A question gets where things stand, the next step, and an offer to run it once you say yes. A request for work gets whatever that skill reports. Several steps run one skill at a time, stopping wherever one waits for you. |
+| **Arguments** | Anything. A question ("where does add-auth stand?", "how do I add a schema?"), one step, or several steps in order ("implement add-auth, then archive it"). |
+| **Creates** | Nothing itself. Each request goes to the skill that does it (see the table above), and that skill's contract applies. If that skill isn't installed, the router tells you how to add it and doesn't do the step another way. |
+| **Response** | A question gets where things stand, the next step, and an offer to run it once you say yes. A request for work gets whatever that skill reports. Several steps run one skill at a time, stopping wherever one waits for you or needs a skill you haven't installed. |
 
 ## openspec-explore
 

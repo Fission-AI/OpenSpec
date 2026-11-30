@@ -7,7 +7,7 @@ compatibility: Requires openspec CLI.
 metadata:
   author: openspec
   version: "1.0"
-  references: "4dc55c469b49"
+  references: "cd611bedf970"
 ---
 
 OpenSpec helps people and coding agents agree on what software should do, and keeps that agreement true as the code changes. Each change is planned as an update to the specs, reviewed before code is written, and merged into them once it is built.
@@ -46,11 +46,11 @@ When the user asks for work, find the row that matches, then use that skill and 
 | take a guided first run through OpenSpec | `openspec-onboard` |
 
 - If the request could mean more than one row, ask which, naming the choices.
-- If the skill for the row is not installed, say so, then read `references/without-skills.md` and follow the section for that skill. Tell the user they can install it with `openspec config profile`, then `openspec update`.
+- If the skill for the row is not installed, do not do that work another way on your own. Tell the user which skill it needs and that they can add it with `openspec config profile`, then `openspec update`.
 
 **Several steps at once**
 
-If the request asks for more than one row, such as "verify this change, then archive it", do them in order, one skill at a time. Finish each before you start the next. Each skill's own rules still apply: when one tells you to stop and wait for the user, stop there and say what comes next.
+If the request asks for more than one row, such as "implement this change, then archive it", do them in order, one skill at a time. Finish each before you start the next. Each skill's own rules still apply: when one tells you to stop and wait for the user, stop there and say what comes next. Stop the same way at a step whose skill is not installed. If you can see that before you start, say so up front.
 
 **If this project does not use OpenSpec**
 

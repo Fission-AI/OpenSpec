@@ -455,31 +455,32 @@ The change is implemented! One more step—let's archive it.
 ```
 ## Archiving
 
-When a change is complete, we archive it. The archive path is derived from `planningHome.changesDir` and the date.
+When a change is complete, we archive it. Its spec updates merge into your main specs, and the change moves to the archive folder.
 
 Archived changes become your project's decision history—you can always find them later to understand why something was built a certain way.
 ```
 
-**DO:** Archive the change (`--yes` answers the confirmation prompts, which you cannot answer from a tool call):
-```bash
-openspec archive "<name>" --yes
-```
+**DO:** Archive the change with the `openspec-archive-change` workflow. Follow its steps, including any question it asks the user.
 
 **SHOW:**
 ```
-Archived to: `<planningHome.changesDir>/archive/<target-name>/` (the target name prepends today's date, unless the name already starts with a `YYYY-MM-DD-` prefix — then it is kept as-is, no second date)
+Archived to: <the archive path the workflow reported>
 
-The change is now part of your project's history. The code is in your codebase, the decision record is preserved.
+The change is now part of your project's history. The code is in your codebase, and the specs describe what it does now.
 ```
+
+**If the change was not archived** (the workflow is not available in this session, it stopped on a problem, or the user chose to wait), do not archive another way. Tell the user the change is implemented but not archived yet, and what it needs: the fix for what stopped it, or adding archiving with `openspec config profile`, then `openspec update`. Then go on to the recap.
 
 ---
 
 ## Phase 11: Recap & Next Steps
 
+List only the steps the user actually went through. If the change was not archived, leave out Archive and say the change is ready to archive when they are.
+
 ```
 ## Congratulations!
 
-You just completed a full OpenSpec cycle:
+You just went through the OpenSpec cycle:
 
 1. **Explore** - Thought through the problem
 2. **New** - Created a change container

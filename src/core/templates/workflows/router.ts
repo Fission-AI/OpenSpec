@@ -9,46 +9,6 @@ import type { SkillTemplate } from '../types.js';
 
 export const ROUTER_SKILL_NAME = 'openspec';
 
-const WITHOUT_SKILLS = `# Doing a step without its skill
-
-Use this when the skill for a step is not installed. Each section is the CLI path for one skill. Run the commands from the project root and read their \`--json\` output. The user can install the skill instead with \`openspec config profile\`, then \`openspec update\`.
-
-## /opsx:explore
-
-Exploring is a conversation, not a command. Read \`openspec list --json\`, the specs that matter, and the code, then think the problem through with the user. Write no code and no change files until they decide what to build.
-
-## /opsx:propose, /opsx:new, /opsx:continue, /opsx:ff
-
-1. Start the change: \`openspec new change "<name>"\`, using a short kebab-case name.
-2. Run \`openspec status --change "<name>" --json\` to see which artifacts are ready.
-3. For each artifact you write, run \`openspec instructions <artifact-id> --change "<name>" --json\` and follow its \`instruction\` and \`template\`. Write the file at its \`outputPath\`.
-4. Repeat steps 2 and 3. Stop after one artifact for a step-by-step change; keep going until planning is complete when the user wants the whole plan.
-
-## /opsx:update
-
-Read the change's files, revise the ones the user asked about, then run \`openspec validate "<name>"\` and fix what it reports. Change planning files only, never code.
-
-## /opsx:apply
-
-Run \`openspec instructions apply --change "<name>" --json\`, read the files it lists under \`contextFiles\`, then do the unchecked tasks in order. Tick each task in \`tasks.md\` (\`- [ ]\` to \`- [x]\`) as soon as it is done.
-
-## /opsx:verify
-
-Read the change's tasks and specs, then check the code against each: every task done, every requirement and scenario implemented. Report what is missing. Change no files.
-
-## /opsx:sync
-
-No command updates the main specs and keeps the change open. Either merge each file under \`openspec/changes/<name>/specs/\` into the matching \`openspec/specs/<capability>/spec.md\` by hand and run \`openspec validate --specs\`, or archive the change, which merges them for you.
-
-## /opsx:archive, /opsx:bulk-archive
-
-First check the change is finished: \`openspec status --change "<name>" --json\` shows its artifacts, and \`openspec list --json\` shows \`completedTasks\` of \`totalTasks\`. If anything is unfinished, tell the user and ask before you go on. Then run \`openspec archive "<name>" --yes\`, which merges the change's spec updates into the main specs and moves the change to the archive. For several changes, do one at a time.
-
-## /opsx:onboard
-
-Walk the user through one small change in their own project: explore it, propose it, apply it, archive it, using the sections above.
-`;
-
 const WHERE_THINGS_STAND = `# Where things stand
 
 Use this when the user asks where things stand or what to do next. Look before you answer:
@@ -138,17 +98,16 @@ When the user asks for work, find the row that matches, then use that skill and 
 | take a guided first run through OpenSpec | \`/opsx:onboard\` |
 
 - If the request could mean more than one row, ask which, naming the choices.
-- If the skill for the row is not installed, say so, then read \`references/without-skills.md\` and follow the section for that skill. Tell the user they can install it with \`openspec config profile\`, then \`openspec update\`.
+- If the skill for the row is not installed, do not do that work another way on your own. Tell the user which skill it needs and that they can add it with \`openspec config profile\`, then \`openspec update\`.
 
 **Several steps at once**
 
-If the request asks for more than one row, such as "verify this change, then archive it", do them in order, one skill at a time. Finish each before you start the next. Each skill's own rules still apply: when one tells you to stop and wait for the user, stop there and say what comes next.
+If the request asks for more than one row, such as "implement this change, then archive it", do them in order, one skill at a time. Finish each before you start the next. Each skill's own rules still apply: when one tells you to stop and wait for the user, stop there and say what comes next. Stop the same way at a step whose skill is not installed. If you can see that before you start, say so up front.
 
 **If this project does not use OpenSpec**
 
 If you picked this skill yourself and \`openspec list --json\` reports \`"root": null\`, set OpenSpec aside and answer the request normally. If the user asked for OpenSpec, offer to set it up with \`openspec init\`.`,
     references: {
-      'without-skills.md': WITHOUT_SKILLS,
       'answers.md': ANSWERS,
       'where-things-stand.md': WHERE_THINGS_STAND,
     },
