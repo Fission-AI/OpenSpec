@@ -96,11 +96,13 @@ Some commands launch another program: [`openspec config edit`](../reference/cli.
 
 ### Nix
 
-The OpenSpec repo ships a Nix flake. Install it into your profile. In your terminal:
+The OpenSpec repo ships a Nix flake. Add it to your profile. In your terminal:
 
 ```bash
-nix profile install github:Fission-AI/OpenSpec
+nix profile add github:Fission-AI/OpenSpec
 ```
+
+If Nix answers `'add' is not a recognised command` (Nix before 2.30, or Lix), run `nix profile install github:Fission-AI/OpenSpec` instead.
 
 Or run a one-off command first, without installing:
 
@@ -219,7 +221,7 @@ When a newer CLI is out, [`openspec update`](../reference/cli.md#openspec-update
 
 
 > [!WARNING]
-> With the standalone install, run `openspec install` to replace your copy in place; `openspec update` tells you when a newer one is out. On Homebrew, run `brew upgrade openspec`. On Deno, re-run the [Deno install](#deno) with `-f`; it won't overwrite the installed command without it. On Nix, use `nix profile upgrade openspec`.
+> With the standalone install, run `openspec install` to replace your copy in place; `openspec update` tells you when a newer one is out. On Homebrew, run `brew upgrade openspec`. On Deno, re-run the [Deno install](#deno) with `-f`; it won't overwrite the installed command without it. On Nix, use `nix profile upgrade OpenSpec`; the name is case-sensitive.
 
 > [!NOTE]
 > A global npm install belongs to one Node installation. Switch Node versions with nvm and the `openspec` command doesn't come along, so install it again under the new version.
@@ -240,7 +242,7 @@ openspec completion uninstall
 npm uninstall -g @fission-ai/openspec
 ```
 
-On Homebrew: `brew uninstall openspec`. On Deno: `deno uninstall --global openspec`. On Nix: `nix profile remove openspec`. Your shell should no longer find `openspec`.
+On Homebrew: `brew uninstall openspec`. On Deno: `deno uninstall --global openspec`. On Nix: `nix profile remove OpenSpec`. Your shell should no longer find `openspec`.
 
 **3. Delete what's left, or keep it.**
 

@@ -174,11 +174,13 @@ Run OpenSpec directly without installation:
 nix run github:Fission-AI/OpenSpec -- init
 ```
 
-Or install to your profile:
+Or add it to your profile:
 
 ```bash
-nix profile install github:Fission-AI/OpenSpec
+nix profile add github:Fission-AI/OpenSpec
 ```
+
+On Nix before 2.30, or on Lix, use `nix profile install` instead. To upgrade later, run `nix profile upgrade OpenSpec` (the name is case-sensitive).
 
 Or add to your development environment in `flake.nix`:
 
