@@ -180,7 +180,7 @@ Or add it to your profile:
 nix profile add github:Fission-AI/OpenSpec
 ```
 
-On Nix before 2.30, or on Lix, use `nix profile install` instead. To upgrade later, run `nix profile upgrade OpenSpec` (the name is case-sensitive).
+On Nix before 2.30, or on Lix, use `nix profile install` instead.
 
 Or add to your development environment in `flake.nix`:
 
@@ -215,7 +215,7 @@ Your settings and projects carry over; only the program changes.
 
 ## Updating
 
-Upgrade the CLI by running the [install command](#install) again (with a package manager: `npm install -g @fission-ai/openspec@latest` or its pnpm/yarn/bun equivalent). Then refresh each project's generated files:
+Upgrade the CLI by running the [install command](#install) again (with a package manager: `npm install -g @fission-ai/openspec@latest` or its pnpm/yarn/bun equivalent). On Nix, run `nix profile upgrade OpenSpec` instead, because running the install command again keeps the installed version. Then refresh each project's generated files:
 
 ```bash
 openspec update   # run inside each project
@@ -232,6 +232,8 @@ There's no `openspec uninstall` command, because OpenSpec is just one program pl
 ```bash
 npm uninstall -g @fission-ai/openspec   # or: pnpm rm -g / yarn global remove / bun rm -g
 ```
+
+On Nix: `nix profile remove OpenSpec`.
 
 The standalone binary also keeps, when that directory is writable, a copy of its built-in schemas under your OpenSpec data directory (`~/.local/share/openspec/binary-schemas` on macOS and Linux, `%LOCALAPPDATA%\openspec\binary-schemas` on Windows), which you can delete too.
 
