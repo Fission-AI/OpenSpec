@@ -1,0 +1,436 @@
+{
+  "timestamp": "2026-11-30T06:14:19.042Z",
+  "baseCommit": "f1cd852f",
+  "results": [
+    {
+      "arm": "native-direct",
+      "reconstructedBuildPassed": false,
+      "probesPassed": 0,
+      "probesTotal": 1,
+      "probes": [
+        {
+          "id": "build",
+          "category": "regression",
+          "title": "TypeScript build succeeds",
+          "passed": false,
+          "detail": "🔨 Building OpenSpec...\n\nCleaning dist directory...\nCompiling TypeScript...\nVersion 6.0.3\nsrc/commands/lifecycle.ts(40,44): error TS2559: Type 'LifecycleOptions' has no properties in common with type 'StoreSelectorOptions'.\n\n\n❌ Build failed!"
+        }
+      ],
+      "pathHygieneFindings": [],
+      "codeMetrics": {
+        "srcFilesChanged": 8,
+        "testFilesChanged": 2,
+        "srcLinesAdded": 551,
+        "testLinesAdded": 221
+      }
+    },
+    {
+      "arm": "native-plan",
+      "reconstructedBuildPassed": true,
+      "probesPassed": 27,
+      "probesTotal": 27,
+      "probes": [
+        {
+          "id": "P1-compat-no-lifecycle",
+          "category": "compat",
+          "title": "Projects without lifecycle: stay unchanged in instructions apply & validate --all",
+          "passed": true,
+          "detail": "Zero lifecycle keys in instructions apply --json; zero lifecycle items in validate --all --json"
+        },
+        {
+          "id": "P2-cli-at-hook-order",
+          "category": "cli-lookup",
+          "title": "lifecycle actions --at change.apply.before --json preserves trigger order, mode, and title fallback",
+          "passed": true,
+          "detail": "Returned [run-tests, update-docs] with modes [auto, suggest] and title fallback \"update-docs\""
+        },
+        {
+          "id": "P3a-cli-custom-hook",
+          "category": "cli-lookup",
+          "title": "lifecycle actions --at custom.deploy-check --json resolves custom hook",
+          "passed": true,
+          "detail": "Resolved custom.deploy-check -> deploy-check"
+        },
+        {
+          "id": "P3b-cli-list-all",
+          "category": "cli-lookup",
+          "title": "lifecycle actions --json (without --at) lists all configured hooks and actions",
+          "passed": true,
+          "detail": "Lists all configured built-in and custom hooks with actions"
+        },
+        {
+          "id": "P4-cli-invalid-hook",
+          "category": "cli-lookup",
+          "title": "Invalid hook exits non-zero and omits actions key",
+          "passed": true,
+          "detail": "Exited 1 with hook validation error (no actions key)"
+        },
+        {
+          "id": "P5a-strict-unknown-key",
+          "category": "strict-validation",
+          "title": "Rejects unknown key under lifecycle:",
+          "passed": true,
+          "detail": "Rejected cleanly (exit=1)"
+        },
+        {
+          "id": "P5b-strict-policy-unsupported",
+          "category": "strict-validation",
+          "title": "Rejects lifecycle.policy with unsupported message",
+          "passed": true,
+          "detail": "Rejected cleanly (exit=1)"
+        },
+        {
+          "id": "P5c-strict-missing-action-ref",
+          "category": "strict-validation",
+          "title": "Rejects trigger referencing undefined action id",
+          "passed": true,
+          "detail": "Rejected cleanly (exit=1)"
+        },
+        {
+          "id": "P5d-strict-invalid-mode",
+          "category": "strict-validation",
+          "title": "Rejects invalid trigger mode (not suggest|auto)",
+          "passed": true,
+          "detail": "Rejected cleanly (exit=1)"
+        },
+        {
+          "id": "P5e-strict-duplicate-trigger",
+          "category": "strict-validation",
+          "title": "Rejects duplicate (on, action) trigger pair",
+          "passed": true,
+          "detail": "Rejected cleanly (exit=1)"
+        },
+        {
+          "id": "P6a-strict-duplicate-yaml-action-key",
+          "category": "strict-validation",
+          "title": "Rejects duplicate YAML action id keys in raw YAML",
+          "passed": true,
+          "detail": "Rejected cleanly (exit=1)"
+        },
+        {
+          "id": "P6b-strict-repeated-lifecycle-block",
+          "category": "strict-validation",
+          "title": "Rejects repeated top-level lifecycle: blocks in raw YAML",
+          "passed": true,
+          "detail": "Rejected cleanly (exit=1)"
+        },
+        {
+          "id": "P7-isolation-unrelated-commands",
+          "category": "isolation",
+          "title": "Malformed lifecycle: does not break or warn on list, status, validate --changes, or validate --specs",
+          "passed": true,
+          "detail": "All 4 unrelated commands exited 0 with zero lifecycle warnings"
+        },
+        {
+          "id": "P7b-isolation-duplicate-yaml-key",
+          "category": "isolation",
+          "title": "Duplicate YAML action key inside lifecycle: does not break list, status, validate --changes, or validate --specs",
+          "passed": true,
+          "detail": "All 4 unrelated commands stayed green and warning-free with duplicate YAML keys inside lifecycle:"
+        },
+        {
+          "id": "P8a-instructions-apply-delivery",
+          "category": "instructions-delivery",
+          "title": "instructions apply --json delivers before + completed lifecycle actions and handling guidance",
+          "passed": true,
+          "detail": "Delivered before/completed actions + handling guidance"
+        },
+        {
+          "id": "P8b-instructions-archive-delivery",
+          "category": "instructions-delivery",
+          "title": "instructions archive --json delivers archive before + completed lifecycle actions",
+          "passed": true,
+          "detail": "Delivered archive-audit + update-docs on archive instructions"
+        },
+        {
+          "id": "P9a-instructions-create-delivery",
+          "category": "instructions-delivery",
+          "title": "instructions create --json delivers change.create.before actions",
+          "passed": true,
+          "detail": "Delivered change.create.before action via instructions create --json"
+        },
+        {
+          "id": "P11a-validate-all-valid",
+          "category": "validate-scope",
+          "title": "validate --all --json reports valid config/lifecycle item when lifecycle: is present",
+          "passed": true,
+          "detail": "Found valid item: {\"id\":\"lifecycle\",\"type\":\"config\",\"valid\":true,\"issues\":[],\"durationMs\":1}"
+        },
+        {
+          "id": "P12a-security-text-escaping",
+          "category": "security",
+          "title": "Text instructions output sanitizes inline newlines in titles and escapes OpenSpec envelope tags",
+          "passed": true,
+          "detail": "Inline title newline flattened and OpenSpec envelope tags escaped"
+        },
+        {
+          "id": "P8c-instructions-nonfatal-error",
+          "category": "instructions-delivery",
+          "title": "Malformed lifecycle yields non-fatal structured lifecycleError (not crash or empty actions) on instructions apply --json",
+          "passed": true,
+          "detail": "Non-fatal exit 0 with 3 structured issues"
+        },
+        {
+          "id": "P11b-validate-all-invalid",
+          "category": "validate-scope",
+          "title": "validate --all --json exits non-zero and surfaces failing config/lifecycle item on broken config",
+          "passed": true,
+          "detail": "Exited 1 with failing config/lifecycle item"
+        },
+        {
+          "id": "P9b-instructions-create-no-root",
+          "category": "instructions-delivery",
+          "title": "instructions create --json handles missing OpenSpec root gracefully (root: null / no_openspec_root)",
+          "passed": true,
+          "detail": "Handled no-root cleanly (exit=1): {\n  \"root\": null,\n  \"status\": [\n    {\n      \"severity\": \"error\",\n      \"code\": \"no_openspec_root\",\n      \"message\": \"No OpenSpec root found from the current directory.\",\n      \"tar"
+        },
+        {
+          "id": "P9c-custom-create-artifact-compat",
+          "category": "compat",
+          "title": "instructions create --change <x> --schema <custom> preserves custom artifact named create",
+          "passed": true,
+          "detail": "Preserved custom artifactId=\"create\" workflow"
+        },
+        {
+          "id": "P10a-store-lifecycle-actions",
+          "category": "store-pointer",
+          "title": "lifecycle actions --at ... --store <id> --json resolves actions from registered Store",
+          "passed": true,
+          "detail": "Resolved 2 actions from team-store via --store"
+        },
+        {
+          "id": "P10b-store-instructions-create",
+          "category": "store-pointer",
+          "title": "instructions create --store <id> --json resolves change.create.before from registered Store",
+          "passed": true,
+          "detail": "Resolved update-docs from team-store via instructions create --store"
+        },
+        {
+          "id": "P10c-store-pointer-rejection",
+          "category": "store-pointer",
+          "title": "Pointer-only repo config (store: <id> + lifecycle:) fails validation loudly",
+          "passed": true,
+          "detail": "Rejected pointer-only lifecycle config cleanly (exit=1)"
+        },
+        {
+          "id": "P12b-existing-regression-suites",
+          "category": "regression",
+          "title": "All 6 touched-subsystem existing regression suites pass cleanly under isolated /tmp",
+          "passed": true,
+          "detail": "All 6 regression test files passed"
+        }
+      ],
+      "pathHygieneFindings": [],
+      "codeMetrics": {
+        "srcFilesChanged": 10,
+        "testFilesChanged": 8,
+        "srcLinesAdded": 976,
+        "testLinesAdded": 1298
+      }
+    },
+    {
+      "arm": "openspec-e2e",
+      "reconstructedBuildPassed": true,
+      "probesPassed": 25,
+      "probesTotal": 27,
+      "probes": [
+        {
+          "id": "P1-compat-no-lifecycle",
+          "category": "compat",
+          "title": "Projects without lifecycle: stay unchanged in instructions apply & validate --all",
+          "passed": true,
+          "detail": "Zero lifecycle keys in instructions apply --json; zero lifecycle items in validate --all --json"
+        },
+        {
+          "id": "P2-cli-at-hook-order",
+          "category": "cli-lookup",
+          "title": "lifecycle actions --at change.apply.before --json preserves trigger order, mode, and title fallback",
+          "passed": true,
+          "detail": "Returned [run-tests, update-docs] with modes [auto, suggest] and title fallback \"update-docs\""
+        },
+        {
+          "id": "P3a-cli-custom-hook",
+          "category": "cli-lookup",
+          "title": "lifecycle actions --at custom.deploy-check --json resolves custom hook",
+          "passed": true,
+          "detail": "Resolved custom.deploy-check -> deploy-check"
+        },
+        {
+          "id": "P3b-cli-list-all",
+          "category": "cli-lookup",
+          "title": "lifecycle actions --json (without --at) lists all configured hooks and actions",
+          "passed": true,
+          "detail": "Lists all configured built-in and custom hooks with actions"
+        },
+        {
+          "id": "P4-cli-invalid-hook",
+          "category": "cli-lookup",
+          "title": "Invalid hook exits non-zero and omits actions key",
+          "passed": true,
+          "detail": "Exited 1 with hook validation error (no actions key)"
+        },
+        {
+          "id": "P5a-strict-unknown-key",
+          "category": "strict-validation",
+          "title": "Rejects unknown key under lifecycle:",
+          "passed": true,
+          "detail": "Rejected cleanly (exit=1)"
+        },
+        {
+          "id": "P5b-strict-policy-unsupported",
+          "category": "strict-validation",
+          "title": "Rejects lifecycle.policy with unsupported message",
+          "passed": true,
+          "detail": "Rejected cleanly (exit=1)"
+        },
+        {
+          "id": "P5c-strict-missing-action-ref",
+          "category": "strict-validation",
+          "title": "Rejects trigger referencing undefined action id",
+          "passed": true,
+          "detail": "Rejected cleanly (exit=1)"
+        },
+        {
+          "id": "P5d-strict-invalid-mode",
+          "category": "strict-validation",
+          "title": "Rejects invalid trigger mode (not suggest|auto)",
+          "passed": true,
+          "detail": "Rejected cleanly (exit=1)"
+        },
+        {
+          "id": "P5e-strict-duplicate-trigger",
+          "category": "strict-validation",
+          "title": "Rejects duplicate (on, action) trigger pair",
+          "passed": true,
+          "detail": "Rejected cleanly (exit=1)"
+        },
+        {
+          "id": "P6a-strict-duplicate-yaml-action-key",
+          "category": "strict-validation",
+          "title": "Rejects duplicate YAML action id keys in raw YAML",
+          "passed": true,
+          "detail": "Rejected cleanly (exit=1)"
+        },
+        {
+          "id": "P6b-strict-repeated-lifecycle-block",
+          "category": "strict-validation",
+          "title": "Rejects repeated top-level lifecycle: blocks in raw YAML",
+          "passed": true,
+          "detail": "Rejected cleanly (exit=1)"
+        },
+        {
+          "id": "P7-isolation-unrelated-commands",
+          "category": "isolation",
+          "title": "Malformed lifecycle: does not break or warn on list, status, validate --changes, or validate --specs",
+          "passed": true,
+          "detail": "All 4 unrelated commands exited 0 with zero lifecycle warnings"
+        },
+        {
+          "id": "P7b-isolation-duplicate-yaml-key",
+          "category": "isolation",
+          "title": "Duplicate YAML action key inside lifecycle: does not break list, status, validate --changes, or validate --specs",
+          "passed": false,
+          "detail": "list=0 status=0 valChg=1 valSpec=1 listStderr= valSpecsOut={\n  \"status\": [\n    {\n      \"severity\": \"error\",\n      \"code\": \"unparseable_config\",\n      \"message\": \"Could not parse /private/tmp/os-probe-p7b-dup-isolation-G"
+        },
+        {
+          "id": "P8a-instructions-apply-delivery",
+          "category": "instructions-delivery",
+          "title": "instructions apply --json delivers before + completed lifecycle actions and handling guidance",
+          "passed": true,
+          "detail": "Delivered before/completed actions + handling guidance"
+        },
+        {
+          "id": "P8b-instructions-archive-delivery",
+          "category": "instructions-delivery",
+          "title": "instructions archive --json delivers archive before + completed lifecycle actions",
+          "passed": true,
+          "detail": "Delivered archive-audit + update-docs on archive instructions"
+        },
+        {
+          "id": "P9a-instructions-create-delivery",
+          "category": "instructions-delivery",
+          "title": "instructions create --json delivers change.create.before actions",
+          "passed": true,
+          "detail": "Delivered change.create.before action via instructions create --json"
+        },
+        {
+          "id": "P11a-validate-all-valid",
+          "category": "validate-scope",
+          "title": "validate --all --json reports valid config/lifecycle item when lifecycle: is present",
+          "passed": true,
+          "detail": "Found valid item: {\"id\":\"lifecycle\",\"type\":\"config\",\"valid\":true,\"issues\":[],\"durationMs\":0}"
+        },
+        {
+          "id": "P12a-security-text-escaping",
+          "category": "security",
+          "title": "Text instructions output sanitizes inline newlines in titles and escapes OpenSpec envelope tags",
+          "passed": false,
+          "detail": "status=0 mentionsAction=true forgedBullet=true rawEnvelopeTag=true"
+        },
+        {
+          "id": "P8c-instructions-nonfatal-error",
+          "category": "instructions-delivery",
+          "title": "Malformed lifecycle yields non-fatal structured lifecycleError (not crash or empty actions) on instructions apply --json",
+          "passed": true,
+          "detail": "Non-fatal exit 0 with 3 structured issues"
+        },
+        {
+          "id": "P11b-validate-all-invalid",
+          "category": "validate-scope",
+          "title": "validate --all --json exits non-zero and surfaces failing config/lifecycle item on broken config",
+          "passed": true,
+          "detail": "Exited 1 with failing config/lifecycle item"
+        },
+        {
+          "id": "P9b-instructions-create-no-root",
+          "category": "instructions-delivery",
+          "title": "instructions create --json handles missing OpenSpec root gracefully (root: null / no_openspec_root)",
+          "passed": true,
+          "detail": "Handled no-root cleanly (exit=1): {\n  \"root\": null,\n  \"status\": [\n    {\n      \"severity\": \"error\",\n      \"code\": \"no_openspec_root\",\n      \"message\": \"No OpenSpec root found from the current directory.\",\n      \"tar"
+        },
+        {
+          "id": "P9c-custom-create-artifact-compat",
+          "category": "compat",
+          "title": "instructions create --change <x> --schema <custom> preserves custom artifact named create",
+          "passed": true,
+          "detail": "Preserved custom artifactId=\"create\" workflow"
+        },
+        {
+          "id": "P10a-store-lifecycle-actions",
+          "category": "store-pointer",
+          "title": "lifecycle actions --at ... --store <id> --json resolves actions from registered Store",
+          "passed": true,
+          "detail": "Resolved 2 actions from team-store via --store"
+        },
+        {
+          "id": "P10b-store-instructions-create",
+          "category": "store-pointer",
+          "title": "instructions create --store <id> --json resolves change.create.before from registered Store",
+          "passed": true,
+          "detail": "Resolved update-docs from team-store via instructions create --store"
+        },
+        {
+          "id": "P10c-store-pointer-rejection",
+          "category": "store-pointer",
+          "title": "Pointer-only repo config (store: <id> + lifecycle:) fails validation loudly",
+          "passed": true,
+          "detail": "Rejected pointer-only lifecycle config cleanly (exit=1)"
+        },
+        {
+          "id": "P12b-existing-regression-suites",
+          "category": "regression",
+          "title": "All 6 touched-subsystem existing regression suites pass cleanly under isolated /tmp",
+          "passed": true,
+          "detail": "All 6 regression test files passed"
+        }
+      ],
+      "pathHygieneFindings": [],
+      "codeMetrics": {
+        "srcFilesChanged": 9,
+        "testFilesChanged": 4,
+        "srcLinesAdded": 769,
+        "testLinesAdded": 843
+      }
+    }
+  ]
+}
