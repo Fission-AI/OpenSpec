@@ -166,7 +166,7 @@ the page or rewriting the goal in both places, never letting them drift.
 
 | Page | Goal |
 |---|---|
-| [Community](community/index.md) | Explore custom schemas and projects built by the OpenSpec community. |
+| [Community](community/index.md) | Discover workflows and tools built by the OpenSpec community. |
 
 ## Old docs
 
