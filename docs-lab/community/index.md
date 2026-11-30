@@ -18,6 +18,9 @@ Try a schema by following its repository's installation instructions. See [Schem
 | [egm](https://github.com/lutfi-zain/openspec-schema-egm) | Uses multiple rounds of adversarial review before implementation. |
 | [e2e-runbooks](https://github.com/Lukk17/openspec-schemas/tree/master/openspec/schemas/e2e-runbooks) | Defines repeatable end-to-end test runbooks and records each run. |
 | [ml-research](https://github.com/idealo/openspec-schemas/tree/main/openspec/schemas/ml-research) | Structures machine learning experiments around evaluation criteria and recorded findings. |
+| [secure-by-design](https://github.com/imsatinath/openspec-secure-by-design/tree/main/secure-by-design) | Extends the default workflow with threat modeling, security planning, and vulnerability checks based on the risk of each change. |
+| [code-migration](https://github.com/ryukirin/openspec-code-migration/tree/main/skills/migration-setup/schema/code-migration) | Helps migrate legacy systems to a new language or stack while preserving existing behavior. |
+| [specwright](https://github.com/sh1ny/specwright/tree/main/schemas/specwright) | Adapts the depth of design and review to the complexity of a change, with tests mapped to requirements. |
 
 ## Community projects
 
@@ -26,6 +29,13 @@ Try a schema by following its repository's installation instructions. See [Schem
 | [OpenSpec Workbench](https://github.com/VeryComplexAndLongName/OpenSpec-UI) | Desktop and web UI for running and supervising agents on OpenSpec changes. |
 | [openspec-guard](https://github.com/guillaume-flambard/spec-guard) | CLI and GitHub Action that reports which OpenSpec scenarios are covered by Vitest or Jest tests. |
 | [rightcommit](https://github.com/rightcommit/rightcommit/blob/main/ADD-OPENSPEC.md) | Run OpenSpec workflows with Claude Code, Codex, or Pi in a self-hosted tool, with optional proposal review. |
+| [opsx-board](https://github.com/uzi0espil/opsx-board) | Claude Code dashboard for tracking change progress, token usage, pull requests, and next steps. |
+| [SpecTater](https://github.com/morhaf-ko/spectater) | Review OpenSpec artifacts in your browser and send feedback directly to your coding agent. |
+| [herdr-openspec](https://github.com/optioni/herdr-openspec) | Terminal dashboard for browsing OpenSpec changes, artifacts, and task progress alongside your agents. |
+| [openspec-steward](https://github.com/codecicada/openspec-steward) | Claude Code plugin that automates change workflows and uses CI to detect missing scenarios and spec drift. |
+| [living-architecture](https://github.com/MotleyAI/living-architecture) | Claude Code plugin and CLI for planning changes with OpenSpec and checking code against a LikeC4 architecture model. |
+| [spec-ctx](https://github.com/sonqh/spec-ctx) | CLI that assigns stable IDs to requirements and scenarios and gives agents the relevant specs for each task. |
+| [harness-sample](https://github.com/ccalabro/harness-sample) | Example Python project demonstrating how agents can collaborate while leaving spec approval to humans. |
 
 ## Add a schema or project
 
