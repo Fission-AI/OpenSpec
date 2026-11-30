@@ -37,9 +37,9 @@ async function getPromptMocks(): Promise<{
   };
 }
 
-// These tests spawn many real git processes. Windows process startup is slow
-// enough to push one past the default 10s, so give them more room there.
-const REAL_GIT_TEST_TIMEOUT_MS = process.platform === 'win32' ? 30_000 : 10_000;
+// These tests spawn many real git and CLI processes, which can exceed the
+// default 10s timeout under CI contention on any platform.
+const REAL_GIT_TEST_TIMEOUT_MS = 30_000;
 
 /**
  * Git lifecycle behavior of store setup, register, and doctor: the
