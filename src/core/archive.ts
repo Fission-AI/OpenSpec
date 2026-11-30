@@ -1293,11 +1293,6 @@ async function finalizeRetirementBackups(
   }
 }
 
-// The deterministic spec merge implementation is in maintenance mode.
-// Prefer agent-driven spec reconciliation for interactive workflows.
-// Preserve compatibility and fix correctness issues, but avoid extending
-// the legacy merge engine with new capabilities.
-// See https://github.com/Fission-AI/OpenSpec/issues/2033.
 export class ArchiveCommand {
   async execute(changeName?: string, options: ArchiveOptions = {}): Promise<void> {
     const json = !!options.json;

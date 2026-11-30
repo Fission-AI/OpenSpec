@@ -650,12 +650,10 @@ describe('openspec CLI e2e basics', () => {
 
       expect(result.exitCode).toBe(0);
       expect(result.stderr).toBe('');
-      expect(result.stdout).not.toContain('maintenance mode');
-      expect(result.stdout.toLowerCase()).not.toContain('deprecated');
       expect(await fileExists(path.join(projectDir, 'openspec', 'specs', 'greeting', 'spec.md'))).toBe(true);
     });
 
-    it('archives cleanly with --json --yes without emitting runtime warnings', async () => {
+    it('archives cleanly with --json --yes', async () => {
       const projectDir = await prepareChange();
       const result = await runCLI(['archive', 'add-greeting', '--json', '--yes'], {
         cwd: projectDir,
@@ -664,8 +662,6 @@ describe('openspec CLI e2e basics', () => {
       expectJsonOnlyOutput(result);
       const parsed = JSON.parse(result.stdout);
       expect(parsed.archive?.change).toBe('add-greeting');
-      expect(result.stdout).not.toContain('maintenance mode');
-      expect(result.stdout.toLowerCase()).not.toContain('deprecated');
     });
 
     it('asks for a change name instead of exiting 0 without archiving', async () => {

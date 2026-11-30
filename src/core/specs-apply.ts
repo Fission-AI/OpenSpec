@@ -162,14 +162,13 @@ export async function findSpecUpdates(changeDir: string, mainSpecsDir: string): 
   return updates;
 }
 
-// The deterministic spec merge implementation is in maintenance mode.
-// Prefer agent-driven spec reconciliation for interactive workflows.
-// Preserve compatibility and fix correctness issues, but avoid extending
-// the legacy merge engine with new capabilities.
-// See https://github.com/Fission-AI/OpenSpec/issues/2033.
 /**
  * Build an updated spec by applying delta operations.
  * Returns the rebuilt content and counts of operations.
+ *
+ * The deterministic spec merge is in maintenance mode. Preserve compatibility
+ * and fix correctness issues; don't add merge features. See
+ * https://github.com/Fission-AI/OpenSpec/issues/2033.
  */
 export async function buildUpdatedSpec(
   update: SpecUpdate,

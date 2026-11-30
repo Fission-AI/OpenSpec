@@ -611,11 +611,6 @@ changeCmd
     }
   });
 
-// The deterministic spec merge implementation is in maintenance mode.
-// Prefer agent-driven spec reconciliation for interactive workflows.
-// Preserve compatibility and fix correctness issues, but avoid extending
-// the legacy merge engine with new capabilities.
-// See https://github.com/Fission-AI/OpenSpec/issues/2033.
 program
   .command('archive [change-name]')
   .description('Archive a completed change and update main specs')
