@@ -611,9 +611,18 @@ changeCmd
     }
   });
 
+// The deterministic spec merge implementation is in maintenance mode.
+// Prefer agent-driven spec reconciliation for interactive workflows.
+// Preserve compatibility and fix correctness issues, but avoid extending
+// the legacy merge engine with new capabilities.
+// See https://github.com/Fission-AI/OpenSpec/issues/2033.
 program
   .command('archive [change-name]')
   .description('Archive a completed change and update main specs')
+  .addHelpText(
+    'after',
+    '\nDeterministic spec merging is in maintenance mode. For interactive development, we recommend the archive skill. Existing CLI workflows remain supported. See https://github.com/Fission-AI/OpenSpec/issues/2033 for future direction.'
+  )
   .option('-y, --yes', 'Skip confirmation prompts')
   .option('--skip-specs', 'Skip spec update operations (useful for infrastructure, tooling, or doc-only changes)')
   .option('--no-validate', 'Skip validation (not recommended, requires confirmation)')

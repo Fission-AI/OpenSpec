@@ -333,7 +333,11 @@ describe('update-change templates', () => {
   it('ends with next-step guidance and never acts on it (3.5)', () => {
     for (const [label, body] of bodies) {
       expect(body, label).toContain('guidance only - NEVER act on it');
-      expect(body, label).toContain('openspec archive "<name>"');
+      expect(body, label).toContain('Review the completed work, then ask to archive this change.');
+      expect(body, label).not.toContain('openspec archive');
+      expect(body, label).not.toContain(
+        'Review the completed work, then ask to archive this change..'
+      );
       expect(body, label).toContain('the code may no longer match the revised plan');
     }
   });

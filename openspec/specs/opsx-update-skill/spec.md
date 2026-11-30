@@ -139,7 +139,7 @@ After applying confirmed revisions (or finding none needed), the `/opsx:update` 
 #### Scenario: Next step when the change is fully done
 
 - **WHEN** the update finishes and the change's artifacts are complete and already implemented
-- **THEN** the skill recommends `/opsx:archive`
+- **THEN** the skill recommends reviewing the completed work before archiving, without prescribing a specific command or performing the archive itself.
 
 ### Requirement: User-Confirmed Incremental Application
 

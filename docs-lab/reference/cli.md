@@ -1102,6 +1102,20 @@ Warning: 1 incomplete task(s) found. Continuing due to --yes flag.
 - `0`: the change was archived, with or without spec updates.
 - `1`: validation failed, the change name is unknown, or a confirmation was needed and no answer could be read.
 
+**Spec reconciliation and archiving**
+
+When working with an AI coding agent, we recommend using the archive skill. Agents can reconcile specification changes using context and intent, without relying exclusively on exact requirement headings.
+
+We intend to move away from the current deterministic Markdown merge implementation. Maintaining a general-purpose merge engine introduces complexity and places constraints on how specifications are written.
+
+However, many users rely on deterministic merging for automated archiving, reproducible results, and independent CI verification. These are important capabilities that we intend to preserve.
+
+The deterministic merge implementation in `openspec archive` is entering maintenance mode. We will continue addressing correctness issues, but we do not plan to expand its capabilities.
+
+Existing CLI workflows remain supported, and no migration is required today. We will provide a supported migration path before introducing breaking changes.
+
+Follow [#2033](https://github.com/Fission-AI/OpenSpec/issues/2033) for the ongoing discussion.
+
 ## openspec new
 
 Creates a new change directory.
