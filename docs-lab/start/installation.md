@@ -102,7 +102,7 @@ The OpenSpec repo ships a Nix flake. Add it to your profile. In your terminal:
 nix profile add github:Fission-AI/OpenSpec
 ```
 
-If Nix answers `'add' is not a recognised command` (Nix before 2.30, or Lix), run `nix profile install github:Fission-AI/OpenSpec` instead.
+If `add` is unavailable, use `nix profile install github:Fission-AI/OpenSpec` instead.
 
 Or run a one-off command first, without installing:
 
@@ -221,7 +221,7 @@ When a newer CLI is out, [`openspec update`](../reference/cli.md#openspec-update
 
 
 > [!WARNING]
-> With the standalone install, run `openspec install` to replace your copy in place; `openspec update` tells you when a newer one is out. On Homebrew, run `brew upgrade openspec`. On Deno, re-run the [Deno install](#deno) with `-f`; it won't overwrite the installed command without it. On Nix, use `nix profile upgrade OpenSpec`; the name is case-sensitive.
+> With the standalone install, run `openspec install` to replace your copy in place; `openspec update` tells you when a newer one is out. On Homebrew, run `brew upgrade openspec`. On Deno, re-run the [Deno install](#deno) with `-f`; it won't overwrite the installed command without it. On Nix, use `nix profile upgrade OpenSpec`.
 
 > [!NOTE]
 > A global npm install belongs to one Node installation. Switch Node versions with nvm and the `openspec` command doesn't come along, so install it again under the new version.

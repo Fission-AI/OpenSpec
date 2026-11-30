@@ -180,7 +180,7 @@ Or add it to your profile:
 nix profile add github:Fission-AI/OpenSpec
 ```
 
-On Nix before 2.30, or on Lix, use `nix profile install` instead.
+If `add` is unavailable, use `nix profile install github:Fission-AI/OpenSpec` instead.
 
 Or add to your development environment in `flake.nix`:
 
