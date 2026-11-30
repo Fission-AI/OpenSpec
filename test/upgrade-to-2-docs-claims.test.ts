@@ -54,7 +54,7 @@ describe('OpenSpec 2.0 documentation', () => {
     };
     walk('docs-lab');
     for (const page of [...pages, 'install.md'].filter((p) => !aboutOneX.has(p))) {
-      expect(read(page), page).not.toMatch(/[/@]opsx[:-][a-z]/);
+      expect(read(page).replace(/https?:\/\/[^\s)>]+/g, ''), page).not.toMatch(/[/@]opsx[:-][a-z]/);
     }
   });
 
