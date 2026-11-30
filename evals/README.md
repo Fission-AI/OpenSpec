@@ -77,3 +77,9 @@ pnpm eval:grade evals/results/<suite-id>
 ```bash
 pnpm exec vitest run test/evals/
 ```
+
+## Product-Value Experiments
+
+While the core benchmark above focuses on repeatable skill-behavior regressions, product-quality evaluations live under `evals/experiments/`:
+
+- [`experiments/lifecycle-replay/`](./experiments/lifecycle-replay/README.md) — Real-repository historical feature replay of `#2305` (`add-lifecycle-actions`) from pre-implementation commit `f1cd852f`, comparing genuine non-OpenSpec controls (`native-direct`, `native-plan`) against end-to-end OpenSpec (`openspec-e2e`) using independent behavioral contract verification and blinded side-by-side code/plan/test review. See [`experiments/lifecycle-replay/findings.md`](./experiments/lifecycle-replay/findings.md) for comparative results.
