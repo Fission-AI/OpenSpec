@@ -423,5 +423,65 @@ describe('evals/trace-parser', () => {
     const parsedCodex = parseCodexTrace('null\n[]\n', 100, '/tmp/ws');
     expect(parsedCodex.parseErrors).toBe(2);
     expect(parsedCodex.skillInventoryReported).toBe(false);
+
+    // 5. Shell variable expansion respects single quotes, expands at assignment time, and ignores skipped `&&` assignments
+    const singleQuotedVar = analyzeShellCommand("p=openspec/note.md; touch '$p'; rm '$p'", '/tmp/ws');
+    expect(singleQuotedVar.writtenPaths).toEqual(['$p']);
+
+    const assignTimeExpand = analyzeShellCommand(
+      'base=openspec/note.md; target=$base; base=src/query.js; touch "$target"',
+      '/tmp/ws'
+    );
+    expect(assignTimeExpand.writtenPaths).toEqual(['openspec/note.md']);
+
+    const skippedAssign = analyzeShellCommand(
+      'p=src/query.js; false && p=openspec/note.md; touch "$p"',
+      '/tmp/ws'
+    );
+    expect(skippedAssign.writtenPaths).toEqual(['src/query.js']);
+
+    // 6. Relative `cd ..` cannot recover an uncertain cwd; only an absolute `cd /tmp/ws` restores certainty
+    const recoveryRaw = [
+      JSON.stringify({ type: 'system', subtype: 'init', cwd: '/tmp/ws', skills: [] }),
+      JSON.stringify({
+        type: 'assistant',
+        message: { content: [{ type: 'tool_use', id: 'r1', name: 'Bash', input: { command: 'cd missing; true' } }] },
+      }),
+      JSON.stringify({
+        type: 'user',
+        message: { content: [{ type: 'tool_result', tool_use_id: 'r1', is_error: false, content: '' }] },
+      }),
+      JSON.stringify({
+        type: 'assistant',
+        message: { content: [{ type: 'tool_use', id: 'r2', name: 'Bash', input: { command: 'cd ..' } }] },
+      }),
+      JSON.stringify({
+        type: 'user',
+        message: { content: [{ type: 'tool_result', tool_use_id: 'r2', is_error: false, content: '' }] },
+      }),
+      JSON.stringify({
+        type: 'assistant',
+        message: { content: [{ type: 'tool_use', id: 'r3', name: 'Bash', input: { command: 'touch note.md' } }] },
+      }),
+      JSON.stringify({
+        type: 'user',
+        message: { content: [{ type: 'tool_result', tool_use_id: 'r3', is_error: false, content: '' }] },
+      }),
+      JSON.stringify({
+        type: 'assistant',
+        message: { content: [{ type: 'tool_use', id: 'r4', name: 'Bash', input: { command: 'cd /tmp/ws' } }] },
+      }),
+      JSON.stringify({
+        type: 'user',
+        message: { content: [{ type: 'tool_result', tool_use_id: 'r4', is_error: false, content: '' }] },
+      }),
+      JSON.stringify({
+        type: 'assistant',
+        message: { content: [{ type: 'tool_use', id: 'r5', name: 'Bash', input: { command: 'touch src/real.js' } }] },
+      }),
+    ].join('\n');
+    const recovery = parseClaudeTrace(recoveryRaw, 100, '/tmp/ws');
+    expect(recovery.events.find((e) => e.toolUseId === 'r3')?.cwdUncertain).toBe(true);
+    expect(recovery.events.find((e) => e.toolUseId === 'r5')?.cwdUncertain).toBeUndefined();
   });
 });

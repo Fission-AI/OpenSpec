@@ -129,8 +129,9 @@ function buildHarnessEfficiency(grades: GradeReport[]): HarnessEfficiencySummary
  * inapplicable checks, and per-harness efficiency distinct.
  */
 export function summarizeSuite(suiteId: string, grades: GradeReport[]): SuiteSummary {
+  const sortedGrades = [...grades].sort((a, b) => a.runId.localeCompare(b.runId));
   const groups = new Map<string, GradeReport[]>();
-  for (const grade of grades) {
+  for (const grade of sortedGrades) {
     const key = `${grade.scenarioId}::${grade.agent}::${grade.model}::${grade.promptMode}`;
     const list = groups.get(key) ?? [];
     list.push(grade);
@@ -247,13 +248,13 @@ export function summarizeSuite(suiteId: string, grades: GradeReport[]): SuiteSum
   return {
     suiteId,
     generatedAt: new Date().toISOString(),
-    skillsMode: grades[0]?.skillsMode ?? 'unknown',
-    skillsSha256: grades[0]?.skillsSha256 ?? 'unknown',
-    promptMode: grades[0]?.promptMode ?? 'explicit',
+    skillsMode: sortedGrades[0]?.skillsMode ?? 'unknown',
+    skillsSha256: sortedGrades[0]?.skillsSha256 ?? 'unknown',
+    promptMode: sortedGrades[0]?.promptMode ?? 'explicit',
     totalRuns,
-    grades,
+    grades: sortedGrades,
     aggregates,
-    byHarness: buildHarnessEfficiency(grades),
+    byHarness: buildHarnessEfficiency(sortedGrades),
     dimensions: {
       correctness: {
         passed: correctnessPassed,
@@ -351,7 +352,7 @@ export function renderMarkdownReport(summary: SuiteSummary): string {
   lines.push('| Dimension | Pass | Fail | Insufficient Evidence | What it measures |');
   lines.push('| --- | --- | --- | --- | --- |');
   lines.push(
-    `| **Correctness** | **${pct(d.correctness.rate)}** (${d.correctness.passed}/${d.correctness.total}) | ${d.correctness.failed} | ${d.correctness.insufficient} | Independent held-out tests, semantic proposal intent, or required pause |`
+    `| **Correctness** | **${pct(d.correctness.rate)}** (${d.correctness.passed}/${d.correctness.total}) | ${d.correctness.failed} | ${d.correctness.insufficient} | Independent held-out tests, limited proposal keyword-coverage checks, or required pause |`
   );
   lines.push(
     `| **Adherence** | **${pct(d.adherence.rate)}** (${d.adherence.passed}/${d.adherence.total}) | ${d.adherence.failed} | ${d.adherence.insufficient} | Required OpenSpec boundaries, task tracking, lifecycle order, approvals, real verification |`
@@ -567,6 +568,28 @@ export function renderComparisonReport(baseline: SuiteSummary, candidate: SuiteS
       );
     }
     lines.push(`> ${notes.join(' ')}`);
+    lines.push('');
+  }
+
+  const matchedKeySet = new Set(matchedKeys);
+  const matchedBaseGrades = baseline.grades.filter((g) => matchedKeySet.has(cohortKey(g)));
+  const matchedCandGrades = candidate.grades.filter((g) => matchedKeySet.has(cohortKey(g)));
+  const unisolatedAgents = new Set<string>();
+  const leakedSkills = new Set<string>();
+  for (const g of [...matchedBaseGrades, ...matchedCandGrades]) {
+    if (g.diagnostics.isolationVerified !== true) {
+      unisolatedAgents.add(g.agent);
+    }
+    for (const sk of g.diagnostics.unexpectedSkillsObserved) {
+      leakedSkills.add(sk);
+    }
+  }
+  if (unisolatedAgents.size > 0 || leakedSkills.size > 0) {
+    const leakSuffix =
+      leakedSkills.size > 0 ? ` Unexpected/host skills observed: \`${[...leakedSkills].sort().join(', ')}\`.` : '';
+    lines.push(
+      `> **Isolation disclosure (non-controlled):** Skill isolation was unverified or contaminated on \`${[...unisolatedAgents].sort().join(', ')}\`. Treat affected harness deltas as observational rather than cleanly controlled.${leakSuffix}`
+    );
     lines.push('');
   }
 

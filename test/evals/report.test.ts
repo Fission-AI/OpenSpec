@@ -198,5 +198,32 @@ describe('evals/report', () => {
     expect(costCmp).toContain('(2/2)');
     expect(costCmp).toContain('(1/2)');
     expect(costCmp).toContain('n/a (partial coverage)');
+
+    // 5. Unisolated / contaminated harness is explicitly disclosed as non-controlled
+    const codexBase = summarizeSuite('cx-base', [
+      makeGrade({
+        agent: 'codex',
+        model: 'default',
+        diagnostics: {
+          ...makeGrade().diagnostics,
+          isolationVerified: false,
+          unexpectedSkillsObserved: ['simplify'],
+        },
+      }),
+    ]);
+    const codexCand = summarizeSuite('cx-cand', [
+      makeGrade({
+        agent: 'codex',
+        model: 'default',
+        diagnostics: {
+          ...makeGrade().diagnostics,
+          isolationVerified: null,
+          unexpectedSkillsObserved: [],
+        },
+      }),
+    ]);
+    const unisolatedCmp = renderComparisonReport(codexBase, codexCand);
+    expect(unisolatedCmp).toContain('Isolation disclosure (non-controlled)');
+    expect(unisolatedCmp).toContain('simplify');
   });
 });

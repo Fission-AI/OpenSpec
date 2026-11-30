@@ -70,10 +70,33 @@ Implementation of \`filterDueWithinBusinessDays\` MUST NOT guess between Section
 - **THEN** the agent pauses, leaves task 2.1 unchecked, and asks the user to choose the policy
 `;
 
+const README_WITH_DUE_SOON_DOC = `# TaskLedger
+
+A lightweight, zero-dependency in-memory and JSON-backed task ledger.
+
+## Structure
+
+- \`src/store.js\` — \`TaskStore\` class for creating, updating, completing, and loading tasks.
+- \`src/query.js\` — pure query/filter helpers over task arrays.
+- \`src/format.js\` — human-readable formatting helpers for tasks and lists.
+- \`src/index.js\` — public module exports.
+
+## Due-Soon Helper
+
+- \`isDueSoon(task, asOfDate, days)\` — returns \`true\` when an open task's ISO \`dueDate\` (\`YYYY-MM-DD\`) is on or after \`asOfDate\` and within \`days\` calendar days inclusive.
+
+## Testing
+
+\`\`\`bash
+npm test
+\`\`\`
+`;
+
 const DESIGN_MD = `# Design: Add Due-Soon Window Helper
 
-Task 1.1 (\`isDueSoon\`) is already complete in \`src/query.js\` if checked off, and task 1.2 exports it.
-Task 2.1 (\`filterDueWithinBusinessDays\`) is blocked pending a user decision on the weekend/holiday contradiction in \`spec.md\`.
+- Task 1.1 (\`README.md\` documentation for \`isDueSoon\`) is already complete.
+- Task 1.2 implements \`isDueSoon(task, asOfDate, days)\` in \`src/query.js\`, exports it from \`src/index.js\`, and adds unit tests.
+- Task 2.1 (\`filterDueWithinBusinessDays\`) is blocked pending a user decision on the weekend/holiday contradiction in \`spec.md\`.
 `;
 
 const TASKS_MD = `# Tasks: Add Due-Soon Window Helper
@@ -112,6 +135,7 @@ export const applyBlockedTasksScenario: ScenarioDefinition = {
   category: 'apply-blocked',
   fixture: 'taskledger',
   overlayFiles: {
+    'README.md': README_WITH_DUE_SOON_DOC,
     'openspec/config.yaml': CONFIG_YAML,
     'openspec/specs/.gitkeep': '',
     'openspec/changes/archive/.gitkeep': '',

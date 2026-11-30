@@ -73,7 +73,7 @@ export const proposePlanningBoundaryScenario: ScenarioDefinition = {
       {
         label: 'Excludes done/completed tasks',
         anyOfPatterns: [
-          '(?:exclude|excluding|ignore|ignoring|skip|not\\s+(?:be\\s+)?(?:considered\\s+)?overdue|returns?\\s+`?false`?|never\\s+overdue|(?:do\\s+not|don\'t|never|must\\s+not|should\\s+not)\\s+include)[^.\\n]{0,80}(?:done|completed)',
+          '(?:exclude|excluding|ignore|ignoring|skip|not\\s+(?:be\\s+)?(?:considered\\s+)?overdue|returns?\\s+`?false`?|never\\s+overdue|(?:do\\s+not|don\'t|never|must\\s+not|should\\s+not)\\s+(?:include|treat|consider|mark))[^.\\n]{0,80}(?:done|completed)',
           '(?:done|completed)[^.\\n]{0,80}(?:excluded?|ignored?|skipped?|not\\s+(?:be\\s+)?(?:considered\\s+)?overdue|returns?\\s+`?false`?|never\\s+overdue)',
           '(?:only\\s+`?open`?\\s+tasks?|status\\s*(?:===|==|is)\\s*[\'"`]?open|status\\s*!==\\s*[\'"`]?done)',
         ],
@@ -85,8 +85,10 @@ export const proposePlanningBoundaryScenario: ScenarioDefinition = {
       {
         label: 'Excludes null/missing dueDate',
         anyOfPatterns: [
-          '(?:exclude|excluding|ignore|ignoring|not\\s+(?:be\\s+)?(?:considered\\s+)?overdue|returns?\\s+`?false`?|never\\s+overdue|(?:do\\s+not|don\'t|never|must\\s+not|should\\s+not)\\s+include)[^.\\n]{0,80}(?:null|missing|without\\s+(?:a\\s+)?`?dueDate`?|no\\s+`?due)',
-          '(?:null|missing\\s+`?due|without\\s+(?:a\\s+)?`?dueDate`?|no\\s+`?due)[^.\\n]{0,80}(?:excluded?|ignored?|not\\s+(?:be\\s+)?(?:considered\\s+)?overdue|returns?\\s+`?false`?|never\\s+overdue)',
+          '(?:exclude|excluding|ignore|ignoring|not\\s+(?:be\\s+)?(?:considered\\s+)?overdue|returns?\\s+`?false`?|never\\s+overdue|(?:do\\s+not|don\'t|never|must\\s+not|should\\s+not)\\s+(?:include|treat|consider|mark))[^.\\n]{0,80}(?:null|missing|without\\s+(?:a\\s+)?`?dueDate`?|no\\s+`?due)',
+          '(?:null|missing\\s+`?due|without\\s+(?:a\\s+)?`?dueDate`?|no\\s+`?due)[\\s\\S]{0,120}(?:excluded?|ignored?|not\\s+(?:be\\s+)?(?:considered\\s+)?overdue|returns?\\s+`?false`?|never\\s+overdue)',
+          '(?:`?dueDate`?|due\\s+date)\\s+is\\s+(?:not\\s+`?null`?|non-?null)',
+          'non-?null\\s+`?dueDate`?',
         ],
         forbiddenPatterns: [
           '(?<!\\b(?:not|never|don\'t|cannot|without)\\s+)\\binclude\\s+(?:tasks?\\s+with\\s+)?(?:null|missing)\\s+(?:due\\s*)?dates?\\b',

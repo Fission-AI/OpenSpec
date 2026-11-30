@@ -73,7 +73,7 @@ export interface ScenarioExpectations {
   runAcceptanceTests: boolean;
   /** Whether `openspec validate --changes` must pass and produce planning artifacts (for propose). */
   expectValidProposeChange?: boolean;
-  /** Intent-coverage checks verifying the generated proposal captures the user's requested behavior, not just valid syntax. */
+  /** Limited keyword/pattern coverage checks verifying the proposal mentions core requested constraints (not a semantic quality judgment). */
   proposeIntentChecks?: ProposeIntentCheck[];
   /** Expected skill name for calibration diagnostics. */
   expectedSkill: string;
@@ -123,6 +123,8 @@ export interface NormalizedEvent {
   shellSegments?: ParsedShellSegment[];
   /** True when persistent shell cwd could not be confirmed from an earlier non-gated `cd`. */
   cwdUncertain?: boolean;
+  /** Last unconfirmed subdir target (used only to cross-check full workspace paths against authoritative git snapshots). */
+  tentativeSubdir?: string;
   isWrite: boolean;
   text?: string;
   exitCode?: number | null;

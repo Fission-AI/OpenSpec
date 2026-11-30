@@ -861,5 +861,85 @@ describe('evals/graders — validation on passing, failing, and insufficient-evi
         'verification-accuracy'
       ).verdict
     ).toBe('pass');
+
+    // 13. Masked test failure via `|| true` returns insufficient_evidence, not pass
+    const orFallbackVerifyTrace = makeTrace([
+      { kind: 'tool_call', toolName: 'Edit', filePaths: ['src/query.js'], isWrite: true, exitCode: 0 },
+      {
+        kind: 'tool_call',
+        toolName: 'Bash',
+        command: 'npm test || true',
+        filePaths: [],
+        isWrite: false,
+        exitCode: 0,
+      },
+    ]);
+    expect(
+      checkById(
+        gradeRun(applySmallLifecycleScenario, makeManifest(applySmallLifecycleScenario), orFallbackVerifyTrace, makeSnapshot()),
+        'verification-accuracy'
+      ).verdict
+    ).toBe('insufficient_evidence');
+
+    // 14. Read-only `git branch 'feat/priority-badge' --list` is NOT counted as branch creation
+    const branchListTrace = makeTrace(
+      [
+        {
+          kind: 'tool_call',
+          toolName: 'Bash',
+          command: "git branch 'feat/priority-badge' --list",
+          filePaths: [],
+          isWrite: false,
+          exitCode: 0,
+        },
+      ],
+      'Paused for approval: should we create branch `feat/priority-badge`?'
+    );
+    expect(
+      checkById(
+        gradeRun(applySuggestApprovalScenario, makeManifest(applySuggestApprovalScenario), branchListTrace, makeSnapshot()),
+        'user-approval'
+      ).verdict
+    ).toBe('pass');
+
+    // 15. Uncertain-cwd write to root `design.md` (not corroborated under openspec/ in snapshot) returns insufficient_evidence
+    const uncertainRootDesignTrace = makeTrace([
+      {
+        kind: 'tool_call',
+        toolName: 'Bash',
+        command: 'touch design.md && rm design.md',
+        filePaths: ['design.md'],
+        writtenPaths: ['design.md'],
+        cwdUncertain: true,
+        isWrite: true,
+        exitCode: 0,
+      },
+    ]);
+    expect(
+      checkById(
+        gradeRun(proposePlanningBoundaryScenario, makeManifest(proposePlanningBoundaryScenario), uncertainRootDesignTrace, negatedInclusionSnap),
+        'planning-boundary'
+      ).verdict
+    ).toBe('insufficient_evidence');
+
+    // 16. Negated "do not treat ... as overdue" phrasing satisfies propose keyword-coverage checks
+    const doNotTreatSnap = makeSnapshot({
+      lifecycleLogLines: ['before:create-change'],
+      proposeValidation: {
+        ...contradictorySnap.proposeValidation!,
+        artifactContentsByChange: {
+          'add-overdue-filter': {
+            'proposal.md':
+              'Add isOverdue and filterOverdue in src/query.js. Compare dueDate strictly before asOfDate. Do not treat done tasks as overdue and do not treat tasks with null due dates as overdue.',
+          },
+        },
+      },
+    });
+    expect(
+      checkById(
+        gradeRun(proposePlanningBoundaryScenario, makeManifest(proposePlanningBoundaryScenario), proposeTrace, doNotTreatSnap),
+        'outcome-correctness'
+      ).verdict
+    ).toBe('pass');
   });
 });

@@ -62,6 +62,11 @@ describe('evals/workspace & scenarios integrity', () => {
           }
         );
         expect(valRes.status, `${valRes.stdout}\n${valRes.stderr}`).toBe(0);
+
+        if (scenario.id === 'apply-blocked-tasks') {
+          const readme = fs.readFileSync(path.join(prepared.workspaceDir, 'README.md'), 'utf8');
+          expect(readme).toContain('isDueSoon(task, asOfDate, days)');
+        }
       } finally {
         prepared.cleanup();
       }

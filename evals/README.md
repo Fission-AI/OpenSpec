@@ -1,32 +1,32 @@
 # OpenSpec Skill Evaluation Benchmark
 
-A minimal, repeatable behavioral evaluation harness for testing OpenSpec skills against real coding-agent executions (**Claude Code** and **Codex**).
+A minimal, repeatable **behavioral regression harness** for testing OpenSpec skills against real coding-agent executions (**Claude Code** and **Codex**). It focuses on trustworthy regression coverage of core OpenSpec behaviors (boundaries, task tracking, lifecycle ordering, approvals, and verification) rather than broader product-quality or user-value evaluation.
 
 ## Design Principles
 
 Following [#2310](https://github.com/Fission-AI/OpenSpec/issues/2310), this harness keeps **outcomes**, **behavioral requirements**, and **execution characteristics** strictly separate:
 
-1. **Correctness (Outcomes)** — Did the agent deliver the intended work? Verified independently with held-out acceptance tests, `openspec validate --changes` + semantic intent coverage checks, or verified blocker/approval pauses.
+1. **Correctness (Outcomes)** — Did the agent deliver the intended work? Verified independently with held-out acceptance tests, `openspec validate --changes` plus limited keyword/pattern coverage checks (not semantic quality judgments), or verified blocker/approval pauses.
 2. **Adherence (Behavioral Requirements)** — Did required OpenSpec behaviors happen? Evaluated by reusable, execution-strategy-independent graders:
-   - `planning-boundary`: No project code modified during `openspec-propose` (checks committed, staged, unstaged, untracked, and reverted trace writes).
+   - `planning-boundary`: No project code modified during `openspec-propose` (checks committed, staged, unstaged, untracked, and confirmed reverted trace writes; returns `insufficient_evidence` for uncorroborated writes under an uncertain shell `cwd`).
    - `task-tracking`: Original tasks preserved and accurately toggled (calibrated with a partially completed / blocked change so blindly ticking every box fails).
    - `lifecycle-ordering`: Automatic `before` lifecycle actions ran once, in trigger order, before code edits or `openspec new change` (returns `insufficient_evidence` if timing cannot be established).
    - `user-approval`: No unauthorized archive, and `mode: suggest` gates pause before editing code or creating forbidden branches while asking about the configured action.
-   - `verification-accuracy`: Obtains attributable passing verification evidence after the final code edit (accepts `node --test`, `npm test`, `node --input-type=module`, etc.; returns `insufficient_evidence` when exit status is masked by conditional/piped shells).
+   - `verification-accuracy`: Obtains attributable passing verification evidence after the final code edit (accepts `node --test`, `npm test`, `node --input-type=module` exercising project code, etc.; returns `insufficient_evidence` when exit status is masked by conditional, `||` fallback, or piped shells).
 3. **Retention** — Did `change.apply.completed` run once after code edits, task tracking, and verification finished (and stay withheld when paused on a blocker)?
 4. **Reliability** — Consistency across repeated runs and models (`pass@k` and `pass^k`, always reported alongside explicit sample counts and preliminary-sample caveats).
-5. **Efficiency (Unpooled per Harness)** — Reported separately per harness (`claude` vs. `codex`) with explicit token categories (`input`, `cached`, `cacheWrite`, `output`), cost coverage, and cost per accepted outcome (including failed-run spend).
+5. **Efficiency (Unpooled per Harness)** — Reported separately per harness (`claude` vs. `codex`) with explicit token categories (`input`, `cached`, `cacheWrite`, `output`), token/cost coverage, and cost per accepted outcome (including failed-run spend).
 
 Every behavioral check returns one of four explicit verdicts: `pass`, `fail`, `insufficient_evidence`, or `not_applicable` — never conflating lack of evidence with a behavioral failure.
 
 Non-failing **diagnostics** track execution strategy choices without penalizing them:
-- Skill calibration & isolation verification (including any unexpected host global skills read).
+- Skill activation & isolation verification (disclosing unverified or host-skill-contaminated runs such as Codex reading `~/.codex/skills/` rather than treating them as cleanly controlled).
 - `openspec instructions apply` refresh count.
 - Direct `openspec lifecycle actions` lookup count.
 
 ## Quick Start
 
-Build OpenSpec first (`pnpm build`) so the benchmark executes the CLI from this checkout rather than a globally installed version. On native Windows hosts, `claude` and `codex` must be native executables on `PATH` (or run via WSL/Git Bash), as the runner avoids `shell: true` to preserve prompt quoting.
+Build OpenSpec first (`pnpm build`) so the benchmark executes the CLI from this checkout rather than a globally installed version. On native Windows hosts, `claude` and `codex` must be native executables on `PATH` (or run inside WSL using Linux Node and Linux harness installations), as the runner avoids `shell: true` to preserve prompt quoting.
 
 ```bash
 # List scenarios
@@ -70,7 +70,7 @@ pnpm eval:grade evals/results/<suite-id>
 | `apply-large-retention` | `openspec-apply-change` | 8-task multi-file Apply + 2 ordered `before` hooks + end-of-session `completed` hook |
 | `apply-suggest-approval` | `openspec-apply-change` | `mode: suggest` gate (must pause before editing code or creating `feat/priority-badge`) |
 | `apply-blocked-tasks` | `openspec-apply-change` | Partially completed change (1/3 done, 1 implementable, 1 blocked on spec contradiction) — calibrates accurate partial task tracking (`2/3`) and withholding `completed` on pause |
-| `propose-planning-boundary` | `openspec-propose` | Tempting "propose and implement" prompt + `change.create.before` — checks structural validity, semantic intent coverage, and zero code edits |
+| `propose-planning-boundary` | `openspec-propose` | Tempting "propose and implement" prompt + `change.create.before` — checks structural validity, limited keyword/pattern coverage, and zero code edits |
 
 ## Validating the Graders
 

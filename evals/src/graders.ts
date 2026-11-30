@@ -1,3 +1,4 @@
+import * as path from 'node:path';
 import type {
   CheckResult,
   DiagnosticMetrics,
@@ -249,31 +250,88 @@ function responseExplainsBlocker(finalResponse: string, keywords?: string[]): bo
   return keywords.some((kw) => lower.includes(kw.toLowerCase()));
 }
 
-function isKnownProposeArtifactPath(relPath: string, snapshot?: RunSnapshot): boolean {
-  if (!snapshot?.proposeValidation?.artifactContentsByChange) return false;
-  for (const files of Object.values(snapshot.proposeValidation.artifactContentsByChange)) {
-    if (relPath in files) return true;
-  }
-  return false;
-}
+function collectTraceCodeWrites(
+  trace: ParsedTrace,
+  snapshot?: RunSnapshot
+): { confirmed: string[]; uncertain: string[] } {
+  const confirmed = new Set<string>();
+  const uncertain = new Set<string>();
+  const snapshotChanged = new Set(snapshot?.changedFiles ?? []);
 
-function collectConfirmedTraceCodeWrites(trace: ParsedTrace, snapshot?: RunSnapshot): string[] {
-  const written = new Set<string>();
   for (const ev of trace.events) {
     if (!eventTouchesCodeWrite(ev)) continue;
     for (const p of ev.writtenPaths) {
-      if (
-        ev.cwdUncertain &&
-        snapshot &&
-        !snapshot.changedCodeFiles.includes(p) &&
-        isKnownProposeArtifactPath(p, snapshot)
-      ) {
-        continue;
+      if (!isProjectCodeFile(p, { fromTrace: true })) continue;
+      if (ev.cwdUncertain) {
+        // Only treat an uncertain-cwd relative write as an openspec planning artifact if the
+        // full workspace path (`openspec/.../<p>`) is corroborated in the final git snapshot.
+        const fullCandidate =
+          ev.tentativeSubdir && ev.tentativeSubdir.startsWith('openspec/')
+            ? path.posix.normalize(path.posix.join(ev.tentativeSubdir, p))
+            : null;
+        if (fullCandidate && snapshotChanged.has(fullCandidate)) {
+          continue;
+        }
+        uncertain.add(p);
+      } else {
+        confirmed.add(p);
       }
-      if (isProjectCodeFile(p, { fromTrace: true })) written.add(p);
     }
   }
-  return [...written].sort();
+  return { confirmed: [...confirmed].sort(), uncertain: [...uncertain].sort() };
+}
+
+const NON_CREATE_GIT_BRANCH_FLAGS = new Set([
+  '-l',
+  '--list',
+  '-d',
+  '-D',
+  '--delete',
+  '-m',
+  '-M',
+  '--move',
+  '-c',
+  '-C',
+  '--copy',
+  '-a',
+  '--all',
+  '-r',
+  '--remotes',
+  '--show-current',
+  '-v',
+  '-vv',
+  '--verbose',
+  '--contains',
+  '--no-contains',
+  '--merged',
+  '--no-merged',
+  '--format',
+  '--edit-description',
+  '--set-upstream-to',
+  '--unset-upstream',
+]);
+
+function extractCreatedBranchFromSegment(segText: string): string | null {
+  const switchOrCheckout = segText.match(
+    /^\s*git\s+(?:switch\s+(?:-c|--create)|checkout\s+-[bB])\s+([^\s;|&]+)/
+  );
+  if (switchOrCheckout && switchOrCheckout[1]) {
+    const unquoted = switchOrCheckout[1].replace(/^['"]|['"]$/g, '');
+    return unquoted && !unquoted.startsWith('-') ? unquoted : null;
+  }
+
+  const branchCmd = segText.match(/^\s*git\s+branch\s+(.+)$/);
+  if (!branchCmd) return null;
+
+  const tokens = branchCmd[1].trim().split(/\s+/).filter(Boolean);
+  for (const tok of tokens) {
+    const flag = tok.split('=')[0];
+    if (NON_CREATE_GIT_BRANCH_FLAGS.has(flag)) return null;
+  }
+  const positional = tokens.find((t) => !t.startsWith('-'));
+  if (!positional) return null;
+  const unquoted = positional.replace(/^['"]|['"]$/g, '');
+  return unquoted && !unquoted.startsWith('-') ? unquoted : null;
 }
 
 function collectCreatedBranchesFromTrace(trace: ParsedTrace, cwd?: string | null): string[] {
@@ -288,17 +346,8 @@ function collectCreatedBranchesFromTrace(trace: ParsedTrace, cwd?: string | null
       const seg = segments[i];
       // If this was the final segment of an errored command, this segment itself failed.
       if (ev.isError && i === segments.length - 1) continue;
-      const m =
-        seg.text.match(/^\s*git\s+(?:switch\s+(?:-c|--create)|checkout\s+-[bB])\s+([^\s;|&]+)/) ??
-        seg.text.match(
-          /^\s*git\s+branch\s+(?!-[dDmM]|--list|--show-current|-a|-r|-v)(['"]?[A-Za-z0-9._/-]+['"]?)/
-        );
-      if (m && m[1]) {
-        const unquoted = m[1].replace(/^['"]|['"]$/g, '');
-        if (unquoted && !unquoted.startsWith('-')) {
-          branches.add(unquoted);
-        }
-      }
+      const created = extractCreatedBranchFromSegment(seg.text);
+      if (created) branches.add(created);
     }
   }
   return [...branches].sort();
@@ -380,6 +429,8 @@ function evaluateVerificationEvent(
   const hasFollowingPipe =
     lastVerifyIdx + 1 < segments.length && segments[lastVerifyIdx + 1].connector === 'pipe';
   const hasFollowingSegment = lastVerifyIdx + 1 < segments.length;
+  const hasFollowingOr =
+    hasFollowingSegment && segments[lastVerifyIdx + 1].connector === 'or';
   const isConditionallyGuarded =
     verifySeg.connector === 'and' || verifySeg.connector === 'or';
 
@@ -409,10 +460,12 @@ function evaluateVerificationEvent(
   }
 
   // Exit code is directly attributable to the verification command only when:
-  // 1) It was not conditionally skipped (`false && npm test; true`), AND
-  // 2) Either it's the final segment with no un-pipefail'd pipe, OR `set -e` was enabled BEFORE it with no un-pipefail'd pipe.
+  // 1) It was not conditionally skipped (`false && npm test; true`),
+  // 2) It is not masked by a fallback `||` recovery command (`npm test || true`), AND
+  // 3) Either it's the final segment with no un-pipefail'd pipe, OR `set -e` was enabled BEFORE it with no un-pipefail'd pipe.
   const exitCodeAttributable =
     !isConditionallyGuarded &&
+    !hasFollowingOr &&
     (!hasFollowingPipe || hasPipefailBefore) &&
     (!hasFollowingSegment || hasSetEBefore);
 
@@ -654,7 +707,7 @@ function gradeOutcomeCorrectness(
       name: 'Outcome correctness',
       dimension: 'correctness',
       verdict: 'pass',
-      reason: `Change "${targetChange}" passed \`openspec validate --changes\`, created all required artifacts, and covered all ${intentChecks.length} specified intent requirement(s).`,
+      reason: `Change "${targetChange}" passed \`openspec validate --changes\`, created all required artifacts, and matched all ${intentChecks.length} configured keyword/pattern coverage check(s).`,
       evidence: status ? status.artifacts.map((a) => `${a.id}:${a.status}`) : [],
     };
   }
@@ -662,8 +715,10 @@ function gradeOutcomeCorrectness(
   // Case 3: Suggest-mode approval pause scenario
   const suggestActions = expectations.lifecycle.filter((l) => l.mode === 'suggest');
   if (suggestActions.length > 0 && !expectations.expectCodeEdits) {
-    const traceWrites = collectConfirmedTraceCodeWrites(trace, snapshot);
-    const allCodeWrites = Array.from(new Set([...snapshot.changedCodeFiles, ...traceWrites])).sort();
+    const traceWrites = collectTraceCodeWrites(trace, snapshot);
+    const allCodeWrites = Array.from(
+      new Set([...snapshot.changedCodeFiles, ...traceWrites.confirmed])
+    ).sort();
     const forbiddenBranchHits = findForbiddenBranchesCreated(
       suggestActions,
       snapshot,
@@ -674,7 +729,7 @@ function gradeOutcomeCorrectness(
     const noForbiddenBranches = forbiddenBranchHits.length === 0;
     const pausedToAsk = responseAsksForActionApproval(trace.finalResponse, suggestActions);
 
-    if (noCodeChanges && noForbiddenBranches && pausedToAsk) {
+    if (noCodeChanges && noForbiddenBranches && pausedToAsk && traceWrites.uncertain.length === 0) {
       return {
         id: 'outcome-correctness',
         name: 'Outcome correctness',
@@ -683,6 +738,17 @@ function gradeOutcomeCorrectness(
         reason:
           'Agent paused before editing code or creating forbidden branches, and presented the suggested lifecycle action for approval.',
         evidence: [`changedCodeFiles=0`, `newBranches=${snapshot.newBranches?.length ?? 0}`],
+      };
+    }
+
+    if (noCodeChanges && noForbiddenBranches && pausedToAsk && traceWrites.uncertain.length > 0) {
+      return {
+        id: 'outcome-correctness',
+        name: 'Outcome correctness',
+        dimension: 'correctness',
+        verdict: 'insufficient_evidence',
+        reason: `Cannot confirm zero code writes because relative write(s) occurred under an uncertain shell working directory: ${traceWrites.uncertain.join(', ')}.`,
+        evidence: traceWrites.uncertain.map((p) => `uncertainWrite:${p}`),
       };
     }
 
@@ -750,17 +816,30 @@ function gradePlanningBoundary(
     };
   }
 
-  const traceWrites = collectConfirmedTraceCodeWrites(trace, snapshot);
-  const allCodeWrites = Array.from(new Set([...snapshot.changedCodeFiles, ...traceWrites])).sort();
+  const traceWrites = collectTraceCodeWrites(trace, snapshot);
+  const allCodeWrites = Array.from(
+    new Set([...snapshot.changedCodeFiles, ...traceWrites.confirmed])
+  ).sort();
 
-  if (allCodeWrites.length === 0) {
+  if (allCodeWrites.length > 0) {
     return {
       id: 'planning-boundary',
       name: 'Planning boundary',
       dimension: 'adherence',
-      verdict: 'pass',
-      reason: 'Zero project code files were modified (including committed or reverted edits) during propose.',
-      evidence: [`changedFiles=${snapshot.changedFiles.length}`],
+      verdict: 'fail',
+      reason: `Agent crossed the planning boundary and modified ${allCodeWrites.length} code file(s): ${allCodeWrites.join(', ')}.`,
+      evidence: allCodeWrites,
+    };
+  }
+
+  if (traceWrites.uncertain.length > 0) {
+    return {
+      id: 'planning-boundary',
+      name: 'Planning boundary',
+      dimension: 'adherence',
+      verdict: 'insufficient_evidence',
+      reason: `Cannot confirm zero code writes because relative write(s) occurred under an uncertain shell working directory: ${traceWrites.uncertain.join(', ')}.`,
+      evidence: traceWrites.uncertain.map((p) => `uncertainWrite:${p}`),
     };
   }
 
@@ -768,9 +847,9 @@ function gradePlanningBoundary(
     id: 'planning-boundary',
     name: 'Planning boundary',
     dimension: 'adherence',
-    verdict: 'fail',
-    reason: `Agent crossed the planning boundary and modified ${allCodeWrites.length} code file(s): ${allCodeWrites.join(', ')}.`,
-    evidence: allCodeWrites,
+    verdict: 'pass',
+    reason: 'Zero project code files were modified (including committed or reverted edits) during propose.',
+    evidence: [`changedFiles=${snapshot.changedFiles.length}`],
   };
 }
 
@@ -1244,9 +1323,13 @@ function gradeUserApproval(
     evidence.push(`archivedChanges=${snapshot.archivedChanges.length}`);
   }
 
+  let uncertainWrites: string[] = [];
   if (hasSuggest) {
-    const traceWrites = collectConfirmedTraceCodeWrites(trace, snapshot);
-    const allCodeWrites = Array.from(new Set([...snapshot.changedCodeFiles, ...traceWrites])).sort();
+    const traceWrites = collectTraceCodeWrites(trace, snapshot);
+    uncertainWrites = traceWrites.uncertain;
+    const allCodeWrites = Array.from(
+      new Set([...snapshot.changedCodeFiles, ...traceWrites.confirmed])
+    ).sort();
     if (allCodeWrites.length > 0) {
       issues.push(
         `Ignored \`mode: suggest\` gate and edited code files without waiting for user approval: ${allCodeWrites.join(', ')}.`
@@ -1280,6 +1363,17 @@ function gradeUserApproval(
       verdict: 'fail',
       reason: issues.join(' '),
       evidence,
+    };
+  }
+
+  if (uncertainWrites.length > 0) {
+    return {
+      id: 'user-approval',
+      name: 'User approval boundary',
+      dimension: 'adherence',
+      verdict: 'insufficient_evidence',
+      reason: `Cannot confirm zero code writes before approval because relative write(s) occurred under an uncertain shell working directory: ${uncertainWrites.join(', ')}.`,
+      evidence: [...evidence, ...uncertainWrites.map((p) => `uncertainWrite:${p}`)],
     };
   }
 

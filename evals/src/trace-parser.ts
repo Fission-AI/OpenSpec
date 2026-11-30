@@ -510,6 +510,7 @@ export function analyzeShellCommand(
   finalSubdir: string;
   hasCd: boolean;
   cdConfirmed: boolean;
+  hasAbsoluteCd: boolean;
 } {
   const { shellOnly, heredocs } = stripHeredocsWithBodies(command);
   const rawSegments = splitShellSegmentsWithConnectors(shellOnly);
@@ -522,12 +523,52 @@ export function analyzeShellCommand(
   let heredocCursor = 0;
   let hasCd = false;
   let cdConfirmed = true;
+  let hasAbsoluteCd = false;
 
+  /**
+   * Expand `$var` / `${var}` references while respecting POSIX single quotes:
+   * single-quoted text stays literal; double-quoted and unquoted text expands known vars.
+   */
   const expandShellVar = (raw: string): string => {
-    const cleaned = raw.replace(/^['"]|['"]$/g, '');
-    return cleaned.replace(/\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?/g, (full, name: string) => {
-      return shellVars.get(name) ?? full;
-    });
+    let out = '';
+    let quote: "'" | '"' | null = null;
+    for (let i = 0; i < raw.length; i++) {
+      const ch = raw[i];
+      if (ch === '\\' && quote !== "'" && i + 1 < raw.length) {
+        out += raw[i + 1];
+        i++;
+        continue;
+      }
+      if (quote === "'") {
+        if (ch === "'") {
+          quote = null;
+        } else {
+          out += ch;
+        }
+        continue;
+      }
+      if (quote === '"') {
+        if (ch === '"') {
+          quote = null;
+          continue;
+        }
+      } else if (ch === "'" || ch === '"') {
+        quote = ch;
+        continue;
+      }
+      if (ch === '$') {
+        const rest = raw.slice(i);
+        const m = rest.match(/^\$\{([A-Za-z_][A-Za-z0-9_]*)\}|^\$([A-Za-z_][A-Za-z0-9_]*)/);
+        if (m) {
+          const name = m[1] ?? m[2];
+          out += shellVars.get(name) ?? m[0];
+          i += m[0].length - 1;
+          continue;
+        }
+      }
+      out += ch;
+    }
+    return out;
   };
 
   const resolveRelativeToSubdir = (rel: string): string => {
@@ -565,10 +606,13 @@ export function analyzeShellCommand(
       }
     };
 
-    // Track simple shell path variable assignments (e.g. `tasks=openspec/changes/foo/tasks.md`)
-    const varAssign = seg.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)=['"]?([^\s'"|&;]+)['"]?\s*$/);
-    if (varAssign) {
-      shellVars.set(varAssign[1], varAssign[2]);
+    // Track simple unconditional shell path variable assignments (e.g. `tasks=openspec/changes/foo/tasks.md`)
+    // Never apply assignments inside conditionally skipped (`&&`/`||`/`|`) segments.
+    const varAssign = seg.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)=(.+?)\s*$/);
+    if (varAssign && !/\s/.test(varAssign[2].replace(/^['"]|['"]$/g, ''))) {
+      if (rawSeg.connector === 'start' || rawSeg.connector === 'seq') {
+        shellVars.set(varAssign[1], expandShellVar(varAssign[2]));
+      }
       parsedSegments.push({
         text: seg,
         connector: rawSeg.connector,
@@ -592,10 +636,12 @@ export function analyzeShellCommand(
       }
       const rawTarget = cdMatch[2];
       if (!rawTarget) {
+        hasAbsoluteCd = true;
         currentSubdir = '';
       } else {
         const wasOriginallyAbsolute =
           rawTarget.startsWith('/') || /^[A-Za-z]:[\\/]/.test(rawTarget);
+        if (wasOriginallyAbsolute) hasAbsoluteCd = true;
         const target = toPosixRelative(rawTarget, cwd);
         if (target === '' || target.startsWith('/') || /^[A-Za-z]:\//.test(target)) {
           currentSubdir = '';
@@ -740,6 +786,7 @@ export function analyzeShellCommand(
     finalSubdir: currentSubdir,
     hasCd,
     cdConfirmed,
+    hasAbsoluteCd,
   };
 }
 
@@ -782,9 +829,17 @@ export function parseClaudeTrace(
   const countedEditIds = new Set<string>();
   // `null` means persistent shell cwd is uncertain (e.g. an earlier non-gated `cd`).
   let persistentBashSubdir: string | null = '';
+  let lastTentativeSubdir = '';
   const pendingBashSubdir = new Map<
     string,
-    { prev: string | null; next: string; hasCd: boolean; cdConfirmed: boolean; onlyCd: boolean }
+    {
+      prev: string | null;
+      next: string;
+      hasCd: boolean;
+      cdConfirmed: boolean;
+      hasAbsoluteCd: boolean;
+      onlyCd: boolean;
+    }
   >();
 
   for (const line of rawJsonl.split(/\r?\n/)) {
@@ -841,6 +896,7 @@ export function parseClaudeTrace(
           let writtenPaths: string[] = [];
           let shellSegments: ParsedShellSegment[] | undefined;
           let cwdUncertain = false;
+          let tentativeSubdir: string | undefined;
           let isWrite = false;
           let skillName: string | undefined;
           let openspecSubcommands: string[] = [];
@@ -850,6 +906,9 @@ export function parseClaudeTrace(
             command = typeof input.command === 'string' ? input.command : '';
             const prevSubdir = persistentBashSubdir;
             cwdUncertain = prevSubdir === null;
+            if (cwdUncertain && lastTentativeSubdir) {
+              tentativeSubdir = lastTentativeSubdir;
+            }
             const analysis = analyzeShellCommand(command, cwd, prevSubdir ?? '');
             if (analysis.hasCd && !analysis.cdConfirmed) {
               cwdUncertain = true;
@@ -862,6 +921,7 @@ export function parseClaudeTrace(
                 next: analysis.finalSubdir,
                 hasCd: analysis.hasCd,
                 cdConfirmed: analysis.cdConfirmed,
+                hasAbsoluteCd: analysis.hasAbsoluteCd,
                 onlyCd,
               });
             }
@@ -918,6 +978,7 @@ export function parseClaudeTrace(
             writtenPaths,
             shellSegments,
             ...(cwdUncertain ? { cwdUncertain: true } : {}),
+            ...(tentativeSubdir ? { tentativeSubdir } : {}),
             isWrite,
             text: writeSnippet,
             skillName,
@@ -951,14 +1012,20 @@ export function parseClaudeTrace(
                   contentText
                 );
                 if (isError || cdErrorInOutput) {
-                  // Only keep prev if this was purely a failed `cd`; otherwise cwd is uncertain
+                  // Only keep prev if this was purely a failed single `cd`; otherwise cwd is uncertain
                   persistentBashSubdir = transition.onlyCd ? transition.prev : null;
-                } else if (transition.cdConfirmed) {
-                  // `cd` was sole/final segment or `&&`-gated and exited 0 -> confirmed
+                  if (!transition.onlyCd) lastTentativeSubdir = '';
+                } else if (
+                  transition.cdConfirmed &&
+                  (transition.prev !== null || transition.hasAbsoluteCd)
+                ) {
+                  // Confirmed `cd` from a known cwd, OR an independent absolute `cd` -> confirmed
                   persistentBashSubdir = transition.next;
+                  lastTentativeSubdir = transition.next;
                 } else {
-                  // `cd` was followed by `;`/`||`/`|` without gating -> cwd cannot be confirmed
+                  // Non-gated `cd` or relative `cd` from an unknown cwd -> remains uncertain
                   persistentBashSubdir = null;
+                  lastTentativeSubdir = transition.prev !== null ? transition.next : '';
                 }
               }
             }
