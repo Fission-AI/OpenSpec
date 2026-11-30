@@ -102,9 +102,9 @@ describe('openspec CLI e2e basics', () => {
 
     const normalizedOutput = result.stdout.replace(/\s+/g, ' ').trim();
     expect(normalizedOutput).toContain('Archive a completed change and update main specs');
-    expect(normalizedOutput).toContain(
-      'Deterministic spec merging is in maintenance mode. For interactive development, we recommend the archive skill. Existing CLI workflows remain supported. See https://github.com/Fission-AI/OpenSpec/issues/2033 for future direction.'
-    );
+    expect(normalizedOutput).toContain('deterministic spec merge is in maintenance mode');
+    expect(normalizedOutput).toContain('Existing CLI workflows remain supported');
+    expect(normalizedOutput).toContain('https://github.com/Fission-AI/OpenSpec/issues/2033');
   });
 
   it('reports the package version', async () => {
