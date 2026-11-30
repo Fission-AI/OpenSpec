@@ -165,6 +165,10 @@ export async function findSpecUpdates(changeDir: string, mainSpecsDir: string): 
 /**
  * Build an updated spec by applying delta operations.
  * Returns the rebuilt content and counts of operations.
+ *
+ * The deterministic spec merge is in maintenance mode. Preserve compatibility
+ * and fix correctness issues; don't add merge features. See
+ * https://github.com/Fission-AI/OpenSpec/issues/2033.
  */
 export async function buildUpdatedSpec(
   update: SpecUpdate,

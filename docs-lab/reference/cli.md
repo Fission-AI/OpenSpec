@@ -1016,6 +1016,10 @@ These custom views keep the full report's keys but omit clean items. They are ne
 
 Moves a completed change to the archive and updates the main specs.
 
+When working with an AI agent, use the [archive skill](skills.md#openspec-archive-change). The CLI applies fixed merge rules and can reject spec changes that the skill can reconcile in context.
+
+**Maintenance mode:** We'll fix bugs in the deterministic merge implementation but don't plan to add new merge features. Existing CLI workflows remain supported. We intend to replace the merge implementation and will provide a migration path for scripts and CI before making breaking changes. See [#2033](https://github.com/Fission-AI/OpenSpec/issues/2033).
+
 ```bash
 openspec archive add-rate-limit -y                # archive one change, merge its deltas
 openspec archive add-rate-limit -y --skip-specs   # archive without touching the specs

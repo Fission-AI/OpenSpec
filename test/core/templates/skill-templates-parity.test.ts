@@ -85,8 +85,8 @@ const EXPECTED_FUNCTION_HASHES: Record<string, string> = {
   getOpsxProposeSkillTemplate: '3c9a5e6211be127a7ce5920a8574a7d4514023abeefc6f90c08c24c224cc9c20',
   getOpsxProposeCommandTemplate: '16bfdc004c4daa9bd5f99fdc307a7ee77d4a4be62f37de61bd0d288bd312ac5b',
   getFeedbackSkillTemplate: 'dabeb5e825b9349abc8156c3e7b8608f27987912a6d9bf47ef29addde6138133',
-  getUpdateChangeSkillTemplate: '7b63f100ec100d00bb50ab8755e13e7c1a6bca983a35791a574083a5420509ac',
-  getOpsxUpdateCommandTemplate: 'd51a18af95d94619f891a24725f51976676304f2ecbcad1fbf9ed1d38f2117b7',
+  getUpdateChangeSkillTemplate: '5e04de18b77377b62eb3f4681f1ef7defb8d47e9983dc6d01568f29c1fe7084c',
+  getOpsxUpdateCommandTemplate: '85a81a6999b96ace97aa2c2b3b6ef8bcfef173bce332c4381c0fa27252e57729',
 };
 
 const EXPECTED_GENERATED_SKILL_CONTENT_HASHES: Record<string, string> = {
@@ -101,7 +101,7 @@ const EXPECTED_GENERATED_SKILL_CONTENT_HASHES: Record<string, string> = {
   'openspec-verify-change': '95075a08e58bbd11caee5ca3fa7b4bc670ca6a29589db4f093931a90af99262e',
   'openspec-onboard': '748dc4fbcd89f4281c02ac75d7180d3103ed1d20efc10388433c4706a77ef51e',
   'openspec-propose': '612c036f60326bcb2ee3842547c2000ea683b66677c343c17ffde9d2820800aa',
-  'openspec-update-change': 'b93f4300797e3cab80a64711be9da7d4c7f67728e7a2a30a5f628b24028f9291',
+  'openspec-update-change': 'd5d753faa9aca61dc9bdc23e3f27848cfef2b0e86a225a9306459f2c220fcfce',
   'openspec': 'fe92ae3c5fb77941329619f5c663c45e4743e3ce8e27363097f3bf9ea482c01d',
 };
 
