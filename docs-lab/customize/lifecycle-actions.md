@@ -41,10 +41,12 @@ Run `openspec lifecycle actions` to see your configured actions. This command li
 
 ## Actions and triggers
 
-- **Action:** What you want your agent to do, such as running a script or checking a plan against a Linear issue.
+- **Action:** Instructions for a piece of work, such as running a script or checking a plan against a Linear issue.
 - **Hook:** A named point in the workflow where actions can run.
 - **Trigger:** Connects an action to a hook and specifies its mode.
 - **Mode:** Whether the agent runs the action automatically or asks you first.
+
+At the start of an operation, OpenSpec includes the matching actions alongside the workflow instructions. Your agent carries them out at the configured hooks using its existing context and tools.
 
 ### When actions run
 
@@ -63,10 +65,14 @@ Creating a change is not the same as completing its plan. To check the plan befo
 
 ### Modes
 
-- `auto`: Run the action without asking first.
-- `suggest`: Ask whether to run the action. Accept to run it or skip to continue.
+| Mode | Use it when |
+| --- | --- |
+| `auto` | You want the agent to run the action without asking first, such as running a compatibility check. |
+| `suggest` | You want to decide whether to run it, such as updating a linked issue. The agent offers the action and waits for your answer before continuing. |
 
-Both modes respect your agent's normal tool permissions.
+Give your action a clear title and, if useful, a short description so you know what you're accepting.
+
+Both modes respect your agent's normal tool permissions. An automatic action can still ask you for input. Mode determines whether to run an action, not how to handle its result.
 
 You can define multiple actions, attach an action to multiple hooks, or run several actions at the same hook. Actions at a hook run in trigger order.
 
@@ -106,18 +112,28 @@ For example, if you want better testing, use task rules to plan the testing work
 ## Writing effective actions
 
 - Be specific about what to check or accomplish, and which tools or evidence to use.
-- Tell the agent what to do with findings, including whether to report them, make changes, or ask for a decision.
+- Tell the agent what to do with findings or missing inputs, including whether to report them, make changes, or ask for a decision.
 - Make actions safe to run again, especially when they modify files or external systems.
 
 Instead of "Check the implementation", try "Exercise the acceptance scenarios in the change's specs. Report observed behavior, discrepancies, and scenarios you couldn't verify."
 
+### Run existing scripts
+
+If your project already has a check, tell your agent which command to run and what to do with the result. For example, use these action instructions:
+
+> Run `pnpm test`. Report any failures. If the command can't run, tell me why. Ask me before making fixes.
+
+Your agent runs the command using its available tools. You don't need a separate script action or command field.
+
 ## Good to know
 
-- Your agent runs actions using its available tools. Direct CLI commands do not run them.
-- Checks can report findings or ask you for a decision. OpenSpec doesn't enforce their results as policy gates.
-- Actions may run more than once, and interrupted actions are not automatically replayed. Make actions safe to repeat.
+- Your agent runs actions. Direct CLI commands do not run them.
+- Use CI for checks that must run independently of the agent or block merging. OpenSpec does not enforce action results as policy gates.
+- Actions can run more than once. Resuming an existing change does not replay its Create actions.
 - If your configuration is invalid, run `openspec lifecycle actions` to diagnose it. Built-in workflows stop before the relevant edits when they receive a lifecycle configuration error.
 
 After upgrading OpenSpec, run `openspec update` to refresh your skills.
 
-See the [configuration reference](../reference/configuration/config-yaml.md#lifecycle) for exact syntax and validation rules. If you build your own skills or orchestrators, the [CLI reference](../reference/cli.md#openspec-lifecycle-actions) explains how to look up actions for built-in and custom hooks.
+See the [configuration reference](../reference/configuration/config-yaml.md#lifecycle) for exact syntax and validation rules.
+
+Building your own workflow? Define a `custom.` hook and use the [CLI reference](../reference/cli.md#openspec-lifecycle-actions) to retrieve its actions from your own skill or orchestrator.
