@@ -6,7 +6,7 @@
 ## 2. Onboarding
 
 - [x] 2.1 Archive through the archive workflow in Phase 10
-- [x] 2.2 Handle a change that isn't archived (unavailable, stopped, declined) and keep the recap accurate
+- [x] 2.2 Summarize the archive outcome and keep the recap to the steps that happened
 
 ## 3. Generated output, tests, docs
 

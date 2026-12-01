@@ -6,7 +6,7 @@ When a workflow skill isn't installed, the `/openspec` router reads `references/
 
 - The router no longer carries CLI steps for missing skills. When a request needs a skill that isn't installed, the router says which skill and how to add it, and doesn't do that work another way.
 - A request with several steps runs in order and stops at the first step whose skill is missing, the same way it already stops when a skill waits for the user. Steps before it still happen, and a later step never runs without the one before it.
-- Onboarding archives its change through the archive workflow, the same path the user will use afterwards. When the change isn't archived (the workflow isn't installed, it stops, or the user wants to wait), onboarding says what's left and the recap doesn't claim an archive that didn't happen.
+- Onboarding archives its change through the archive workflow, the same path the user will use afterwards. It summarizes the outcome, says what's next if the change is still open, and the recap doesn't claim an archive that didn't happen.
 - The quickstart's multi-step example uses skills the default profile installs.
 - `openspec update` removes the retired `references/without-skills.md` from existing project and global installs.
 - CLI commands, profiles, and every other skill are unchanged.

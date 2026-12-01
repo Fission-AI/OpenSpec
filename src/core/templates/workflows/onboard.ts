@@ -472,22 +472,13 @@ When a change is complete, we archive it. Its spec updates merge into your main 
 Archived changes become your project's decision history—you can always find them later to understand why something was built a certain way.
 \`\`\`
 
-**DO:** Archive the change with the \`/opsx:archive\` workflow. Follow its steps, including any question it asks the user.
-
-**SHOW:**
-\`\`\`
-Archived to: <the archive path the workflow reported>
-
-The change is now part of your project's history. The code is in your codebase, and the specs describe what it does now.
-\`\`\`
-
-**If the change was not archived** (the workflow is not available in this session, it stopped on a problem, or the user chose to wait), do not archive another way. Tell the user the change is implemented but not archived yet, and what it needs: the fix for what stopped it, or adding archiving with \`openspec config profile\`, then \`openspec update\`. Then go on to the recap.
+**DO:** Archive the change with the \`/opsx:archive\` workflow. Summarize the outcome. If the change is still open, explain what needs to happen next. Do not archive another way.
 
 ---
 
 ## Phase 11: Recap & Next Steps
 
-List only the steps the user actually went through. If the change was not archived, leave out Archive and say the change is ready to archive when they are.
+List only the steps the user actually went through.
 
 \`\`\`
 ## Congratulations!
