@@ -1,12 +1,12 @@
 ## Why
 
-Teams want to link a new change to their tracker as soon as it exists, even if they leave planning for later. Today only New and Propose handle pre-create actions, and no workflow handles actions after creation. See [#2330](https://github.com/Fission-AI/OpenSpec/issues/2330).
+Creation is the only operation without a completion hook, and only New and Propose currently handle actions before creation. Users should be able to run custom actions before and after creating a change, regardless of which workflow they use. See [#2330](https://github.com/Fission-AI/OpenSpec/issues/2330).
 
 ## What Changes
 
 - Handle `change.create.before` and `change.create.completed` in every built-in workflow that creates a change. Completion happens after successful scaffolding, before the first planning artifact.
 - Use the existing Create instruction read, trigger order, and `suggest` and `auto` modes. Skip Create when resuming an existing change.
-- Have Onboard use the Apply workflow for its implementation phase. Align single and bulk archive so a cancelled archive skips its before actions. Document the operation boundaries and show how to link a tracker issue.
+- Have Onboard use the Apply workflow for implementation. Align single and bulk Archive so a cancelled archive skips its before actions. Document when each lifecycle hook runs.
 
 ## Capabilities
 
@@ -19,4 +19,4 @@ Teams want to link a new change to their tracker as soon as it exists, even if t
 
 ## Impact
 
-The CLI, five creator skills and command templates, and the router's setup reference change. Projects using actions need a supporting CLI and refreshed skills. The lifecycle guide and tracker example ship with the [2.3.0 documentation](https://github.com/Fission-AI/OpenSpec/pull/2308).
+The CLI, five creating workflows and the router's setup reference change. Projects using lifecycle actions need a supporting CLI and refreshed skills. The lifecycle guide and reference updates ship with the [2.3.0 documentation](https://github.com/Fission-AI/OpenSpec/pull/2308).

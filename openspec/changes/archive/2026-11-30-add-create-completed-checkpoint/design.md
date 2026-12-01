@@ -4,7 +4,7 @@ Use successful `openspec new change` as the boundary. At this point the new fold
 
 Deliver both checkpoints on the same root-scoped `openspec instructions create` read. Handle the project's actions in trigger order using their configured modes. A change-scoped artifact named `create` still resolves through the schema. Raw CLI operations and read-only exploration remain independent of agent actions.
 
-Two agents can request the same name in the same root. Only the caller that creates the directory can report success and reach completion. If a tracker write fails after creation, keep the scaffold and check what succeeded before retrying the action.
+If two agents try to create a change with the same name, only the one that creates the directory can report success and run completion actions. If a completion action fails, keep the change and check what the action already did before retrying it.
 
 Onboard hands implementation to Apply, which already handles resuming, pauses and completion for tracked and untracked schemas. Its final handoff to Archive and the removal of the router's CLI fallbacks are covered by [#2328](https://github.com/Fission-AI/OpenSpec/pull/2328). A missing workflow can be enabled in the profile.
 

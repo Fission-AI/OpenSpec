@@ -2,6 +2,6 @@
 "@fission-ai/openspec": minor
 ---
 
-Use `change.create.completed` to link a tracking issue as soon as a change exists, before the first planning artifact is written. New, Propose, Fast-forward, confirmed Explore capture, and Onboard handle both Create hooks. Resuming a change skips both.
+Run custom actions before and after creating a change in any OpenSpec workflow that creates changes. The new `change.create.completed` hook runs as soon as the change exists, before planning artifacts are written. Continuing an existing change skips both creation hooks.
 
 Onboard follows Apply during implementation. Cancelling a single Archive skips its before actions. Run `openspec update` after upgrading to refresh your installed skills.
