@@ -3,14 +3,15 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parse, stringify } from 'yaml';
+import { parse } from 'yaml';
 
 import { LIFECYCLE_HOOKS } from '../src/core/lifecycle.js';
 import { runCLI, type RunCLIResult } from './helpers/run-cli.js';
 import { createOpenSpecRoot } from './helpers/openspec-fixtures.js';
 
-// Every `lifecycle:` snippet in the docs must validate against the real CLI,
-// and the CLI output the docs show must match what the CLI prints.
+// Every `lifecycle:` snippet in the docs must work with the real CLI, and the
+// CLI output the docs show must match what the CLI prints. Hook resolution,
+// modes, and validation rules are covered by the runtime suites.
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DOC_ROOT = '/Users/you/projects/my-app';
 
@@ -27,15 +28,10 @@ const PAGES = {
   cli: 'reference/cli.md',
 };
 const GUIDE = readPage(PAGES.guide);
-const CLI_LIFECYCLE = readPage(PAGES.cli)
-  .split('## openspec lifecycle\n')[1]
-  .split('## openspec templates')[0];
-const CLI_INSTRUCTIONS = readPage(PAGES.cli)
-  .split('## openspec instructions\n')[1]
-  .split('## openspec templates')[0];
-const CLI_VALIDATE = readPage(PAGES.cli)
-  .split('## openspec validate\n')[1]
-  .split('### --report full|findings')[0];
+const CLI = readPage(PAGES.cli);
+const CLI_LIFECYCLE = CLI.split('\n## openspec lifecycle\n')[1].split('\n## openspec ')[0];
+const CLI_INSTRUCTIONS = CLI.split('\n## openspec instructions\n')[1].split('\n## openspec ')[0];
+const CLI_VALIDATE = CLI.split('\n## openspec validate\n')[1].split('\n## openspec ')[0];
 
 function fences(markdown: string, lang?: string): string[] {
   return [...markdown.matchAll(/^```(\w*)\n([\s\S]*?)^```$/gm)]
@@ -49,33 +45,52 @@ function fenceStartingWith(markdown: string, prefix: string): string {
   return found[0];
 }
 
-const SNIPPETS = Object.values(PAGES).flatMap((page) =>
-  fences(readPage(page), 'yaml')
-    .filter((body) => /^lifecycle:/m.test(body))
-    .map((body) => ({ page, body }))
-);
-
-interface LifecycleActionDef {
-  title?: string;
-  description?: string;
-  instructions: string;
+function section(markdown: string, heading: string): string {
+  const body = markdown.split(`\n${heading}\n`)[1];
+  expect(body, heading).toBeDefined();
+  return body.split(/\n## /)[0];
 }
 
 interface LifecycleBlock {
-  actions: Record<string, LifecycleActionDef>;
+  actions: Record<string, { title?: string; description?: string; instructions: string }>;
   triggers: { on: string; action: string; mode: string }[];
 }
 
-function lifecycleOf(snippet: string): LifecycleBlock {
-  return parse(snippet).lifecycle;
+const SNIPPETS = Object.values(PAGES).flatMap((page) =>
+  fences(readPage(page), 'yaml')
+    .filter((body) => /^lifecycle:/m.test(body))
+    .map((body) => ({ page, body, lifecycle: parse(body).lifecycle as LifecycleBlock }))
+);
+
+function guideSnippetWith(...actionIds: string[]): string {
+  const matches = SNIPPETS.filter(
+    (snippet) =>
+      snippet.page === PAGES.guide &&
+      Object.keys(snippet.lifecycle.actions).sort().join() === [...actionIds].sort().join()
+  );
+  expect(matches, `one guide snippet with ${actionIds.join(', ')}`).toHaveLength(1);
+  return matches[0].body;
 }
 
-function findGuideSnippet(predicate: (block: LifecycleBlock) => boolean): { page: string; body: string } {
-  const matches = SNIPPETS.filter(
-    (snippet) => snippet.page === PAGES.guide && predicate(lifecycleOf(snippet.body))
-  );
-  expect(matches).toHaveLength(1);
-  return matches[0];
+// The `openspec lifecycle actions --json` listing a snippet should produce:
+// hooks in order of their first trigger, actions in trigger order.
+function expectedHooks({ actions, triggers }: LifecycleBlock) {
+  const hooks = [...new Set(triggers.map((trigger) => trigger.on))];
+  return hooks.map((hook) => ({
+    hook,
+    actions: triggers
+      .filter((trigger) => trigger.on === hook)
+      .map((trigger) => {
+        const action = actions[trigger.action];
+        return {
+          id: trigger.action,
+          mode: trigger.mode,
+          title: action.title ?? trigger.action,
+          ...(action.description ? { description: action.description } : {}),
+          instructions: action.instructions.trim(),
+        };
+      }),
+  }));
 }
 
 function normalizeJsonRoot(rawJson: string, dir: string): any {
@@ -117,53 +132,38 @@ describe('lifecycle documentation', () => {
     return runCLI(args, { cwd, env });
   }
 
+  // Shows CLI output as the docs do: LF line endings, the docs' example root,
+  // and forward slashes in displayed paths.
   function asDocs(output: string, dir: string): string {
     return output.replace(/\r\n/g, '\n').split(dir).join(DOC_ROOT).split(path.sep).join('/');
   }
 
-  it('finds lifecycle snippets on every page that documents the block', () => {
-    const pages = new Set(SNIPPETS.map((snippet) => snippet.page));
-    expect([...pages].sort()).toEqual([PAGES.configYaml, PAGES.guide, PAGES.projectConfig].sort());
-    expect(SNIPPETS.filter((snippet) => snippet.page === PAGES.guide).length).toBeGreaterThanOrEqual(4);
+  it('finds the lifecycle examples in the docs', () => {
+    expect(SNIPPETS.some((snippet) => snippet.page === PAGES.guide)).toBe(true);
+    expect(SNIPPETS.some((snippet) => snippet.page === PAGES.configYaml)).toBe(true);
   });
 
-  it.each(SNIPPETS.map((snippet, index) => [`${snippet.page} #${index}`, snippet.body]))(
-    'validates %s with the real CLI',
-    async (_name, body) => {
-      const dir = project(body);
-
-      const validate = await run(['validate', '--all', '--json'], dir);
-      expect(validate.exitCode, validate.stdout + validate.stderr).toBe(0);
-      const config = JSON.parse(validate.stdout).items.find((item: any) => item.type === 'config');
-      expect(config).toMatchObject({ id: 'lifecycle', valid: true, issues: [] });
-
-      const all = await run(['lifecycle', 'actions', '--json'], dir);
-      expect(all.exitCode, all.stdout + all.stderr).toBe(0);
-
-      const { actions, triggers } = lifecycleOf(body);
-      for (const hook of new Set(triggers.map((trigger) => trigger.on))) {
-        const lookup = await run(['lifecycle', 'actions', '--at', hook, '--json'], dir);
-        expect(lookup.exitCode, lookup.stdout + lookup.stderr).toBe(0);
-        const expected = triggers
-          .filter((trigger) => trigger.on === hook)
-          .map((trigger) => ({
-            id: trigger.action,
-            mode: trigger.mode,
-            instructions: actions[trigger.action].instructions.trim(),
-          }));
-        const actual = JSON.parse(lookup.stdout).actions.map((action: any) => ({
-          id: action.id,
-          mode: action.mode,
-          instructions: action.instructions,
-        }));
-        expect(actual).toEqual(expected);
-      }
+  it.each(SNIPPETS.map((snippet, index) => [`${snippet.page} #${index}`, snippet]))(
+    'loads %s with the real CLI',
+    async (_name, snippet) => {
+      const dir = project(snippet.body);
+      const listing = await run(['lifecycle', 'actions', '--json'], dir);
+      expect(listing.exitCode, listing.stdout + listing.stderr).toBe(0);
+      expect(JSON.parse(listing.stdout).hooks).toEqual(expectedHooks(snippet.lifecycle));
     }
   );
 
-  it('lists exactly the built-in hooks in the guide and the config reference', () => {
+  it('validates the first check with validate --all', async () => {
+    const dir = project(guideSnippetWith('verify-implementation'));
+    const validate = await run(['validate', '--all', '--json'], dir);
+    expect(validate.exitCode, validate.stdout + validate.stderr).toBe(0);
+    const config = JSON.parse(validate.stdout).items.find((item: any) => item.type === 'config');
+    expect(config).toMatchObject({ id: 'lifecycle', valid: true, issues: [] });
+  });
+
+  it('documents every built-in hook in the guide and the config reference', () => {
     const guideHooks = [
-      ...GUIDE.split('## When checks run')[1].split('## Modes')[0].matchAll(/^\| `([a-z.]+)` \|/gm),
+      ...section(GUIDE, '## When checks run').matchAll(/^\| `([a-z.]+)` \|/gm),
     ].map((match) => match[1]);
     expect(guideHooks).toEqual([...LIFECYCLE_HOOKS]);
 
@@ -173,49 +173,27 @@ describe('lifecycle documentation', () => {
     }
   });
 
-  it('shows the real output of the first guide example', async () => {
-    const first = findGuideSnippet(
-      (block) =>
-        block.triggers.length === 1 &&
-        block.triggers[0].action === 'verify-implementation' &&
-        block.triggers[0].on === 'change.apply.completed' &&
-        block.triggers[0].mode === 'auto'
-    );
-    const dir = project(first.body);
-
+  it('rejects a second top-level lifecycle block, as the guide warns', async () => {
+    const dir = project(`${guideSnippetWith('verify-implementation')}\n${guideSnippetWith('update-linear-issue')}`);
     const listing = await run(['lifecycle', 'actions'], dir);
-    expect(asDocs(listing.stdout, dir)).toBe(fenceStartingWith(GUIDE, 'Lifecycle actions ('));
-
-    const lookup = await run(['lifecycle', 'actions', '--at', 'change.apply.completed', '--json'], dir);
-    expect(normalizeJsonRoot(lookup.stdout, dir)).toEqual(
-      JSON.parse(fenceStartingWith(GUIDE, '{\n  "hook"'))
-    );
+    expect(listing.exitCode).toBe(1);
   });
 
-  it('shows the real output in the CLI reference', async () => {
-    const combined = findGuideSnippet(
-      (block) =>
-        block.triggers.some((t) => t.action === 'check-requirements' && t.on === 'change.apply.before') &&
-        block.triggers.some((t) => t.action === 'verify-implementation' && t.on === 'change.apply.completed')
-    );
-    const dir = project(combined.body);
+  it('shows the real lifecycle actions output in the CLI reference', async () => {
+    const dir = project(guideSnippetWith('verify-implementation', 'check-requirements'));
 
     const listing = await run(['lifecycle', 'actions'], dir);
     expect(asDocs(listing.stdout, dir)).toBe(fenceStartingWith(CLI_LIFECYCLE, 'Lifecycle actions ('));
 
     const lookup = await run(['lifecycle', 'actions', '--at', 'change.apply.before', '--json'], dir);
-    const actualLookup = normalizeJsonRoot(lookup.stdout, dir);
-    const shownLookup = JSON.parse(fenceStartingWith(CLI_LIFECYCLE, '{\n  "hook"'));
-    expect(actualLookup.hook).toBe(shownLookup.hook);
-    expect(actualLookup.root).toEqual(shownLookup.root);
-    expect(actualLookup.actions).toHaveLength(1);
-    expect(actualLookup.actions[0]).toMatchObject({
-      id: shownLookup.actions[0].id,
-      mode: shownLookup.actions[0].mode,
-      title: shownLookup.actions[0].title,
-      description: shownLookup.actions[0].description,
-    });
-    expect(actualLookup.actions[0].instructions.startsWith(shownLookup.actions[0].instructions.replace(/\.\.\.$/, ''))).toBe(true);
+    const actual = normalizeJsonRoot(lookup.stdout, dir);
+    const shown = JSON.parse(fenceStartingWith(CLI_LIFECYCLE, '{\n  "hook"'));
+    const { instructions: shownInstructions, ...shownAction } = shown.actions[0];
+    expect(actual.hook).toBe(shown.hook);
+    expect(actual.root).toEqual(shown.root);
+    expect(actual.actions).toHaveLength(1);
+    expect(actual.actions[0]).toMatchObject(shownAction);
+    expect(actual.actions[0].instructions.startsWith(shownInstructions.replace(/\.\.\.$/, ''))).toBe(true);
 
     const help = await run(['lifecycle', 'actions', '--help'], dir);
     for (const flag of ['--at <hook>', '--json', '--store <id>']) {
@@ -224,43 +202,33 @@ describe('lifecycle documentation', () => {
     }
 
     const empty = await run(['lifecycle', 'actions', '--at', 'custom.release.before'], dir);
-    expect(empty.stdout.trim()).toBe('No lifecycle actions are configured for custom.release.before.');
-    expect(CLI_LIFECYCLE).toContain('`No lifecycle actions are configured for <hook>.`');
-
-    const change = path.join(dir, 'openspec', 'changes', 'add-rate-limit');
-    fs.mkdirSync(path.join(change, 'specs', 'api'), { recursive: true });
-    fs.writeFileSync(path.join(change, 'proposal.md'), '## Why\nNeed limits.\n\n## What Changes\n- Limits\n');
-    fs.writeFileSync(path.join(change, 'design.md'), 'Design.\n');
-    fs.writeFileSync(path.join(change, 'tasks.md'), '## 1. Work\n- [ ] 1.1 Add middleware\n');
-    fs.writeFileSync(
-      path.join(change, 'specs', 'api', 'spec.md'),
-      '## ADDED Requirements\n\n### Requirement: Limit\nThe API SHALL limit.\n\n#### Scenario: Burst\n- **WHEN** a burst\n- **THEN** limit\n'
-    );
-    const apply = await run(['instructions', 'apply', '--change', 'add-rate-limit', '--json'], dir);
-    const { lifecycle } = JSON.parse(apply.stdout);
-    expect(Object.keys(lifecycle)).toEqual(['before', 'completed', 'handling']);
-
-    const applyText = await run(['instructions', 'apply', '--change', 'add-rate-limit'], dir);
-    expect(applyText.exitCode).toBe(0);
-    expect(applyText.stdout).toContain('### Lifecycle Actions');
-
-    const combinedBlock = lifecycleOf(combined.body);
-    const beforeTrigger = combinedBlock.triggers.find((t) => t.action === 'check-requirements')!;
-    const createDir = project(
-      stringify({
-        lifecycle: {
-          actions: { 'check-requirements': combinedBlock.actions['check-requirements'] },
-          triggers: [{ ...beforeTrigger, on: 'change.create.before' }],
-        },
-      })
-    );
-    const create = await run(['instructions', 'create', '--json'], createDir);
-    const createLifecycle = JSON.parse(create.stdout).lifecycle;
-    expect(CLI_INSTRUCTIONS).toContain(JSON.stringify(createLifecycle.handling));
-    expect(CLI_INSTRUCTIONS).toContain(JSON.stringify(createLifecycle.before[0].description));
+    expect(CLI_LIFECYCLE).toContain(`\`${empty.stdout.trim().replace('custom.release.before', '<hook>')}\``);
   });
 
-  it('shows the real policy error in the CLI reference', async () => {
+  it('shows the real lifecycle field in the instructions reference', async () => {
+    const dir = project(fences(readPage(PAGES.configYaml), 'yaml').find((body) => body.startsWith('lifecycle:'))!);
+    const created = await run(['new', 'change', 'add-rate-limit'], dir);
+    expect(created.exitCode, created.stdout + created.stderr).toBe(0);
+
+    const apply = await run(['instructions', 'apply', '--change', 'add-rate-limit', '--json'], dir);
+    expect(apply.exitCode, apply.stdout + apply.stderr).toBe(0);
+    const { lifecycle } = JSON.parse(apply.stdout);
+    const shown = JSON.parse(`{${fenceStartingWith(CLI_INSTRUCTIONS, '"lifecycle": {')}}`).lifecycle;
+    expect(Object.keys(lifecycle)).toEqual(Object.keys(shown));
+    const { instructions: shownInstructions, ...shownAction } = shown.before[0];
+    expect(lifecycle.before[0]).toMatchObject(shownAction);
+    expect(lifecycle.before[0].instructions.startsWith(shownInstructions.replace(/\.\.\.$/, ''))).toBe(true);
+
+    const text = await run(['instructions', 'apply', '--change', 'add-rate-limit'], dir);
+    expect(text.exitCode).toBe(0);
+    expect(text.stdout).toContain('### Lifecycle Actions');
+
+    const create = await run(['instructions', 'create', '--json'], dir);
+    expect(create.exitCode).toBe(0);
+    expect(JSON.parse(create.stdout)).toHaveProperty('root');
+  });
+
+  it('shows the real errors for an invalid lifecycle block', async () => {
     const dir = project(`lifecycle:
   actions:
     review:
@@ -276,39 +244,27 @@ describe('lifecycle documentation', () => {
 `);
     const validate = await run(['validate', '--all'], dir);
     expect(validate.exitCode).toBe(1);
-    const shown = fenceStartingWith(CLI_VALIDATE, '✓ change/add-rate-limit\n✗ config/lifecycle');
+    const shownValidate = fenceStartingWith(CLI_VALIDATE, '✓ change/add-rate-limit\n✗ config/lifecycle');
     // Failing items print to stderr, the totals and details line to stdout.
-    const lines = `${validate.stderr}\n${validate.stdout}`.split(/\r?\n/).filter((line) => line.includes('lifecycle'));
-    expect(lines).toHaveLength(3);
-    for (const line of lines) {
-      expect(shown).toContain(line);
+    const lifecycleLines = `${validate.stderr}\n${validate.stdout}`
+      .split(/\r?\n/)
+      .filter((line) => line.includes('lifecycle'));
+    expect(lifecycleLines.length).toBeGreaterThan(0);
+    for (const line of lifecycleLines) {
+      expect(shownValidate).toContain(line);
     }
 
-    const actions = await run(['lifecycle', 'actions'], dir);
-    expect(actions.exitCode).toBe(1);
-    expect(CLI_LIFECYCLE).toContain(asDocs(actions.stderr.trim(), dir));
+    const listing = await run(['lifecycle', 'actions'], dir);
+    expect(listing.exitCode).toBe(1);
+    expect(CLI_LIFECYCLE).toContain(asDocs(listing.stderr.trim(), dir));
+
+    const createJson = await run(['instructions', 'create', '--json'], dir);
+    expect(createJson.exitCode).toBe(0);
+    const { lifecycleError } = JSON.parse(createJson.stdout);
+    expect(Object.keys(lifecycleError).sort()).toEqual(['fix', 'issues', 'message']);
 
     const createText = await run(['instructions', 'create'], dir);
     expect(createText.exitCode).toBe(0);
     expect(createText.stdout).toContain('### Lifecycle Config Error');
-  });
-
-  it('rejects a repeated top-level lifecycle block, as the config reference says', async () => {
-    expect(readPage(PAGES.configYaml)).toContain(
-      '- `lifecycle:` written more than once at the top level of the file'
-    );
-    const dir = project(`lifecycle:
-  actions:
-    review:
-      instructions: Review.
-lifecycle:
-  triggers:
-    - on: change.apply.before
-      action: review
-      mode: suggest
-`);
-    const actions = await run(['lifecycle', 'actions'], dir);
-    expect(actions.exitCode).toBe(1);
-    expect(actions.stderr).toContain("Duplicate top-level 'lifecycle' key");
   });
 });

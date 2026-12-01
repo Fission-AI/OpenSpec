@@ -1426,7 +1426,7 @@ With `--json`, each form returns one object. The artifact form starts:
 
 and continues with `outputPath`, `existingOutputPaths`, the full `instruction` and `template` strings, `dependencies`, `unlocks`, and `root`. The `apply` form carries `contextFiles`, `progress`, `tasks`, `taskTrackingConfigured`, `state` (`blocked`, `ready`, `all_done`), and `instruction`.
 
-`create` needs no change. It prints the project context, and with `--json` returns `context` (when config.yaml sets one) and `root`. With no OpenSpec root it exits 1 and the JSON carries `"root": null` with a `status` diagnostic.
+`create` needs no change. It prints the project context, and with `--json` returns `context` (when config.yaml sets one), `root`, and the lifecycle fields below. With no OpenSpec root it exits 1 and the JSON carries `"root": null` with a `status` diagnostic.
 
 Each `tasks` entry carries `id`, `description`, `done`, `sourcePath`, and `line`. `sourcePath` is the absolute path to the tracked file that supplied the task. `line` is the task checkbox's one-based line number in that file. `description` is the task's full text: a task wrapped onto several lines comes back as one line, with a trailing `\` line break removed.
 
@@ -1439,8 +1439,8 @@ Each `tasks` entry carries `id`, `description`, `done`, `sourcePath`, and `line`
 | Field | What it holds |
 |---|---|
 | `before` | Actions for `change.<step>.before`, in trigger order. |
-| `completed` | Actions for `change.<step>.completed`, in trigger order. `apply` and `archive` only. |
-| `handling` | One paragraph telling the agent when and how to handle the listed actions. |
+| `completed` | Actions for `change.<step>.completed`, in trigger order. |
+| `handling` | Instructions for the agent: when to run each action and how to respect its mode. The wording can change between releases. |
 
 Each action carries `id`, `mode`, `title`, `instructions`, and `description` when set. A checkpoint with no actions is omitted, and `lifecycle` is omitted when no trigger matches.
 
@@ -1455,7 +1455,7 @@ Each action carries `id`, `mode`, `title`, `instructions`, and `description` whe
       "instructions": "Read the change's planning artifacts.\n..."
     }
   ],
-  "handling": "Handle `before` actions once, before you change any files for this operation. Keep the listed order. `suggest`: offer the action by its title and description, then stop and wait for the user's answer before doing anything else, including later actions and any file changes. Follow its instructions only if the user accepts."
+  "handling": "..."
 }
 ```
 
@@ -1495,12 +1495,12 @@ Without `--at`, each hook that has a trigger, in the order its first trigger app
 ```text
 Lifecycle actions (/Users/you/projects/my-app)
 
+change.apply.completed
+  1. verify-implementation (auto): Check implementation against specs
+
 change.apply.before
   1. check-requirements (suggest): Check requirements before implementation
      Flag conflicts, ambiguity, and missing scenarios before editing code.
-
-change.apply.completed
-  1. verify-implementation (auto): Check implementation against specs
 
 Show one hook with its instructions: openspec lifecycle actions --at <hook>
 ```
@@ -1537,12 +1537,12 @@ Error: lifecycle.triggers[1] sets 'policy', which is not supported yet. Remove i
 Fix: Fix lifecycle: in /Users/you/projects/my-app/openspec/config.yaml, then check it with openspec lifecycle actions.
 ```
 
-With `--json`, failures return a `status` list instead of `actions`. Each entry has the code `invalid_lifecycle_hook` or `invalid_lifecycle_config`.
+With `--json`, failures return a `status` list instead of `actions`. Each entry has a `code`. Hook errors use `invalid_lifecycle_hook`, and config errors use `invalid_lifecycle_config`. Root-selection errors use their own codes, such as `no_root_with_registered_stores` when no local root exists and registered stores are present.
 
 **Exit codes**
 
 - `0`: actions listed, including an empty list.
-- `1`: an invalid hook name, an invalid `lifecycle:` block, or no OpenSpec root.
+- `1`: an invalid hook name, an invalid `lifecycle:` block, or a root-selection error.
 
 ## openspec templates
 

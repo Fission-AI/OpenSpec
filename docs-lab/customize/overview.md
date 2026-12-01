@@ -10,7 +10,7 @@ OpenSpec supports multiple customization options. This page shows what each one 
 |---|---|---|
 | [Profiles](profiles.md) | Which workflows are installed | You want additional workflows and working patterns, or to remove workflows you don't need |
 | [Project configuration](project-config.md) | The instructions injected into every workflow run: context, rules, and operation guidance (`config.yaml`) | You want changes planned your way, like tasks always including Playwright tests |
-| [Lifecycle actions](lifecycle-actions.md) | Custom checks and other actions at specific points in the workflow (`lifecycle:` in `config.yaml`) | You want your agent to check requirements before implementing, verify behavior after implementation, or run a team-specific check before archiving |
+| [Lifecycle actions](lifecycle-actions.md) | Checks and other actions your agent runs at key points in the workflow (`lifecycle:` in `config.yaml`) | You want to run custom checks and actions at key points in your workflow, like verifying the implementation against your specs |
 | [Schemas](schemas.md) | What OpenSpec produces: the artifacts, their order, and their templates | Changes should produce different planning files, sections, or formats |
 
 ## Not sure which to use?

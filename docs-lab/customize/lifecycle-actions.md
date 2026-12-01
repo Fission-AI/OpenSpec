@@ -6,18 +6,27 @@ Check for overlapping changes before creating a proposal, check that requirement
 
 Define these checks once in your project's configuration. Your agent runs them automatically or asks whether to run them when it reaches the relevant point in the workflow. Checks can inspect code, compare requirements, run scripts, and use the tools available to your agent.
 
-Lifecycle actions also support other jobs, such as drafting release notes or preparing feedback.
+Lifecycle actions also support other jobs, such as drafting release notes or updating a linked issue.
 
 New to the workflow? Start with the [Quickstart](../start/quickstart.md).
 
 ## Run your first check
 
-**1. Add the action and trigger to `openspec/config.yaml`.**
+Using a version of OpenSpec older than 2.3.0? [Upgrade the CLI](../start/installation.md#updating), run `openspec update` to refresh your skills, and restart your agent if needed. You only need to do this once; editing lifecycle configuration doesn't require another skill update.
 
-For a project backed by a [store](#lifecycle-actions-in-a-store), put `lifecycle:` in the store's `openspec/config.yaml` instead of the repo's.
+**1. Ask your agent to set up the check.**
+
+In your AI chat:
+
+```text
+/openspec Set up a check that verifies the implementation against my specs whenever a change finishes implementing.
+```
+
+The agent proposes the configuration and asks before it edits your config. In Codex, invoke the skill as `$openspec` ([other tools](../start/quickstart.md#not-sure-what-to-ask-start-with-openspec)).
+
+To configure it yourself, add the following to `openspec/config.yaml`. If you use a [store](../multi-repo/stores.md), use the store's config instead. Your agent writes the same kind of block, though its instructions may be worded differently.
 
 ```yaml
-# openspec/config.yaml
 lifecycle:
   actions:
     verify-implementation:
@@ -37,38 +46,21 @@ lifecycle:
       mode: auto
 ```
 
-Whenever your agent finishes implementing a change through Apply, it checks the implemented behavior against the specs. You don't have to ask it to verify its work separately. An action defines what the agent should do; a trigger attaches it to a [hook](#when-checks-run) with a [mode](#modes).
+Whenever your agent finishes implementing a change through Apply, it checks the implemented behavior against the specs. You don't have to ask it to verify its work separately. An action defines what the agent should do; a trigger defines when and how it runs.
 
 **2. Check your configuration.**
 
+In your terminal:
+
 ```bash
-# In your terminal
 openspec lifecycle actions
 ```
 
-```text
-Lifecycle actions (/Users/you/projects/my-app)
+This lists the configured actions; it doesn't execute them. For a store, add `--store <id>`.
 
-change.apply.completed
-  1. verify-implementation (auto): Check implementation against specs
+**3. Apply a change.**
 
-Show one hook with its instructions: openspec lifecycle actions --at <hook>
-```
-
-This command inspects and validates your configuration without running any checks. Pass `--store <id>` for a store-backed project. A mistake in `lifecycle:` makes this command exit 1 and name each problem. `openspec validate --all` reports the same problems on a `config/lifecycle` line.
-
-**3. Refresh your installed skills.**
-
-```bash
-# In your terminal
-openspec update
-```
-
-Make sure your CLI supports lifecycle actions, then run `openspec update` to refresh your installed skills. If your tool runs in an IDE, restart it so it picks up the refreshed skills. Once you have lifecycle-aware skills, editing `config.yaml` doesn't require another update.
-
-**4. Apply a change.**
-
-Apply a change as you normally would. Once implementation is complete, your agent runs the check and reports what it finds. For example:
+Apply a change as usual. When implementation finishes, your agent runs the check and reports what it finds. For example:
 
 ```text
 Implementation complete (8/8 tasks).
@@ -86,21 +78,24 @@ This is an example of an agent response, not a fixed OpenSpec report format. You
 
 ## When checks run
 
-Checks run at specific points in the workflows you already use. They don't introduce a new phase or require you to follow a fixed sequence. For example, you can apply part of a change, revisit the plan, and resume implementation; a before-apply check can run again when you resume.
+Checks run at specific points in the workflows you already use. They don't introduce a new phase or require you to follow a fixed sequence. For example, you can apply part of a change, revisit the plan, and resume implementation; the before-apply check can run again when you resume.
 
-OpenSpec's built-in skills read five built-in hooks. These hooks run only in the listed skills, not in other workflows (such as fast-forward) or on globally observed state transitions:
+Built-in workflows use the same hooks whenever they create, implement, or archive a change.
 
-| Hook | When it runs | Skills |
-| --- | --- | --- |
-| `change.create.before` | Before creating a new change | [`openspec-propose`](../reference/skills.md#openspec-propose), [`openspec-new-change`](../reference/skills.md#openspec-new-change) |
-| `change.apply.before` | Before implementation starts or resumes, when there is work ready to implement (not when Apply is blocked or already complete) | [`openspec-apply-change`](../reference/skills.md#openspec-apply-change) |
-| `change.apply.completed` | When tracked tasks are complete, including when Apply is invoked on an already-completed change; for schemas without tracking, when implementation finishes without pausing | [`openspec-apply-change`](../reference/skills.md#openspec-apply-change) |
-| `change.archive.before` | Once per change, before syncing specs or moving the change to the archive | [`openspec-archive-change`](../reference/skills.md#openspec-archive-change), [`openspec-bulk-archive-change`](../reference/skills.md#openspec-bulk-archive-change) |
-| `change.archive.completed` | Once per change, after its folder moves to the archive, whether or not specs were synced | [`openspec-archive-change`](../reference/skills.md#openspec-archive-change), [`openspec-bulk-archive-change`](../reference/skills.md#openspec-bulk-archive-change) |
+| Hook | When it runs |
+| --- | --- |
+| `change.create.before` | Before creating a change. |
+| `change.create.completed` | After the change is created, before writing any planning artifacts. |
+| `change.apply.before` | Before starting or resuming implementation when work is ready. |
+| `change.apply.completed` | When tracked tasks are complete, or implementation finishes without task tracking. |
+| `change.archive.before` | Before syncing specs or moving the change to the archive, after the user has confirmed archiving where required. |
+| `change.archive.completed` | After the change moves to the archive, even if specs were not synced. |
 
-You can run several checks at the same hook, or reuse an action at different hooks. Actions at a hook run in trigger order. Write checks that are safe to run again.
+- **Create**: New, Propose, Fast-forward, confirmed Explore capture, and Onboard all use both creation hooks. Continuing an existing change skips both. A failed create skips `change.create.completed`. Creating a change is not the same as completing its plan, so to check a finished plan, use `change.apply.before`.
+- **Apply**: Blocked implementation skips both hooks. Paused implementation skips `change.apply.completed`. Applying an already-completed change runs only `change.apply.completed` again. Onboard uses the standard Apply workflow.
+- **Archive**: Cancelling, or finding that the archive target already exists, skips both hooks. Bulk Archive runs the hooks once for each change it archives. Onboard uses the standard Archive workflow.
 
-A hook name starting with `custom.`, such as `custom.security-review.completed`, is yours to read from your own skills. Any other name must be a built-in hook, so a typo like `change.aply.before` fails validation.
+You can run several checks at the same hook, or reuse an action at different hooks. Actions at a hook run in trigger order.
 
 ## Modes
 
@@ -115,37 +110,15 @@ Both modes respect your agent's normal tool permissions. Automatic doesn't mean 
 
 Checks don't have to return pass or fail. Use the action's instructions to tell the agent what to investigate, what evidence to report, and when to ask you for a decision. For example, it can surface a conflict in the requirements and ask whether you want to revise the plan before continuing.
 
-Lifecycle actions are not enforced policy gates. An action can ask the agent to pause, but OpenSpec doesn't automatically block an operation based on a check's result. Invalid lifecycle configuration is different: built-in skills stop before making edits when config validation fails. See [Validation](../reference/configuration/config-yaml.md#validation) for the full configuration contract.
+## Combine actions
 
-## Common checks
+If you already have a `lifecycle:` block, add the new entries to its `actions` map and append the triggers to its `triggers` list. Don't create a second lifecycle block; a repeated top-level `lifecycle:` key fails validation.
 
-Use these patterns as starting points and adapt the instructions to your project:
-
-| Check | Hook | Instructions to use |
-| --- | --- | --- |
-| Check for overlapping changes | `change.create.before` | Search active changes and existing specs for overlapping behavior. Report potential duplication and whether an existing change could be extended. Do not create or edit files. |
-| Check requirements before implementation | `change.apply.before` | Read the change's planning artifacts. Identify conflicting requirements, ambiguous behavior, missing acceptance scenarios, and unresolved decisions. Ask for clarification on material gaps; otherwise continue. |
-| Check implementation against specs | `change.apply.completed` | Use the [first example](#run-your-first-check) above. |
-| Check compatibility before archive | `change.archive.before` | Inspect changes to public APIs, schemas, and configuration. Identify unintended breaking changes and missing migration notes. Report findings with evidence. Do not modify files. |
-
-### Combine multiple checks
-
-If you already have a `lifecycle:` block, add the new entries to its `actions` map and append the triggers to its `triggers` list. Don't create a second `lifecycle:` block; duplicate top-level `lifecycle:` keys fail validation.
-
-This configuration keeps the automatic post-Apply check and adds a `suggest` requirements check before Apply:
+This configuration keeps the first check and adds a requirements check that asks before Apply starts:
 
 ```yaml
 lifecycle:
   actions:
-    check-requirements:
-      title: Check requirements before implementation
-      description: Flag conflicts, ambiguity, and missing scenarios before editing code.
-      instructions: |
-        Read the change's planning artifacts.
-        Identify conflicting requirements, ambiguous behavior, missing
-        acceptance scenarios, and unresolved decisions.
-        Ask for clarification on material gaps; otherwise continue.
-        Do not modify any files.
     verify-implementation:
       title: Check implementation against specs
       instructions: |
@@ -156,140 +129,103 @@ lifecycle:
         Report missing behavior, untested scenarios, and any
         uncertainty, with supporting evidence.
         Do not modify any files.
+    check-requirements:
+      title: Check requirements before implementation
+      description: Flag conflicts, ambiguity, and missing scenarios before editing code.
+      instructions: |
+        Read the change's planning artifacts.
+        Identify conflicting requirements, ambiguous behavior, missing
+        acceptance scenarios, and unresolved decisions.
+        Ask for clarification on material gaps; otherwise continue.
 
   triggers:
-    - on: change.apply.before
-      action: check-requirements
-      mode: suggest
     - on: change.apply.completed
       action: verify-implementation
       mode: auto
-```
-
-### Run existing checks and scripts
-
-You can use lifecycle actions with checks your team already has, such as a compatibility script, a test command, or an internal validation tool. Tell the agent which command to run, what to do with its output, and when to surface a problem.
-
-```yaml
-lifecycle:
-  actions:
-    check-compatibility:
-      instructions: |
-        Run scripts/check-api-compatibility.sh.
-        Report any breaking changes and the relevant output.
-        If the command cannot run, report why.
-        Do not modify files.
-
-  triggers:
-    - on: change.archive.before
-      action: check-compatibility
-      mode: auto
-```
-
-Replace the script path with a command your project provides. Your agent runs the command using its normal tool permissions; OpenSpec does not execute it directly. The script determines what gets checked, and a failed script does not automatically block archiving.
-
-Actions don't call one another. To run a script and then ask to run another check at the same hook, add both triggers to the same `lifecycle:` block in the order you want them to run.
-
-### Check linked requirements before implementation
-
-When a change's planning artifacts link to external requirements (such as a spec in another repository), you can ask your agent to reread those sources before editing code:
-
-```yaml
-lifecycle:
-  actions:
-    requirements-review:
-      title: Check linked requirements against the plan
-      description: Reread linked requirements and compare them with this change.
-      instructions: |
-        Read the sources linked from this change's planning artifacts.
-        Compare what they say now with the accepted plan.
-        Report conflicts, the work they affect, and anything you could not read.
-        Do not edit the plan or the sources.
-
-  triggers:
     - on: change.apply.before
-      action: requirements-review
+      action: check-requirements
       mode: suggest
 ```
 
-What this check can and can't tell you:
+## What's possible
 
-- **It compares the source as it is now with the plan as it is now.** It can tell you they conflict. It can't tell you what changed since you planned, because nothing recorded the earlier version.
-- **A conflict doesn't mean the implementation is wrong.** The source may be a proposal, not an agreed requirement.
-- **An unreadable source is reported as unread.** It is never reported as checked.
+Think about the things you repeatedly ask your agent to do, or the things you wish it would remember to do on its own. You can turn those into lifecycle actions.
 
-The instructions tell your agent not to edit the plan or the sources. To act on a finding, keep the plan as it is, or ask your agent to update the change ([`openspec-update-change`](../reference/skills.md#openspec-update-change)), which confirms before it edits.
+Here are a few ideas to get you started. Adapt the instructions, choose when they run, and use the tools and integrations available to your agent. Make them your own.
 
-## Other uses for actions
+| Example | Possible hook | Example instructions |
+| --- | --- | --- |
+| Find overlapping changes | `change.create.before` | Search existing specs and active changes for behavior that overlaps with the requested work. If there is overlap, point it out and ask whether to extend an existing change instead. |
+| Identify affected services | `change.apply.before` | Trace the affected APIs and dependencies to identify services, packages, and consumers that may need corresponding changes or tests. Report the affected components and why they matter. |
+| Exercise acceptance scenarios | `change.apply.completed` | Use the available browser, API client, or test tools to exercise the scenarios in the change's specs. Report observed behavior, any discrepancies, and scenarios you could not verify. |
+| Collect verification evidence | `change.apply.completed` | Run the relevant tests and collect evidence for the specified behaviors, such as test results, screenshots, or API responses. Map each piece of evidence to the scenario it demonstrates. Distinguish verified behavior from untested behavior. |
+| Check deployment readiness | `change.archive.before` | Identify migrations, new environment variables, feature flags, and rollout dependencies introduced by this change. Check that the required deployment steps are documented, and flag anything that still needs attention. |
 
-Lifecycle actions aren't limited to checks. You can also use them to draft release notes, changelog entries, or feedback once implementation finishes.
+**Run existing checks.** An action's instructions can say, "Run `scripts/check-api-compatibility.sh` and explain any failures. If the script can't run, tell me why." Attach it to a hook that makes sense for your project. OpenSpec doesn't execute the script directly; your agent runs it using its available tools.
 
-### Draft upstream feedback after Apply
+These are illustrative instructions, not built-in checks. OpenSpec doesn't supply a browser, test runner, or other tool, and an action can only use what your agent has.
 
-This action asks whether to draft feedback for the team that owns the requirements after Apply completes:
+### Beyond checks
+
+Actions aren't limited to checks. Use them to carry out recurring work around a change, such as updating documentation, recording implementation decisions, preparing release notes, or keeping a linked issue up to date. Your agent can use the same tools and integrations it has available elsewhere in the workflow.
+
+| Example | Possible hook | Example instructions |
+| --- | --- | --- |
+| Initialize supporting files | `change.create.completed` | Add the team's review checklist to the newly created change without writing the planning artifacts. |
+| Capture implementation decisions | `change.apply.completed` | Identify significant implementation decisions that weren't captured in the plan. Propose updates to the relevant planning artifacts, explaining why each decision matters. Ask before changing the plan. |
+| Draft release notes | `change.archive.completed` | Read the archived change's proposal and specs. Draft release notes describing the user-visible changes, including breaking changes and migration steps where applicable. Omit internal implementation details unless relevant to users. |
+
+You can ask your agent to set up any of these. In your AI chat:
+
+```text
+/openspec Set up an action that adds our review checklist whenever I create a change.
+```
+
+### Update a Linear issue after archiving
+
+If your coding agent has access to Linear through an MCP server, you can use an action to keep a linked issue up to date when you archive a change.
 
 ```yaml
 lifecycle:
   actions:
-    upstream-feedback:
-      title: Draft upstream feedback
-      description: Find decisions or evidence worth sharing upstream.
+    update-linear-issue:
+      title: Update linked Linear issue
       instructions: |
-        Review this change's requirements, implementation decisions,
-        and verification evidence. Draft feedback with source references
-        and mark uncertainty. Do not submit feedback or change upstream
-        requirements without separate approval.
+        Find the Linear issue linked from this archived change.
+        If no issue is linked, skip the action.
+        If Linear is unavailable, report that and stop this action.
+        Prepare a summary of the implementation, verification
+        evidence, and remaining follow-up work.
+        Show the proposed update and ask for confirmation
+        before writing it to the issue.
+        Avoid posting a duplicate update if one already exists.
 
   triggers:
-    - on: change.apply.completed
-      action: upstream-feedback
+    - on: change.archive.completed
+      action: update-linear-issue
       mode: suggest
 ```
 
-Accepting the action produces a draft for you to read. Sending it anywhere, or changing the upstream requirements, stays a separate step you approve.
+This requires your agent to have the Linear integration configured and permission to update the issue. OpenSpec doesn't connect to Linear itself. Archiving a change doesn't necessarily mean every task is complete or every spec was synced, so the summary should reflect what actually happened.
+
+Linear is just an example. Adapt the same pattern to your own systems and workflows.
 
 ## Look up a hook from your own skills
 
-Built-in skills receive their actions through the `openspec instructions` read they already make. Custom skills and orchestrators can look up any hook directly:
+In your own skills or orchestrators, use `openspec lifecycle actions --at <hook> --json` to retrieve the actions for a built-in or custom hook. Run them in the returned order, respecting each action's mode. Pass `--store <id>` for store-backed work.
 
-```bash
-# In your terminal
-openspec lifecycle actions --at change.apply.completed --json
-```
+The command only returns configuration; your skill or orchestrator is responsible for executing the actions. See the [CLI reference](../reference/cli.md#openspec-lifecycle-actions) for the response format.
 
-```json
-{
-  "hook": "change.apply.completed",
-  "root": {
-    "path": "/Users/you/projects/my-app",
-    "source": "nearest"
-  },
-  "actions": [
-    {
-      "id": "verify-implementation",
-      "mode": "auto",
-      "title": "Check implementation against specs",
-      "instructions": "Check whether the implementation satisfies the behaviors\ndescribed in this change's specs.\nInspect the code and relevant tests. Run focused tests\nwhere useful.\nReport missing behavior, untested scenarios, and any\nuncertainty, with supporting evidence.\nDo not modify any files."
-    }
-  ]
-}
-```
-
-The command returns the actions for that hook in trigger order. It runs nothing. Pass `--store <id>` when the work lives in a [store](../multi-repo/stores.md). The full contract is in the [CLI reference](../reference/cli.md#openspec-lifecycle-actions).
-
-## Lifecycle actions in a store
-
-When a project's changes live in a [store](../multi-repo/stores.md), OpenSpec reads `lifecycle:` from the store's `openspec/config.yaml` only.
-
-A repo whose `openspec/config.yaml` selects a store (a `store:` line) can't carry its own `lifecycle:` block. If it does, `openspec lifecycle actions` exits 1 and tells you to move the block into the store's config.
+A hook name starting with `custom.`, such as `custom.security-review.completed`, is yours to read from your own skills. Any other name must be a built-in hook, so a typo like `change.aply.before` fails validation.
 
 ## Behavior and limitations
 
-- **Where checks run:** Lifecycle-aware OpenSpec skills run configured actions at their hooks. Direct CLI operations, such as `openspec archive`, do not run them.
-- **Who runs them:** OpenSpec supplies the instructions. Your agent runs the checks using its available tools and permissions.
+- **Execution:** Your agent runs configured actions. Direct CLI commands such as `openspec new change` and `openspec archive` do not run them.
 - **When checks find a problem:** The agent follows your action's instructions, which can ask it to report findings or pause for input. Check results are not enforced by OpenSpec.
-- **Invalid configuration:** Built-in skills stop before the relevant edits when they receive a lifecycle configuration error. Run `openspec lifecycle actions` to diagnose it.
-- **Repeated runs:** OpenSpec does not remember which actions have run, been accepted, or been skipped. A resumed Apply can run before actions again, and applying an already-completed change can run completion actions again. Make actions safe to repeat.
-- **Configuration changes:** Built-in skills read the configured actions once at the start of an operation and use that list for the rest of the run. Edits to `config.yaml` take effect on the next operation, not mid-run.
+- **Invalid configuration:** Built-in workflows stop before the relevant edits when they receive a lifecycle configuration error. Run `openspec lifecycle actions` to diagnose it.
+- **Archive without instructions:** If Archive or Bulk Archive can't read its instructions from the CLI at all, it continues without actions. A lifecycle configuration error still stops it.
+- **Interrupted creation:** Resuming an existing change does not replay Create actions. If a session ends before an action finishes, ask the agent to check what already happened before retrying it.
+- **Repeated runs:** OpenSpec does not track which actions ran. Apply actions can run again when you resume or revisit completed implementation. Make actions safe to repeat.
+- **Configuration changes:** Built-in workflows read the configured actions once at the start of an operation and use that list for the rest of the run. Edits to `config.yaml` take effect on the next operation, not mid-run.
 
-To choose between `lifecycle` and the other `config.yaml` fields, see [Which field to use](project-config.md#which-field-to-use). Every `lifecycle` field and validation rule is in [Project configuration (config.yaml)](../reference/configuration/config-yaml.md#lifecycle).
+Use [operation guidance](project-config.md#operations) to tell the agent to write tests as it implements each task. Use a lifecycle action to check that specified scenarios are covered once implementation is complete. Every `lifecycle` field and validation rule is in the [config.yaml reference](../reference/configuration/config-yaml.md#lifecycle).

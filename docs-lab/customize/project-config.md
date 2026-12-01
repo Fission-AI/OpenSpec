@@ -67,7 +67,7 @@ Four fields shape what the agent receives. Each field's exact contract (types, l
 | `context` | Instructions the agent always receives | Everything: every artifact, `apply`, `archive` |
 | `rules` | Extra instructions for one artifact | Only that artifact's creation |
 | `operations` | Guidance for how a workflow step is carried out | Only `apply` and `archive` |
-| `lifecycle` | Named checks or other actions the agent runs automatically or asks to run at a checkpoint | Only the hooks you attach them to (creating a change, `apply`, `archive`) |
+| `lifecycle` | Run custom actions at workflow checkpoints. See [Lifecycle actions](lifecycle-actions.md). | Only the hooks you attach actions to: creating a change, `apply`, `archive`, or a `custom.` hook your own skills read |
 
 config.yaml's other fields (`schema`, `store`, `references`) select which schema and which OpenSpec root a project uses. The contract page covers them.
 
@@ -116,38 +116,6 @@ operations:
 ```
 
 During apply, the agent lints as it completes tasks. During archive, it closes with a summary.
-
-### lifecycle
-
-`lifecycle` attaches a named check or other action to a checkpoint in the workflow, such as right after Apply finishes implementing. For a project backed by a [store](../multi-repo/stores.md), put `lifecycle:` in the store's `openspec/config.yaml` instead of the repo's.
-
-```yaml
-lifecycle:
-  actions:
-    verify-scenarios:
-      title: Check spec scenarios against tests
-      instructions: |
-        Check that every scenario in this change's specs is covered by tests.
-        Run focused tests where useful and report any gaps.
-        Do not modify any files.
-  triggers:
-    - on: change.apply.completed
-      action: verify-scenarios
-      mode: auto
-```
-
-Once Apply finishes implementing, the agent runs the check automatically and reports what it finds. Older installed skills don't read lifecycle hooks until you run `openspec update`. [Lifecycle actions](lifecycle-actions.md) covers the hooks, modes, and common checks, and [Project configuration (config.yaml)](../reference/configuration/config-yaml.md#lifecycle) has the full syntax.
-
-## Which field to use
-
-| Field | Use it for |
-|---|---|
-| `context` | What the agent needs to know about your project |
-| `rules.<artifact>` | How a particular planning artifact should be written |
-| `operations.<operation>.guidance` | How the agent should work throughout an operation |
-| `lifecycle` | Checks or other actions the agent runs at a particular checkpoint |
-
-Use guidance to tell the agent to write tests as it implements each task. Use a lifecycle action to check that all specified scenarios have been tested once implementation is complete.
 
 ## When config.yaml isn't enough
 

@@ -118,7 +118,7 @@ A list. Each trigger attaches one action to one hook.
 | `action` | Required. An action id from `lifecycle.actions`. |
 | `mode` | Required. `suggest` (offer and wait for the user's answer, then follow only if they accept) or `auto` (follow without asking). |
 
-The built-in hooks are `change.create.before`, `change.apply.before`, `change.apply.completed`, `change.archive.before`, and `change.archive.completed`. A custom hook is `custom.` followed by dot-separated kebab-case segments, such as `custom.security-review.completed`.
+The built-in hooks are `change.create.before`, `change.create.completed`, `change.apply.before`, `change.apply.completed`, `change.archive.before`, and `change.archive.completed`. A custom hook is `custom.` followed by dot-separated kebab-case segments, such as `custom.security-review.completed`.
 
 Actions at one hook keep the order of their triggers. One action can have triggers on several hooks.
 
@@ -145,7 +145,7 @@ An invalid block loads no actions:
 - `openspec validate --all` reports the problems on a failing `config/lifecycle` item and exits 1.
 - `openspec instructions create`, `openspec instructions apply --change <id>`, and `openspec instructions archive --change <id>` report the invalid block and still exit 0. With `--json`, they return `lifecycleError` in place of `lifecycle` and leave the rest of the output unchanged. In text mode, they print the problems under `### Lifecycle Config Error`.
 
-Commands that do not use lifecycle configuration (such as `openspec list`, `openspec status`, and artifact-specific `openspec instructions <artifact> --change <id>`) ignore the `lifecycle:` block, valid or not.
+Commands that do not use lifecycle configuration (such as `openspec list`, `openspec status`, `openspec archive`, and artifact-specific `openspec instructions <artifact> --change <id>`) ignore the `lifecycle:` block, valid or not.
 
 #### Stores
 
