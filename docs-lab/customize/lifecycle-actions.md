@@ -91,9 +91,9 @@ Built-in workflows use the same hooks whenever they create, implement, or archiv
 | `change.archive.before` | Before syncing specs or moving the change to the archive, after the user has confirmed archiving where required. |
 | `change.archive.completed` | After the change moves to the archive, even if specs were not synced. |
 
-- **Create**: New, Propose, Fast-forward, confirmed Explore capture, and Onboard all use both creation hooks. Continuing an existing change skips both. A failed create skips `change.create.completed`. Creating a change is not the same as completing its plan, so to check a finished plan, use `change.apply.before`.
+- **Create**: New, Propose, Fast-forward, confirmed Explore capture, and Onboard all use both creation hooks. Continuing an existing change skips both. A failed create skips `change.create.completed`. Creating a change is not the same as completing its plan. To check the plan before implementation, use `change.apply.before`.
 - **Apply**: Blocked implementation skips both hooks. Paused implementation skips `change.apply.completed`. Applying an already-completed change runs only `change.apply.completed` again. Onboard uses the standard Apply workflow.
-- **Archive**: Cancelling, or finding that the archive target already exists, skips both hooks. Bulk Archive runs the hooks once for each change it archives. Onboard uses the standard Archive workflow.
+- **Archive**: Cancelling or finding an existing archive target during preflight skips both hooks. Bulk Archive runs the hooks once for each change it archives. Onboard uses the standard Archive workflow.
 
 You can run several checks at the same hook, or reuse an action at different hooks. Actions at a hook run in trigger order.
 
@@ -112,9 +112,9 @@ Checks don't have to return pass or fail. Use the action's instructions to tell 
 
 ## Combine actions
 
-If you already have a `lifecycle:` block, add the new entries to its `actions` map and append the triggers to its `triggers` list. Don't create a second lifecycle block; a repeated top-level `lifecycle:` key fails validation.
+Keep all actions and triggers under one `lifecycle:` block. A repeated top-level `lifecycle:` key fails validation.
 
-This configuration keeps the first check and adds a requirements check that asks before Apply starts:
+The following configuration keeps the first check and adds a requirements check that asks before Apply starts. If you followed the first example, replace its `lifecycle:` block with this one. If you already have other actions, keep them and add only the new action and trigger.
 
 ```yaml
 lifecycle:
@@ -183,7 +183,9 @@ You can ask your agent to set up any of these. In your AI chat:
 
 ### Update a Linear issue after archiving
 
-If your coding agent has access to Linear through an MCP server, you can use an action to keep a linked issue up to date when you archive a change.
+If your coding agent has access to Linear through an MCP server, you can use an action to keep a linked issue up to date when you archive a change. For example, include the Linear issue URL in the change's proposal so your agent can find it later.
+
+If you already have a `lifecycle:` block, add the action and trigger below to it.
 
 ```yaml
 lifecycle:
