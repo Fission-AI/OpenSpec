@@ -68,7 +68,7 @@ const EXPECTED_FUNCTION_HASHES: Record<string, string> = {
   getApplyChangeSkillTemplate: 'bbcb17faf7fe93031d6c1e8c315ed59ec0c15881a1e36865f4b9cd1aa90c0273',
   getFfChangeSkillTemplate: '1990a56420eba3f96caa40322a4e7d025e71086dab8360e1de868b804d6beb0c',
   getSyncSpecsSkillTemplate: '35a4ad4d0a35302571f991c7f19b9104c3d3910d66f32f7a50e0d2a751d15b46',
-  getOnboardSkillTemplate: 'faf7017604aa593f35d10690af09f3d6081d0128a497841f05e0990d505f2985',
+  getOnboardSkillTemplate: '8d85e4906e3abe1bb5c216dceee1f88b8810dc5e37f4b4060ce0ff0b57da0f5c',
   getOpsxExploreCommandTemplate: '36e2cc3672662f62f7673af9f4db783aa1fee7edf1ff085ac89365db8f162b89',
   getOpsxNewCommandTemplate: '6a9051f647c1daeb8333dcf0d625927903baacc9122c64952961f2decc6f0648',
   getOpsxContinueCommandTemplate: '85e7849d75c7edd89cc83b0e981b6c929783639085adf92977dda14793693be9',
@@ -79,7 +79,7 @@ const EXPECTED_FUNCTION_HASHES: Record<string, string> = {
   getOpsxSyncCommandTemplate: '0b9089fef36d2121fb9d56fe836b4888114007012390a8ae288713e7c9f5319e',
   getVerifyChangeSkillTemplate: '910f650b2c245881c0a3e42564e390c0a3bc9b7b9585ee3c0f84b6def51820f7',
   getOpsxArchiveCommandTemplate: '18e94c6487164c5f1d993bb5d124e4e1a507bd46b1fbb3785ad476ae8b0a7b0c',
-  getOpsxOnboardCommandTemplate: '3bdb692f06fb23d2217f49efa392a05e458e2c254eacfdb25b9ff4b0e903ff39',
+  getOpsxOnboardCommandTemplate: '768e9202d49a5c583b28a13f50a470cf3e2804833542a00711605af6cabd1e9c',
   getOpsxBulkArchiveCommandTemplate: '5e2d0c40486d530b5ea70b6ca122f123972b56ff67ff3a3a00c79ff9a92fffda',
   getOpsxVerifyCommandTemplate: '5ddce8fc1fb53c1b62b2a9cd0b9abdfcaf73f325e6f1be51fd99e12bfc403548',
   getOpsxProposeSkillTemplate: '3c9a5e6211be127a7ce5920a8574a7d4514023abeefc6f90c08c24c224cc9c20',
@@ -99,10 +99,10 @@ const EXPECTED_GENERATED_SKILL_CONTENT_HASHES: Record<string, string> = {
   'openspec-archive-change': '72e0e4f7e8fc1850aa10c23353bdc38892d71e272b36e24e53bd5308eb1306d8',
   'openspec-bulk-archive-change': 'c9d625ab1e78d55dc8bc9d4e0efd0095b0daf968ae3bff89f4820c16f520f3b1',
   'openspec-verify-change': '95075a08e58bbd11caee5ca3fa7b4bc670ca6a29589db4f093931a90af99262e',
-  'openspec-onboard': '748dc4fbcd89f4281c02ac75d7180d3103ed1d20efc10388433c4706a77ef51e',
+  'openspec-onboard': '90cf180f33d3189f162d4265e3e2608654906a380fda62b127c4e5919b0a22a7',
   'openspec-propose': '612c036f60326bcb2ee3842547c2000ea683b66677c343c17ffde9d2820800aa',
   'openspec-update-change': 'd5d753faa9aca61dc9bdc23e3f27848cfef2b0e86a225a9306459f2c220fcfce',
-  'openspec': 'fe92ae3c5fb77941329619f5c663c45e4743e3ce8e27363097f3bf9ea482c01d',
+  'openspec': 'aa767ad65d25c93102d41d0d3706a5b24a184d55279fc9d674a6f0571ce03d2e',
 };
 
 // Intentionally excludes getFeedbackSkillTemplate: this list only models templates
@@ -1053,10 +1053,8 @@ describe('skill templates split parity', () => {
     const archiveInstructions: Array<[string, string]> = [
       ['openspec-archive-change', getArchiveChangeSkillTemplate().instructions],
       ['openspec-bulk-archive-change', getBulkArchiveChangeSkillTemplate().instructions],
-      ['openspec-onboard', getOnboardSkillTemplate().instructions],
       ['opsx-archive', getOpsxArchiveCommandTemplate().content],
       ['opsx-bulk-archive', getOpsxBulkArchiveCommandTemplate().content],
-      ['opsx-onboard', getOpsxOnboardCommandTemplate().content],
     ];
 
     for (const [id, text] of archiveInstructions) {
@@ -1126,16 +1124,10 @@ describe('skill templates split parity', () => {
       }
     }
 
-    // Guards the guard, and names the floor rather than trusting `> 0`: the
-    // onboarding walkthrough is the one template that is supposed to contain
-    // a runnable archive invocation, so a corpus that stops containing it
-    // fails here instead of passing vacuously.
-    expect(total).toBeGreaterThan(0);
-    const onboard = corpus.filter(([id]) => id.includes('onboard'));
-    expect(onboard.length).toBeGreaterThan(0);
-    for (const [id, text] of onboard) {
-      expect(archiveInvocations(text), id).not.toHaveLength(0);
-    }
+    // No template runs `openspec archive`: skills archive through the archive
+    // workflow. Check the sweep on a sample so it can't pass vacuously.
+    expect(total).toBe(0);
+    expect(archiveInvocations('  - $ openspec --no-color archive "x"')).toHaveLength(1);
   });
 
   // Covers both archive paths, not just the bulk one the fix targeted: the
