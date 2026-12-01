@@ -153,7 +153,12 @@ openspec update --dry-run   # list what an update would change, and change nothi
 
 Run update in a terminal to switch an existing project to global skills. Enter keeps the project skills. After the maintainer commits the removals, teammates run update in their checkouts to set up their tools. Runs without a terminal keep the current scope.
 
-Update refreshes the installed instructions from the running CLI, including after a downgrade. A pending global refresh appears as a note in the dry-run plan. Set `OPENSPEC_NO_UPDATE_CHECK=1` to skip the CLI upgrade offer.
+Update refreshes the skills the folder you run it in uses, from the running CLI, including after a downgrade:
+
+- **A project that keeps its own skills**: only that project. The global skills stay as they are, and update tells you when they are behind.
+- **A project that uses the global skills, or a folder outside any project**: the global skills.
+
+A pending global refresh appears as a note in the dry-run plan. Set `OPENSPEC_NO_UPDATE_CHECK=1` to skip the CLI upgrade offer.
 
 **Arguments**
 

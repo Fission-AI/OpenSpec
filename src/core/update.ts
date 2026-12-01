@@ -201,13 +201,13 @@ export class UpdateCommand {
   async execute(projectPath: string): Promise<void> {
     const resolvedProjectPath = path.resolve(projectPath);
     const { projectHasOwnSkills, isHomeFolder, readGlobalSkills } = await import('./global-skills.js');
-    let globalSkillCount = 0;
+    let globalSkills: Awaited<ReturnType<typeof readGlobalSkills>> = { skills: [], agents: [] };
     try {
-      globalSkillCount = (await readGlobalSkills()).skills.length;
+      globalSkills = await readGlobalSkills();
     } catch {
       // No readable global install: update the project as before.
     }
-    this.hasGlobalSkills = globalSkillCount > 0;
+    this.hasGlobalSkills = globalSkills.skills.length > 0;
     if (!this.dryRun) rememberProject(resolvedProjectPath);
     this.settledWorkflows = undefined;
     this.removedGlobalSkills = undefined;
@@ -217,10 +217,12 @@ export class UpdateCommand {
     const hasProject =
       (await FileSystemUtils.directoryExists(path.join(resolvedProjectPath, OPENSPEC_DIR_NAME))) &&
       !(this.hasGlobalSkills && isHomeFolder(resolvedProjectPath));
+    // Update refreshes the skills this folder uses: the project's own when it
+    // has them, the machine's otherwise. Never both.
+    const hasProjectSkills = hasProject && projectHasOwnSkills(resolvedProjectPath);
     if (hasProject && !this.dryRun && isInteractive() && !this.force) {
       const { select, confirm } = await import('@inquirer/prompts');
       const { InitCommand } = await import('./init.js');
-      const hasProjectSkills = projectHasOwnSkills(resolvedProjectPath);
       if (hasProjectSkills && !keepsProjectSkills(resolvedProjectPath)) {
         const scope = await select({
           message: 'Where should OpenSpec keep this project’s skills?',
@@ -251,8 +253,10 @@ export class UpdateCommand {
         return;
       }
     }
-    if (!this.hasGlobalSkills) {
+    if (hasProjectSkills || !this.hasGlobalSkills) {
       await this.updateProject(projectPath);
+      // Skills in one tool's home folder alone can be what a release before 2.2 left there, not an install to point at.
+      if (hasProjectSkills && globalSkills.agents.includes('universal') && !this.dryRun) await this.mentionStaleGlobalSkills();
       return;
     }
 
@@ -290,6 +294,44 @@ export class UpdateCommand {
   }
 
   /**
+   * The profile the project part of this run settled on, which a dry run has
+   * not saved; outside a project, the saved one.
+   */
+  private globalWorkflows(): readonly string[] {
+    const globalConfig = getGlobalConfig();
+    return (
+      this.settledWorkflows ??
+      withRouter(getProfileWorkflows(globalConfig.profile ?? 'core', globalConfig.workflows)).filter((workflow) =>
+        (SKILL_WORKFLOWS as readonly string[]).includes(workflow)
+      )
+    );
+  }
+
+  /**
+   * A project that keeps its own skills leaves the machine's alone. When those
+   * are behind this CLI or the profile, say how to refresh them.
+   */
+  private async mentionStaleGlobalSkills(): Promise<void> {
+    try {
+      const { installGlobalSkills } = await import('./global-skills.js');
+      const { unchanged } = await installGlobalSkills({
+        workflows: this.globalWorkflows(),
+        version: OPENSPEC_VERSION,
+        dryRun: true,
+      });
+      if (!unchanged) {
+        this.log(
+          chalk.dim(
+            'The skills for this machine were not changed. To update them, run openspec update outside this project.'
+          )
+        );
+      }
+    } catch {
+      // Only a hint: the project's update already succeeded.
+    }
+  }
+
+  /**
    * Bring the skills kept for this machine to this CLI's version and the
    * current profile. Returns whether anything changed, or in a dry run whether
    * anything would.
@@ -297,18 +339,10 @@ export class UpdateCommand {
   private async refreshGlobalSkills(planRoot: string): Promise<boolean> {
     const { describeRemovedSkills, describeSkillsError, installGlobalSkills } =
       await import('./global-skills.js');
-    // The profile the project part of this run settled on, which a dry run
-    // has not saved; outside a project, the saved one.
-    const globalConfig = getGlobalConfig();
-    const workflows =
-      this.settledWorkflows ??
-      withRouter(getProfileWorkflows(globalConfig.profile ?? 'core', globalConfig.workflows)).filter((workflow) =>
-        (SKILL_WORKFLOWS as readonly string[]).includes(workflow)
-      );
     let changed = false;
     try {
       const result = await installGlobalSkills({
-        workflows,
+        workflows: this.globalWorkflows(),
         version: OPENSPEC_VERSION,
         force: this.force,
         dryRun: this.dryRun,

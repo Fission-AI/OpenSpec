@@ -46,7 +46,7 @@ Running `update` again changes nothing.
 - **Old commands you edited**: update keeps them and lists them for review.
 - **Skills OpenSpec installs**: refreshed in place, as every 1.x update did. An edit inside one is replaced.
 - **Links**: never followed out of the project.
-- **Outside the project**: `update` changes only your global config, the list of projects OpenSpec keeps on your machine, and old OpenSpec prompts in `~/.codex/prompts/`. From 2.1 it also refreshes the global skills, if you installed them. It removes those prompts only with `--force` or after you confirm.
+- **Outside the project**: `update` changes only your global config, the list of projects OpenSpec keeps on your machine, and old OpenSpec prompts in `~/.codex/prompts/`. From 2.1 it also refreshes the global skills, if you installed them and the project has none of its own. It removes those prompts only with `--force` or after you confirm.
 
 ## Old commands and their skills
 
