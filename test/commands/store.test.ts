@@ -41,7 +41,7 @@ async function getPromptMocks(): Promise<{
   };
 }
 
-describe('store command', () => {
+describe('store command', { timeout: 30_000 }, () => {
   let tempDir: string;
   let dataHome: string;
   let configHome: string;

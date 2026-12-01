@@ -911,7 +911,7 @@ export function printArchiveInstructionsText(instructions: ArchiveInstructions):
 
 /**
  * `openspec instructions create`: inputs for creating a new change. Needs no
- * change, only the resolved root's context and `change.create.before` actions.
+ * change, only the resolved root's context and Create lifecycle actions.
  */
 export async function createInstructionsCommand(
   options: Pick<InstructionsOptions, 'store' | 'storePath' | 'json'>

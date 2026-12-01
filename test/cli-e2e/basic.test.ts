@@ -95,6 +95,18 @@ describe('openspec CLI e2e basics', () => {
     expect(normalizedOutput).toContain('--language <language>');
   });
 
+  it('shows maintenance-mode guidance in archive help', async () => {
+    const result = await runCLI(['archive', '--help']);
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr).toBe('');
+
+    const normalizedOutput = result.stdout.replace(/\s+/g, ' ').trim();
+    expect(normalizedOutput).toContain('Archive a completed change and update main specs');
+    expect(normalizedOutput).toContain('deterministic spec merge is in maintenance mode');
+    expect(normalizedOutput).toContain('Existing CLI workflows remain supported');
+    expect(normalizedOutput).toContain('https://github.com/Fission-AI/OpenSpec/issues/2033');
+  });
+
   it('reports the package version', async () => {
     const pkgRaw = await fs.readFile(path.join(cliProjectRoot, 'package.json'), 'utf-8');
     const pkg = JSON.parse(pkgRaw);
@@ -637,7 +649,19 @@ describe('openspec CLI e2e basics', () => {
       const result = await runCLI(['archive', 'add-greeting', '--yes'], { cwd: projectDir });
 
       expect(result.exitCode).toBe(0);
+      expect(result.stderr).toBe('');
       expect(await fileExists(path.join(projectDir, 'openspec', 'specs', 'greeting', 'spec.md'))).toBe(true);
+    });
+
+    it('archives cleanly with --json --yes', async () => {
+      const projectDir = await prepareChange();
+      const result = await runCLI(['archive', 'add-greeting', '--json', '--yes'], {
+        cwd: projectDir,
+      });
+
+      expectJsonOnlyOutput(result);
+      const parsed = JSON.parse(result.stdout);
+      expect(parsed.archive?.change).toBe('add-greeting');
     });
 
     it('asks for a change name instead of exiting 0 without archiving', async () => {

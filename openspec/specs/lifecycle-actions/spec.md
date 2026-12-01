@@ -19,7 +19,7 @@ The system SHALL let a project declare named lifecycle actions under `lifecycle.
 #### Scenario: Hook names
 
 - **WHEN** a trigger sets `on`
-- **THEN** it accepts the built-in hooks `change.create.before`, `change.apply.before`, `change.apply.completed`, `change.archive.before`, and `change.archive.completed`
+- **THEN** it accepts the built-in hooks `change.create.before`, `change.create.completed`, `change.apply.before`, `change.apply.completed`, `change.archive.before`, and `change.archive.completed`
 - **AND** it accepts custom hooks named `custom.` followed by dot-separated kebab-case segments, such as `custom.security-review.completed`
 
 #### Scenario: Project has no lifecycle block
@@ -121,8 +121,7 @@ The system SHALL attach an optional `lifecycle` field to `openspec instructions 
 #### Scenario: Checkpoints map to hooks
 
 - **WHEN** an operation read resolves lifecycle actions
-- **THEN** `create` returns `change.create.before` actions as `before`
-- **AND** `apply` and `archive` return `change.<operation>.before` actions as `before` and `change.<operation>.completed` actions as `completed`
+- **THEN** `create`, `apply`, and `archive` return `change.<operation>.before` actions as `before` and `change.<operation>.completed` actions as `completed`
 - **AND** checkpoints with no actions are omitted
 - **AND** `handling` explains `suggest` and `auto` and keeps the listed order
 - **AND** for `suggest`, `handling` tells the agent to stop and wait for the user's answer before doing anything else, including later actions and file changes
@@ -173,3 +172,40 @@ The system SHALL check the `lifecycle:` block during `openspec validate --all` a
 
 - **WHEN** `openspec validate --specs` runs and the `lifecycle:` block is invalid
 - **THEN** the results do not mention lifecycle config
+
+### Requirement: Handle Create actions in every creating workflow
+
+Built-in skills and commands that create a new change SHALL handle the Create checkpoints from the same root-scoped operation read. This applies to New, Propose, Fast-forward, confirmed Explore capture and Onboard.
+
+#### Scenario: Create a new change
+
+- **WHEN** the agent is about to create a new change
+- **THEN** it handles configured `change.create.before` actions before running `openspec new change`
+- **AND** only after successful creation it handles `change.create.completed` once, before writing any planning artifact
+
+#### Scenario: Continue or revisit
+
+- **WHEN** the user continues planning or revisits an existing change
+- **THEN** the agent skips both Create checkpoints
+
+#### Scenario: Explore or Onboard without creating
+
+- **WHEN** the user is exploring without confirming a new change, or only asks Onboard for a workflow reference
+- **THEN** the agent does not offer or run Create actions
+
+#### Scenario: Confirm an Explore capture
+
+- **WHEN** the user requests a new change or accepts an offer to create it in Explore
+- **THEN** Explore handles Create actions in their configured modes using normal tool permissions
+- **AND** outside those actions it writes only the confirmed change artifacts
+- **AND** Explore never implements code, including through a Create action
+
+#### Scenario: Invalid configuration
+
+- **WHEN** the Create read returns `lifecycleError`
+- **THEN** the agent reports the issues and fix and stops before creating files
+
+#### Scenario: Failed scaffold
+
+- **WHEN** the scaffold command fails, including when another caller created the same change first
+- **THEN** the agent skips completion actions

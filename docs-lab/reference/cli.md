@@ -154,7 +154,12 @@ openspec update --dry-run   # list what an update would change, and change nothi
 
 Run update in a terminal to switch an existing project to global skills. Enter keeps the project skills. After the maintainer commits the removals, teammates run update in their checkouts to set up their tools. Runs without a terminal keep the current scope.
 
-Update refreshes the installed instructions from the running CLI, including after a downgrade. A pending global refresh appears as a note in the dry-run plan. Set `OPENSPEC_NO_UPDATE_CHECK=1` to skip the CLI upgrade offer.
+Update refreshes skills to match the version of OpenSpec you're running, including after a downgrade.
+
+- **Project-local skills:** run `openspec update` in the project. Global skills are left unchanged.
+- **Global skills:** run `openspec update` outside a project or in a project that uses global skills.
+
+If your global skills need updating, a project-local update tells you how to update them. The dry-run plan lists any planned global skill update. Set `OPENSPEC_NO_UPDATE_CHECK=1` to skip the CLI upgrade offer.
 
 **Arguments**
 
@@ -1028,6 +1033,10 @@ These custom views keep the full report's keys but omit clean items. They are ne
 ## openspec archive
 
 Moves a completed change to the archive and updates the main specs.
+
+When working with an AI agent, use the [archive skill](skills.md#openspec-archive-change). The CLI applies fixed merge rules and can reject spec changes that the skill can reconcile in context.
+
+**Maintenance mode:** We'll fix bugs in the deterministic merge implementation but don't plan to add new merge features. Existing CLI workflows remain supported. We intend to replace the merge implementation and will provide a migration path for scripts and CI before making breaking changes. See [#2033](https://github.com/Fission-AI/OpenSpec/issues/2033).
 
 ```bash
 openspec archive add-rate-limit -y                # archive one change, merge its deltas

@@ -178,10 +178,10 @@ describe('explore templates', () => {
     }
   });
 
-  it('requires separate confirmation before any file-writing action (#1715)', () => {
+  it('requires separate confirmation before writing a capture the agent offered (#1715)', () => {
     for (const [label, body] of bodies) {
       expect(body, label).toContain(
-        'Before the first write-capable action'
+        'When you offer to capture work'
       );
       expect(body, label).toContain('name the artifacts or files you would change');
       expect(body, label).toContain('ask a direct yes/no question');
@@ -191,7 +191,7 @@ describe('explore templates', () => {
       );
       expect(body, label).toContain('run read-only commands or tools without confirmation');
       expect(body, label).toContain(
-        'Confirmation covers only the scope you described; ask again before expanding it'
+        'Ask before expanding the capture scope'
       );
     }
   });
@@ -199,13 +199,13 @@ describe('explore templates', () => {
   it('treats workflow configuration and write-capable commands as changes (#1715)', () => {
     for (const [label, body] of bodies) {
       expect(body, label).toContain(
-        'creating or editing schemas, templates, or `openspec/config.yaml` is a change'
+        'Never write application code or change workflow configuration (schemas, templates, or `openspec/config.yaml`), including through a Create action'
       );
       expect(body, label).toContain(
-        'including `openspec new change` or another command that writes files'
+        "wait for the user's answer before running `openspec new change` or writing any files"
       );
       expect(body, label).toContain(
-        'Creating or updating OpenSpec change artifacts within the confirmed scope is fine, writing anything else is not'
+        'Outside those actions, write only the confirmed change artifacts'
       );
     }
   });
@@ -220,12 +220,10 @@ describe('explore templates', () => {
   it('treats an explicit capture request as the write confirmation (#1828)', () => {
     for (const [label, body] of bodies) {
       expect(body, label).toContain(
-        'An explicit request from the user to capture the exploration as a new change is itself that confirmation'
+        'An explicit request to capture a new change confirms creation and the artifacts the user named'
       );
-      // Scoped to change artifacts, so the carve-out cannot reach the
-      // workflow configuration #1715 reported an agent editing.
       expect(body, label).toContain(
-        'covering the change and the change artifacts the request names'
+        'Never implement code in Explore, even through a lifecycle action'
       );
     }
   });
@@ -233,12 +231,12 @@ describe('explore templates', () => {
   it('keeps the strict rule for a capture the agent proposed itself (#1828)', () => {
     for (const [label, body] of bodies) {
       expect(body, label).toContain(
-        'That rule governs `openspec new change` whenever you are the one proposing the capture'
+        "If you offer to capture, wait for the user's answer before running `openspec new change`"
       );
       // The guardrail points at the capture transition rather than restating
       // the contract a third time, so the three sites cannot drift apart.
       expect(body, label).toContain(
-        "the user's own capture request is the exception, handled in the capture transition above"
+        "For the user's own capture request, follow the capture rules above"
       );
     }
   });
@@ -247,14 +245,14 @@ describe('explore templates', () => {
     for (const [label, body] of bodies) {
       const transition = newChangeTransition(body, label);
       const carveOut = transition.indexOf(
-        'that request is the confirmation required above'
+        "A user's request to capture a new change confirms creation and the artifacts they requested"
       );
       const scaffold = transition.indexOf('1. Run `openspec new change "<name>"`');
 
       expect(carveOut, label).toBeGreaterThanOrEqual(0);
       expect(scaffold, label).toBeGreaterThan(carveOut);
       expect(transition, label).toContain(
-        'creating the change artifacts the request names, and nothing else'
+        'Outside those actions, write only the confirmed change artifacts'
       );
     }
   });
@@ -267,10 +265,10 @@ describe('explore templates', () => {
       const transition = newChangeTransition(body, label);
 
       expect(transition, label).toContain(
-        'This holds only when the request is theirs'
+        "A user's request to capture a new change confirms creation"
       );
       expect(transition, label).toContain(
-        'a yes to an offer you made confirms only the scope your offer itself named'
+        'An accepted offer confirms only what you offered'
       );
     }
   });
@@ -283,7 +281,7 @@ describe('explore templates', () => {
       const transition = newChangeTransition(body, label);
 
       expect(transition, label).toContain(
-        "Don't re-ask for what they already asked for; do ask before anything beyond it"
+        'Run `auto` actions without asking again and ask before running `suggest` actions'
       );
       expect(transition, label).not.toContain('Do not ask for a second confirmation');
       expect(transition, label).toContain('ask before expanding the capture');
@@ -298,7 +296,7 @@ describe('explore templates', () => {
   it('keeps the carve-out scoped to what the request named (#1828, #1715)', () => {
     for (const [label, body] of bodies) {
       expect(body, label).toContain(
-        'Confirmation covers only the scope you described; ask again before expanding it'
+        'Ask before expanding the capture scope'
       );
       expect(body, label).toContain(
         'Answering design or clarifying questions is never consent to write'
@@ -307,7 +305,7 @@ describe('explore templates', () => {
         'Accepting an answer or a batch of recommendations is not permission to write'
       );
       expect(body, label).toContain(
-        'creating or editing schemas, templates, or `openspec/config.yaml` is a change'
+        'Never write application code or change workflow configuration (schemas, templates, or `openspec/config.yaml`), including through a Create action'
       );
     }
   });
@@ -329,19 +327,13 @@ describe('explore templates', () => {
   const CAPTURE_WORDS = /(openspec new change|scaffold|captur|write-capable|first write)/i;
 
   const SANCTIONED_CONSENT = [
-    // The stance paragraph: the rule, then the carve-out.
-    /You MAY create or update OpenSpec change artifacts .* within a confirmed scope/,
-    /Before the first write-capable action, name the artifacts or files you would change/,
-    /An explicit request from the user to capture the exploration as a new change is itself that confirmation/,
-    // The capture branch: the carve-out and both of its fences.
-    /that request is the confirmation required above/,
-    /This holds only when the request is theirs/,
-    /a yes to an offer you made confirms only the scope your offer itself named/,
-    /Don't re-ask for what they already asked for/,
+    /When you offer to capture work, name the artifacts or files you would change/,
+    /An explicit request to capture a new change confirms creation and the artifacts the user named/,
+    /A user's request to capture a new change confirms creation and the artifacts they requested/,
+    /An accepted offer confirms only what you offered/,
+    /Once creation is confirmed, follow the configured Create actions within normal tool permissions/,
+    /Outside those actions, write only the confirmed change artifacts/,
     /Do not create an unrequested prerequisite unless the user approves/,
-    // The guardrail: the rule, and a pointer back to the branch.
-    /Before the first write-capable action—including `openspec new change`/,
-    /That rule governs `openspec new change` whenever you are the one proposing the capture/,
   ];
 
   // The `--store` reminder repeats on five steps and says "confirmed" only to
@@ -607,7 +599,7 @@ describe('leaving explore mode', () => {
     for (const [label, body] of bodies) {
       expect(body, label).toContain('offer to capture the discussion as a change');
       expect(body, label).toContain('Capturing artifacts never starts implementing them');
-      expect(body, label).toContain('The work happens from that change, never from explore mode');
+      expect(body, label).toContain('To implement, start from the tasks after leaving explore mode');
     }
   });
 });

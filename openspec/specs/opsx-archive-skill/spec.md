@@ -300,7 +300,9 @@ The `/opsx:archive` skill and command SHALL act on optional `lifecycle` and `lif
 #### Scenario: Before actions configured
 
 - **WHEN** the archive read includes `lifecycle.before`
-- **THEN** the skill handles those actions once, following `lifecycle.handling`, before syncing specs or moving the change
+- **THEN** the skill handles those actions once, following `lifecycle.handling`, after the user chooses to proceed and the required preflight checks pass, before syncing specs or moving the change
+- **AND** a change with no delta specs reaches the same actions without a sync prompt
+- **AND** after a sync prompt, the skill resumes with the archive inputs it already read
 
 #### Scenario: Completed actions configured
 
@@ -318,3 +320,8 @@ The `/opsx:archive` skill and command SHALL act on optional `lifecycle` and `lif
 
 - **WHEN** the archive read omits both fields, exits non-zero, or returns invalid JSON
 - **THEN** the skill archives as before with no lifecycle actions
+
+#### Scenario: Cancel or fail preflight
+
+- **WHEN** the user cancels at the sync choice, the target is already occupied, or a required specs-rule lookup fails before a selected sync
+- **THEN** the skill skips both Archive checkpoints

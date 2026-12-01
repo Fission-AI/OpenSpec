@@ -229,6 +229,18 @@ describe('createChange', () => {
         /already exists/
       );
     });
+
+    it('allows only one caller to create the same change concurrently', async () => {
+      const results = await Promise.allSettled([
+        createChange(testDir, 'add-auth'),
+        createChange(testDir, 'add-auth'),
+      ]);
+
+      expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+      expect(results.find(result => result.status === 'rejected')?.reason.message).toContain(
+        "Change 'add-auth' already exists"
+      );
+    });
   });
 
   describe('invalid name throws validation error', () => {

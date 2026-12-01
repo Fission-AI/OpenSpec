@@ -96,11 +96,13 @@ Some commands launch another program: [`openspec config edit`](../reference/cli.
 
 ### Nix
 
-The OpenSpec repo ships a Nix flake. Install it into your profile. In your terminal:
+The OpenSpec repo ships a Nix flake. Add it to your profile. In your terminal:
 
 ```bash
-nix profile install github:Fission-AI/OpenSpec
+nix profile add github:Fission-AI/OpenSpec
 ```
+
+If `add` is unavailable, use `nix profile install github:Fission-AI/OpenSpec` instead.
 
 Or run a one-off command first, without installing:
 
@@ -215,11 +217,14 @@ In your terminal:
 openspec update
 ```
 
-When a newer CLI is out, [`openspec update`](../reference/cli.md#openspec-update) says so and can install it for you; that upgrade is once per machine. Every run refreshes your skills, which never update on their own. With global skills, running it once from any folder is enough, and it prints `✓ The 7 skills for this machine are up to date (v2.1.0)`. With skills kept in a project, run it in each project; a current one prints `✓ All 2 tool(s) up to date (v2.1.0)`.
+[`openspec update`](../reference/cli.md#openspec-update) checks for a newer CLI version and can install it for you. It also refreshes your skills, which do not update automatically.
+
+- **Global skills:** run `openspec update` once outside your projects.
+- **Project-local skills:** run `openspec update` in each project that keeps its own skills.
 
 
 > [!WARNING]
-> With the standalone install, run `openspec install` to replace your copy in place; `openspec update` tells you when a newer one is out. On Homebrew, run `brew upgrade openspec`. On Deno, re-run the [Deno install](#deno) with `-f`; it won't overwrite the installed command without it. On Nix, use `nix profile upgrade openspec`.
+> With the standalone install, run `openspec install` to replace your copy in place; `openspec update` tells you when a newer one is out. On Homebrew, run `brew upgrade openspec`. On Deno, re-run the [Deno install](#deno) with `-f`; it won't overwrite the installed command without it. On Nix, use `nix profile upgrade OpenSpec`.
 
 > [!NOTE]
 > A global npm install belongs to one Node installation. Switch Node versions with nvm and the `openspec` command doesn't come along, so install it again under the new version.
@@ -240,7 +245,7 @@ openspec completion uninstall
 npm uninstall -g @fission-ai/openspec
 ```
 
-On Homebrew: `brew uninstall openspec`. On Deno: `deno uninstall --global openspec`. On Nix: `nix profile remove openspec`. Your shell should no longer find `openspec`.
+On Homebrew: `brew uninstall openspec`. On Deno: `deno uninstall --global openspec`. On Nix: `nix profile remove OpenSpec`. Your shell should no longer find `openspec`.
 
 **3. Delete what's left, or keep it.**
 

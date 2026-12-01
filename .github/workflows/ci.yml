@@ -89,7 +89,7 @@ jobs:
             shell: bash
             label: macos-bash
             node: '22.20.0'
-            vitest_workers: 4
+            vitest_workers: 3 # macos-latest runners have 3 vCPUs
           - os: windows-latest
             shell: pwsh
             label: windows-pwsh
