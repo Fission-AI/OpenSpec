@@ -7,6 +7,7 @@
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
+import { CREATE_PROJECT_CHECK, CREATE_BEFORE_CHECKPOINT, CREATE_COMPLETED_CHECKPOINT } from './create-checkpoint.js';
 
 /**
  * The tutorial names other workflows throughout. Which of them exist depends
@@ -193,6 +194,8 @@ Now let's create a change to hold our work.
 
 ## Phase 4: Create the Change
 
+If the user is continuing an existing change, skip this phase and use its status to resume the tutorial.
+
 **EXPLAIN:**
 \`\`\`
 ## Creating a Change
@@ -202,26 +205,18 @@ A "change" in OpenSpec is a container for all the thinking and planning around a
 Let me create one for our task.
 \`\`\`
 
-**DO:** Create the change with a derived kebab-case name:
+**DO:** ${CREATE_PROJECT_CHECK}
+
+${CREATE_BEFORE_CHECKPOINT}
+
+Create the change with a derived kebab-case name:
 \`\`\`bash
-openspec new change "<derived-name>"
+openspec new change "<name>"
 \`\`\`
 
-**SHOW:**
-\`\`\`
-Created: <changeRoot from status JSON>
+${CREATE_COMPLETED_CHECKPOINT}
 
-The folder structure:
-\`\`\`
-<changeRoot>/
-├── proposal.md    ← Why we're doing this (empty, we'll fill it)
-├── design.md      ← How we'll build it (empty)
-├── specs/         ← Detailed requirements (empty)
-└── tasks.md       ← Implementation checklist (empty)
-\`\`\`
-
-Now let's fill in the first artifact—the proposal.
-\`\`\`
+**SHOW:** Run \`openspec status --change "<name>" --json\`. Show the user the new \`changeRoot\` and its \`.openspec.yaml\`. Use the schema's artifact list to explain which files you'll create during planning.
 
 ---
 
@@ -441,28 +436,11 @@ Then ask:
 Now we implement each task, checking them off as we go. I'll announce each one and occasionally note how the specs/design informed the approach.
 \`\`\`
 
-**DO:** For each task:
+**DO:** Follow the installed \`/opsx:apply\` workflow for this change and the selected store. As it works, announce each task and briefly point out where a spec or design decision guides the implementation.
 
-1. Announce: "Working on task N: [description]"
-2. Implement the change in the codebase
-3. Reference specs/design naturally: "The spec says X, so I'm doing Y"
-4. Mark complete in tasks.md: \`- [ ]\` → \`- [x]\`
-5. Brief status: "✓ Task N complete"
+If Apply pauses or is blocked, show where it stopped and wait. If Apply is unavailable, tell the user how to enable it with \`openspec config profile\` and \`openspec update\`, and pause the tutorial here.
 
-Keep narration light—don't over-explain every line of code.
-
-After all tasks:
-
-\`\`\`
-## Implementation Complete
-
-All tasks done:
-- [x] Task 1
-- [x] Task 2
-- [x] ...
-
-The change is implemented! One more step—let's archive it.
-\`\`\`
+Once Apply reports completion, summarize the work and introduce Archive.
 
 ---
 

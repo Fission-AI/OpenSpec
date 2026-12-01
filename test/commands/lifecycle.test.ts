@@ -19,6 +19,8 @@ const LIFECYCLE = `lifecycle:
       instructions: Draft feedback.
     create-check:
       instructions: Check before creating.
+    link-issue:
+      instructions: Link the new change to its issue.
     archive-note:
       instructions: Note the archive.
   triggers:
@@ -34,6 +36,12 @@ const LIFECYCLE = `lifecycle:
     - on: change.create.before
       action: create-check
       mode: suggest
+    - on: change.create.completed
+      action: link-issue
+      mode: suggest
+    - on: change.create.completed
+      action: upstream-feedback
+      mode: auto
     - on: change.archive.completed
       action: archive-note
       mode: auto
@@ -157,6 +165,7 @@ describe('lifecycle CLI', () => {
         'change.apply.before',
         'change.apply.completed',
         'change.create.before',
+        'change.create.completed',
         'change.archive.completed',
         'custom.security-review.completed',
       ]);
@@ -279,8 +288,11 @@ describe('lifecycle CLI', () => {
 
       const create = json(await run(['instructions', 'create', '--json']));
       expect(create.lifecycle.before.map((a: any) => a.id)).toEqual(['create-check']);
-      expect(create.lifecycle).not.toHaveProperty('completed');
-      expect(create.lifecycle.handling).toEqual(expect.any(String));
+      expect(create.lifecycle.completed).toEqual([
+        { id: 'link-issue', mode: 'suggest', title: 'link-issue', instructions: 'Link the new change to its issue.' },
+        { id: 'upstream-feedback', mode: 'auto', title: 'upstream-feedback', instructions: 'Draft feedback.' },
+      ]);
+      expect(create.lifecycle.handling).toContain('after `openspec new change` succeeds, before writing any planning artifacts');
 
       const apply = json(await run(['instructions', 'apply', '--change', 'add-login', '--json']));
       expect(apply.lifecycle.before.map((a: any) => a.id)).toEqual([
@@ -514,6 +526,7 @@ describe('lifecycle CLI', () => {
 
       const create = await run(['instructions', 'create', '--store', 'team-context', '--json'], tempDir);
       expect(json(create).lifecycle.before.map((a: any) => a.id)).toEqual(['create-check']);
+      expect(json(create).lifecycle.completed.map((a: any) => a.id)).toEqual(['link-issue', 'upstream-feedback']);
     });
 
     it('resolves lifecycle from the store a pointer repo declares', async () => {
