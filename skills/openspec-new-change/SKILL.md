@@ -49,17 +49,19 @@ In both branches, never create the root as a side effect: do not run `openspec i
 
 3. **Create the change directory**
 
-   First run `openspec instructions create --json` (with `--store "<store-id>"` when a store is selected). This is the **Project check** above: run it instead of `openspec list --json` and read its `root` and `status` the same way. If the JSON has no `root` field, the CLI predates `instructions create`: run the **Project check** with `openspec list --json` as written and continue without lifecycle actions.
+   If the user is continuing an existing change, skip this step and use its status.
 
-   The response may include `lifecycle` (`before`, `handling`) or `lifecycleError`. Older CLIs omit both. Then, once:
-   - If `lifecycleError` is present: report its `issues` and `fix`, and stop without creating any files.
-   - If `lifecycle.before` is present: handle it following `lifecycle.handling`.
+   Use `openspec instructions create --json` (with `--store <id>` for a selected store) as the **Project check** for creation. Follow the root and error rules above. If an older CLI returns JSON without a `root` field, use `openspec list --json` for the check and continue without lifecycle actions.
+
+   If `lifecycleError` is present, report its `issues` and `fix` and stop before creating any files. If `lifecycle.before` is present, handle those actions once following `lifecycle.handling`.
 
    ```bash
    openspec new change "<name>"
    ```
    Add `--schema <name>` only if the user requested a specific workflow.
    This creates a scaffolded change in the planning home resolved by the CLI.
+
+   If `openspec new change` fails, report the error and stop. Otherwise, handle `lifecycle.completed` once from the earlier response, following `lifecycle.handling`, before writing any planning artifacts. If an action fails, keep the change and report what happened. If the user asks to retry, check what the action already did.
 
 4. **Show the artifact status**
    ```bash

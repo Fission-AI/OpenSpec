@@ -7,6 +7,7 @@
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
+import { CREATE_PROJECT_CHECK, CREATE_BEFORE_CHECKPOINT, CREATE_COMPLETED_CHECKPOINT } from './create-checkpoint.js';
 
 const FIRST_ARTIFACT_PROMPT =
   'Describe what this change should do and I’ll draft the first artifact.';
@@ -49,17 +50,19 @@ ${PROJECT_ROOT_GUARD}
 
 3. **Create the change directory**
 
-   First run \`openspec instructions create --json\` (with \`--store "<store-id>"\` when a store is selected). This is the **Project check** above: run it instead of \`openspec list --json\` and read its \`root\` and \`status\` the same way. If the JSON has no \`root\` field, the CLI predates \`instructions create\`: run the **Project check** with \`openspec list --json\` as written and continue without lifecycle actions.
+   If the user is continuing an existing change, skip this step and use its status.
 
-   The response may include \`lifecycle\` (\`before\`, \`handling\`) or \`lifecycleError\`. Older CLIs omit both. Then, once:
-   - If \`lifecycleError\` is present: report its \`issues\` and \`fix\`, and stop without creating any files.
-   - If \`lifecycle.before\` is present: handle it following \`lifecycle.handling\`.
+   ${CREATE_PROJECT_CHECK}
+
+   ${CREATE_BEFORE_CHECKPOINT}
 
    \`\`\`bash
    openspec new change "<name>"
    \`\`\`
    Add \`--schema <name>\` only if the user requested a specific workflow.
    This creates a scaffolded change in the planning home resolved by the CLI.
+
+   ${CREATE_COMPLETED_CHECKPOINT}
 
 4. **Show the artifact status**
    \`\`\`bash
@@ -136,17 +139,19 @@ ${PROJECT_ROOT_GUARD}
 
 3. **Create the change directory**
 
-   First run \`openspec instructions create --json\` (with \`--store "<store-id>"\` when a store is selected). This is the **Project check** above: run it instead of \`openspec list --json\` and read its \`root\` and \`status\` the same way. If the JSON has no \`root\` field, the CLI predates \`instructions create\`: run the **Project check** with \`openspec list --json\` as written and continue without lifecycle actions.
+   If the user is continuing an existing change, skip this step and use its status.
 
-   The response may include \`lifecycle\` (\`before\`, \`handling\`) or \`lifecycleError\`. Older CLIs omit both. Then, once:
-   - If \`lifecycleError\` is present: report its \`issues\` and \`fix\`, and stop without creating any files.
-   - If \`lifecycle.before\` is present: handle it following \`lifecycle.handling\`.
+   ${CREATE_PROJECT_CHECK}
+
+   ${CREATE_BEFORE_CHECKPOINT}
 
    \`\`\`bash
    openspec new change "<name>"
    \`\`\`
    Add \`--schema <name>\` only if the user requested a specific workflow.
    This creates a scaffolded change in the planning home resolved by the CLI.
+
+   ${CREATE_COMPLETED_CHECKPOINT}
 
 4. **Show the artifact status**
    \`\`\`bash

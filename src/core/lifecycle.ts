@@ -25,6 +25,7 @@ import {
 /** The built-in hooks OpenSpec's own skills invoke. Tracked by name. */
 export const LIFECYCLE_HOOKS = [
   'change.create.before',
+  'change.create.completed',
   'change.apply.before',
   'change.apply.completed',
   'change.archive.before',
@@ -233,13 +234,7 @@ export function toLifecycleError(
 // -----------------------------------------------------------------------------
 
 export type LifecycleOperation = 'create' | 'apply' | 'archive';
-type Checkpoint = 'before' | 'completed';
-
-const OPERATION_CHECKPOINTS: Record<LifecycleOperation, Checkpoint[]> = {
-  create: ['before'],
-  apply: ['before', 'completed'],
-  archive: ['before', 'completed'],
-};
+const CHECKPOINTS = ['before', 'completed'] as const;
 
 export interface OperationLifecycle {
   before?: LifecycleActionItem[];
@@ -252,20 +247,23 @@ export interface OperationLifecycleFields {
   lifecycleError?: LifecycleError;
 }
 
-const CHECKPOINT_HANDLING: Record<Checkpoint, string> = {
-  before: 'Handle `before` actions once, before you change any files for this operation.',
-  completed: 'Handle `completed` actions once, after the operation finishes.',
-};
-
-function describeHandling(lifecycle: Omit<OperationLifecycle, 'handling'>): string {
-  const checkpoints = (Object.keys(CHECKPOINT_HANDLING) as Checkpoint[]).filter(
-    (checkpoint) => lifecycle[checkpoint] !== undefined
-  );
-  const modes = new Set(checkpoints.flatMap((checkpoint) => lifecycle[checkpoint]!.map((a) => a.mode)));
-  const parts = [
-    ...checkpoints.map((checkpoint) => CHECKPOINT_HANDLING[checkpoint]),
-    'Keep the listed order.',
-  ];
+function describeHandling(
+  operation: LifecycleOperation,
+  { before, completed }: Omit<OperationLifecycle, 'handling'>
+): string {
+  const parts: string[] = [];
+  if (before) {
+    parts.push('Handle `before` actions once, before you change any files for this operation.');
+  }
+  if (completed) {
+    parts.push(
+      operation === 'create'
+        ? 'Handle `completed` actions once after `openspec new change` succeeds, before writing any planning artifacts.'
+        : 'Handle `completed` actions once, after the operation finishes.'
+    );
+  }
+  parts.push('Keep the listed order.');
+  const modes = new Set([...(before ?? []), ...(completed ?? [])].map((action) => action.mode));
   if (modes.has('suggest')) {
     parts.push(
       '`suggest`: offer the action by its title and description, then stop and wait for the user\'s answer before doing anything else, including later actions and any file changes. Follow its instructions only if the user accepts.'
@@ -298,7 +296,7 @@ export function loadOperationLifecycle(
   }
 
   const lifecycle: Omit<OperationLifecycle, 'handling'> = {};
-  for (const checkpoint of OPERATION_CHECKPOINTS[operation]) {
+  for (const checkpoint of CHECKPOINTS) {
     const actions = resolveLifecycleActions(read.config, `change.${operation}.${checkpoint}`);
     if (actions.length > 0) {
       lifecycle[checkpoint] = actions;
@@ -307,7 +305,7 @@ export function loadOperationLifecycle(
   if (Object.keys(lifecycle).length === 0) {
     return {};
   }
-  return { lifecycle: { ...lifecycle, handling: describeHandling(lifecycle) } };
+  return { lifecycle: { ...lifecycle, handling: describeHandling(operation, lifecycle) } };
 }
 
 // -----------------------------------------------------------------------------
