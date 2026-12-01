@@ -44,10 +44,10 @@ Use it when you're not sure how to do something, want to know where a change sta
 ```text
 /openspec what should I do next on add-rate-limiting?
 /openspec how do I make proposals always list what's out of scope?
-/openspec verify add-rate-limiting, then archive it
+/openspec finish the tasks on add-rate-limiting, then archive it
 ```
 
-It's installed with every [profile](../customize/profiles.md). If a request needs a skill you haven't installed, it does that step with the CLI instead and tells you how to add the skill.
+It's installed with every [profile](../customize/profiles.md). If a request needs a skill you haven't installed, it tells you which skill to add.
 
 ## Step 1: Explore
 

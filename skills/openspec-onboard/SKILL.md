@@ -432,31 +432,23 @@ Once Apply reports completion, summarize the work and introduce Archive.
 ```
 ## Archiving
 
-When a change is complete, we archive it. The archive path is derived from `planningHome.changesDir` and the date.
+When a change is complete, we archive it. The archive workflow offers to merge its spec updates into your main specs, then moves the change to the archive folder.
 
 Archived changes become your project's decision history—you can always find them later to understand why something was built a certain way.
 ```
 
-**DO:** Archive the change (`--yes` answers the confirmation prompts, which you cannot answer from a tool call):
-```bash
-openspec archive "<name>" --yes
-```
-
-**SHOW:**
-```
-Archived to: `<planningHome.changesDir>/archive/<target-name>/` (the target name prepends today's date, unless the name already starts with a `YYYY-MM-DD-` prefix — then it is kept as-is, no second date)
-
-The change is now part of your project's history. The code is in your codebase, the decision record is preserved.
-```
+**DO:** Archive the change using the `openspec-archive-change` workflow. Summarize the outcome and explain what remains if the change is still open. If the skill is unavailable, explain how to add it using `openspec config profile`, then `openspec update`. Do not archive another way.
 
 ---
 
 ## Phase 11: Recap & Next Steps
 
+Summarize the steps completed and explain what remains, using the example below as a guide.
+
 ```
 ## Congratulations!
 
-You just completed a full OpenSpec cycle:
+You just went through the OpenSpec cycle:
 
 1. **Explore** - Thought through the problem
 2. **New** - Created a change container
