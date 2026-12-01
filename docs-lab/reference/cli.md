@@ -1461,6 +1461,14 @@ Each action carries `id`, `mode`, `title`, `instructions`, and `description` whe
 
 When the `lifecycle:` block is invalid, the output carries `lifecycleError` instead, with `message`, `issues` (one string per problem), and `fix`. The rest of the output is unchanged and the command still exits 0. Text output prints the same information under `### Lifecycle Actions` or `### Lifecycle Config Error`.
 
+**How built-in workflows use these fields**
+
+- Create hooks apply across all five creator workflows: New, Propose, Fast-forward, confirmed Explore capture, and Onboard. Failed creation skips completion, and resuming an existing change does not replay Create actions.
+- Blocked Apply skips both checkpoints. Paused Apply skips completion. An already-completed Apply runs only completion again.
+- Archive cancellation or a preflight collision skips both checkpoints. Bulk Archive handles each change separately. Completion follows a successful move, even without spec sync.
+- An initial Archive or Bulk Archive instructions-read failure can continue without actions, but a returned `lifecycleError` stops relevant writes.
+- Built-in workflows use the initial operation's action list.
+
 **Exit codes**
 
 - `0`: instructions printed.
@@ -1494,9 +1502,6 @@ Without `--at`, each hook that has a trigger, in the order its first trigger app
 
 ```text
 Lifecycle actions (/Users/you/projects/my-app)
-
-change.apply.completed
-  1. verify-implementation (auto): Check implementation against specs
 
 change.apply.before
   1. check-requirements (suggest): Check requirements before implementation
