@@ -48,7 +48,7 @@ function fenceStartingWith(markdown: string, prefix: string): string {
 function section(markdown: string, heading: string): string {
   const body = markdown.split(`\n${heading}\n`)[1];
   expect(body, heading).toBeDefined();
-  return body.split(/\n## /)[0];
+  return body.split(/\n#{2,3} /)[0];
 }
 
 interface LifecycleBlock {
