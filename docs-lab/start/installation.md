@@ -217,7 +217,10 @@ In your terminal:
 openspec update
 ```
 
-When a newer CLI is out, [`openspec update`](../reference/cli.md#openspec-update) says so and can install it for you; that upgrade is once per machine. Every run refreshes your skills, which never update on their own. With global skills, running it once is enough, from any folder that doesn't keep skills of its own, and it prints `✓ The 7 skills for this machine are up to date (v2.1.0)`. With skills kept in a project, run it in each project; a current one prints `✓ All 2 tool(s) up to date (v2.1.0)`.
+[`openspec update`](../reference/cli.md#openspec-update) checks for a newer CLI version and can install it for you. It also refreshes your skills, which do not update automatically.
+
+- **Global skills:** run `openspec update` once outside your projects.
+- **Project-local skills:** run `openspec update` in each project that keeps its own skills.
 
 
 > [!WARNING]

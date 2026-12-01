@@ -217,9 +217,16 @@ export class UpdateCommand {
     const hasProject =
       (await FileSystemUtils.directoryExists(path.join(resolvedProjectPath, OPENSPEC_DIR_NAME))) &&
       !(this.hasGlobalSkills && isHomeFolder(resolvedProjectPath));
-    // Update refreshes the skills this folder uses: the project's own when it
-    // has them, the machine's otherwise. Never both.
     const hasProjectSkills = hasProject && projectHasOwnSkills(resolvedProjectPath);
+    // Update refreshes the project's own skills or the global ones, never both.
+    // A project keeps its own when it has them, when its config says so (an
+    // empty profile leaves no files), or when they still sit under a tool's
+    // old folder, which this update is about to move.
+    const keepsOwnSkills =
+      hasProject &&
+      (hasProjectSkills ||
+        keepsProjectSkills(resolvedProjectPath) ||
+        findLegacyToolMigrations(resolvedProjectPath).length > 0);
     if (hasProject && !this.dryRun && isInteractive() && !this.force) {
       const { select, confirm } = await import('@inquirer/prompts');
       const { InitCommand } = await import('./init.js');
@@ -247,16 +254,16 @@ export class UpdateCommand {
             return;
           }
         }
-      } else if (!hasProjectSkills && !this.hasGlobalSkills && process.env.OPENSPEC_SKILLS_SCOPE !== 'project' &&
+      } else if (!keepsOwnSkills && !this.hasGlobalSkills && process.env.OPENSPEC_SKILLS_SCOPE !== 'project' &&
         await confirm({ message: 'Set up OpenSpec skills for your coding tools on this machine?', default: false })) {
         await new InitCommand({ scope: 'global' }).execute(resolvedProjectPath);
         return;
       }
     }
-    if (hasProjectSkills || !this.hasGlobalSkills) {
+    if (keepsOwnSkills || !this.hasGlobalSkills) {
       await this.updateProject(projectPath);
       // Skills in one tool's home folder alone can be what a release before 2.2 left there, not an install to point at.
-      if (hasProjectSkills && globalSkills.agents.includes('universal') && !this.dryRun) await this.mentionStaleGlobalSkills();
+      if (keepsOwnSkills && globalSkills.agents.includes('universal') && !this.dryRun) await this.mentionStaleGlobalSkills();
       return;
     }
 
@@ -308,8 +315,8 @@ export class UpdateCommand {
   }
 
   /**
-   * A project that keeps its own skills leaves the machine's alone. When those
-   * are behind this CLI or the profile, say how to refresh them.
+   * A project that keeps its own skills leaves the global ones alone. When
+   * those are out of date, say how to update them.
    */
   private async mentionStaleGlobalSkills(): Promise<void> {
     try {
@@ -320,11 +327,7 @@ export class UpdateCommand {
         dryRun: true,
       });
       if (!unchanged) {
-        this.log(
-          chalk.dim(
-            'The skills for this machine were not changed. To update them, run openspec update outside this project.'
-          )
-        );
+        this.log(chalk.dim('Global skills are out of date. Run openspec update outside this project to update them.'));
       }
     } catch {
       // Only a hint: the project's update already succeeded.
