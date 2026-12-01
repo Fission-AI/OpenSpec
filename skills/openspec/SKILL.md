@@ -46,11 +46,11 @@ When the user asks for work, find the row that matches, then use that skill and 
 | take a guided first run through OpenSpec | `openspec-onboard` |
 
 - If the request could mean more than one row, ask which, naming the choices.
-- If the skill for the row is not installed, do not do that work another way on your own. Tell the user which skill it needs and that they can add it with `openspec config profile`, then `openspec update`.
+- If the required skill is unavailable, stop at that step and tell the user which skill to add using `openspec config profile`, then `openspec update`. Do not substitute another workflow unless the user explicitly requests an alternative.
 
 **Several steps at once**
 
-If the request asks for more than one row, such as "implement this change, then archive it", do them in order, one skill at a time. Finish each before you start the next. Each skill's own rules still apply: when one tells you to stop and wait for the user, stop there and say what comes next. Stop the same way at a step whose skill is not installed. If you can see that before you start, say so up front.
+For requests with several steps, such as "implement this change, then archive it", run them in order, one skill at a time. Follow each skill's instructions and finish it before starting the next. Stop if a skill needs user input or is unavailable, and explain what remains. If you know a later skill is unavailable, mention it before starting.
 
 **If this project does not use OpenSpec**
 

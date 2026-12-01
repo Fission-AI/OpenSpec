@@ -455,18 +455,18 @@ The change is implemented! One more step—let's archive it.
 ```
 ## Archiving
 
-When a change is complete, we archive it. Its spec updates merge into your main specs, and the change moves to the archive folder.
+When a change is complete, we archive it. The archive workflow offers to merge its spec updates into your main specs, then moves the change to the archive folder.
 
 Archived changes become your project's decision history—you can always find them later to understand why something was built a certain way.
 ```
 
-**DO:** Archive the change with the `openspec-archive-change` workflow. Summarize the outcome. If the change is still open, explain what needs to happen next. Do not archive another way.
+**DO:** Archive the change using the `openspec-archive-change` workflow. Summarize the outcome and explain what remains if the change is still open. If the skill is unavailable, explain how to add it using `openspec config profile`, then `openspec update`. Do not archive another way.
 
 ---
 
 ## Phase 11: Recap & Next Steps
 
-List only the steps the user actually went through.
+Summarize the steps completed and explain what remains, using the example below as a guide.
 
 ```
 ## Congratulations!
