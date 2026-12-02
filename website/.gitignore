@@ -4,8 +4,9 @@
 # generated content
 .source
 
-# docs pages are generated from ../docs by scripts/sync-docs.mjs (npm run build)
+# docs pages and diagram copies are generated from ../docs-lab by scripts/sync-docs.mjs (pnpm run build)
 /content/docs
+/public/docs/diagrams
 
 # test & build
 /coverage

@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 248" width="640" height="248" role="img" aria-labelledby="delivery-title delivery-desc">
+  <title id="delivery-title">Lifecycle action instruction delivery and execution</title>
+  <desc id="delivery-desc">When the agent starts Apply, it runs openspec instructions apply and the OpenSpec CLI returns workflow instructions plus configured lifecycle actions without executing anything. Inside the same session, the agent implements the change, reaches change.apply.completed, and runs pnpm test using its own tools.</desc>
+  <defs>
+    <style>
+      .frame { fill: #fafafa; stroke: #dcdce0; }
+      .band { fill: #f4f4f5; stroke: #dcdce0; stroke-dasharray: 4 3; }
+      .card { fill: #ffffff; stroke: #d4d4d8; }
+      .card-accent { fill: #f5f7ff; stroke: #a5b4fc; }
+      .eyebrow { fill: #71717a; font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; }
+      .title { fill: #18181b; font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 14.5px; font-weight: 600; }
+      .sub { fill: #52525b; font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 12.5px; }
+      .sub-code { fill: #52525b; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11.8px; }
+      .edge { stroke: #52525b; stroke-width: 1.75; fill: none; stroke-linecap: round; }
+      .edge-return { stroke: #4f46e5; stroke-width: 1.75; fill: none; stroke-linecap: round; }
+      .arrow { fill: #52525b; }
+      .arrow-return { fill: #4f46e5; }
+      .edge-label { fill: #27272a; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12.5px; font-weight: 600; }
+      .edge-label-return { fill: #3730a3; font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 12.5px; font-weight: 600; }
+
+      @media (prefers-color-scheme: dark) {
+        .frame { fill: #0c0c0f; stroke: #27272a; }
+        .band { fill: #101014; stroke: #27272a; }
+        .card { fill: #141418; stroke: #32323a; }
+        .card-accent { fill: #161926; stroke: #5259a8; }
+        .eyebrow { fill: #8a8a96; }
+        .title { fill: #f4f4f5; }
+        .sub { fill: #a1a1aa; }
+        .sub-code { fill: #a1a1aa; }
+        .edge { stroke: #a1a1aa; }
+        .edge-return { stroke: #818cf8; }
+        .arrow { fill: #a1a1aa; }
+        .arrow-return { fill: #818cf8; }
+        .edge-label { fill: #e4e4e7; }
+        .edge-label-return { fill: #c7d2fe; }
+      }
+    </style>
+  </defs>
+
+  <!-- Outer container -->
+  <rect class="frame" x="1" y="1" width="638" height="246" rx="12" stroke-width="1" />
+
+  <!-- Subtle grouping band for agent-side execution (drawn before arrows so vertical arrow stays crisp on top) -->
+  <rect class="band" x="12" y="136" width="616" height="98" rx="10" stroke-width="1" />
+
+  <!-- Top row: Agent starts Apply <-> OpenSpec CLI -->
+  <rect class="card" x="20" y="20" width="174" height="74" rx="10" stroke-width="1.25" />
+  <text class="eyebrow" x="107" y="43" text-anchor="middle">AGENT</text>
+  <text class="title" x="107" y="68" text-anchor="middle">Starts Apply</text>
+
+  <!-- Request arrow: Agent -> OpenSpec CLI -->
+  <line class="edge" x1="194" y1="43" x2="438" y2="43" />
+  <polygon class="arrow" points="445,43 436,38 436,48" />
+  <text class="edge-label" x="320" y="34" text-anchor="middle">openspec instructions apply</text>
+
+  <!-- Response arrow: OpenSpec CLI -> Agent -->
+  <line class="edge-return" x1="446" y1="72" x2="202" y2="72" />
+  <polygon class="arrow-return" points="195,72 204,67 204,77" />
+  <text class="edge-label-return" x="320" y="90" text-anchor="middle">workflow + lifecycle</text>
+
+  <!-- OpenSpec CLI card -->
+  <rect class="card" x="446" y="20" width="174" height="74" rx="10" stroke-width="1.25" />
+  <text class="eyebrow" x="533" y="43" text-anchor="middle">OPENSPEC CLI</text>
+  <text class="title" x="533" y="66" text-anchor="middle">Returns data only</text>
+  <text class="sub" x="533" y="84" text-anchor="middle">Runs nothing</text>
+
+  <!-- Vertical flow arrow down from Agent into Step 1 -->
+  <line class="edge" x1="107" y1="94" x2="107" y2="143" />
+  <polygon class="arrow" points="107,150 102,141 112,141" />
+
+  <!-- Step 1: Implement change -->
+  <rect class="card" x="20" y="151" width="174" height="74" rx="10" stroke-width="1.25" />
+  <text class="eyebrow" x="107" y="173" text-anchor="middle">1 · WORK</text>
+  <text class="title" x="107" y="198" text-anchor="middle">Implement change</text>
+
+  <!-- Step 1 -> Step 2 -->
+  <line class="edge" x1="194" y1="188" x2="225" y2="188" />
+  <polygon class="arrow" points="232,188 223,183 223,193" />
+
+  <!-- Step 2: Reach completion -->
+  <rect class="card" x="233" y="151" width="174" height="74" rx="10" stroke-width="1.25" />
+  <text class="eyebrow" x="320" y="173" text-anchor="middle">2 · CHECKPOINT</text>
+  <text class="title" x="320" y="195" text-anchor="middle">Reach completion</text>
+  <text class="sub-code" x="320" y="213" text-anchor="middle">change.apply.completed</text>
+
+  <!-- Step 2 -> Step 3 -->
+  <line class="edge" x1="407" y1="188" x2="438" y2="188" />
+  <polygon class="arrow" points="445,188 436,183 436,193" />
+
+  <!-- Step 3: Agent runs pnpm test -->
+  <rect class="card-accent" x="446" y="151" width="174" height="74" rx="10" stroke-width="1.25" />
+  <text class="eyebrow" x="533" y="173" text-anchor="middle">3 · ACTION</text>
+  <text class="title" x="533" y="195" text-anchor="middle">Agent runs pnpm test</text>
+  <text class="sub" x="533" y="213" text-anchor="middle">Using its own tools</text>
+</svg>

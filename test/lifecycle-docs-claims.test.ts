@@ -72,7 +72,7 @@ function snippetWith(page: string, ...actionIds: string[]): string {
   return matches[0].body;
 }
 
-const GUIDE_EXAMPLE = () => snippetWith(PAGES.guide, 'check-linear-requirements');
+const GUIDE_EXAMPLE = () => snippetWith(PAGES.guide, 'run-tests');
 const REFERENCE_EXAMPLE = () => snippetWith(PAGES.configYaml, 'check-requirements');
 
 // The `openspec lifecycle actions --json` listing a snippet should produce:
@@ -164,15 +164,43 @@ describe('lifecycle documentation', () => {
     expect(config).toMatchObject({ id: 'lifecycle', valid: true, issues: [] });
   });
 
+  it('shows the real lifecycle response for the guide example in What your agent receives', async () => {
+    const dir = project(GUIDE_EXAMPLE());
+    const created = await run(['new', 'change', 'add-rate-limit'], dir);
+    expect(created.exitCode, created.stdout + created.stderr).toBe(0);
+
+    const apply = await run(['instructions', 'apply', '--change', 'add-rate-limit', '--json'], dir);
+    expect(apply.exitCode, apply.stdout + apply.stderr).toBe(0);
+    const { lifecycle } = JSON.parse(apply.stdout);
+    const shown = JSON.parse(
+      fenceStartingWith(section(GUIDE, '## What your agent receives'), '{\n  "lifecycle": {')
+    ).lifecycle;
+
+    expect(Object.keys(lifecycle)).toEqual(Object.keys(shown));
+    expect(lifecycle.completed).toEqual(shown.completed);
+    expect(typeof lifecycle.handling).toBe('string');
+    expect(lifecycle.handling.length).toBeGreaterThan(0);
+  });
+
   it('documents every built-in hook in the guide and the config reference', () => {
     const guideHooks = [
-      ...section(GUIDE, '### When actions run').matchAll(/^\| `([a-z.]+)` \|/gm),
+      ...section(GUIDE, '## When actions run').matchAll(/^\| `([a-z.]+)` \|/gm),
     ].map((match) => match[1]);
     expect(guideHooks).toEqual([...LIFECYCLE_HOOKS]);
 
     const reference = readPage(PAGES.configYaml);
     for (const hook of LIFECYCLE_HOOKS) {
       expect(reference).toContain(`\`${hook}\``);
+    }
+  });
+
+  it('references existing diagram assets in the guide', () => {
+    const diagramRefs = [...GUIDE.matchAll(/!\[[^\]]+\]\(\.\.\/(diagrams\/[^)]+)\)/g)].map(
+      (match) => match[1]
+    );
+    expect(diagramRefs.length).toBeGreaterThan(0);
+    for (const ref of diagramRefs) {
+      expect(fs.existsSync(path.join(REPO_ROOT, 'docs-lab', ref)), ref).toBe(true);
     }
   });
 
