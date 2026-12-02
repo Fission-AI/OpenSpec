@@ -45,3 +45,10 @@ overrides:
   # all pin ^10.x); never in the published CLI. Remove once those ranges allow
   # >=11.0.1 (check: pnpm why minimatch).
   minimatch@<11.0.1: '>=11.0.1'
+  # GHSA-25mm-r35j-6hgm, GHSA-7c32-79xj-j3jp and 18 more node-tar advisories:
+  # symlink escapes, PAX header injection and extraction hangs, all open in every
+  # 7.x. Transitive via skills, which asks for ^7.5.22 and calls only `tar.x`. 8.x
+  # is a new API, so test skills' archive extraction when raising this. This fixes
+  # the lockfile only: an npm install of the CLI still gets skills' own 7.x range.
+  # Remove once skills depends on tar >=8.0.2 (check: pnpm why tar).
+  tar@<8.0.2: '>=8.0.2 <9'
