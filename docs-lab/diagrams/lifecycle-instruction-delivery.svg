@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 248" width="640" height="248" role="img" aria-labelledby="delivery-title delivery-desc">
   <title id="delivery-title">Lifecycle action instruction delivery and execution</title>
-  <desc id="delivery-desc">When the agent starts Apply, it runs openspec instructions apply and the OpenSpec CLI returns workflow instructions plus configured lifecycle actions without executing anything. Inside the same session, the agent implements the change, reaches change.apply.completed, and runs pnpm test using its own tools.</desc>
+  <desc id="delivery-desc">When the agent starts Apply, it runs openspec instructions apply and the OpenSpec CLI returns workflow instructions plus configured lifecycle actions without executing the actions. Inside the same session, the agent implements the change, reaches change.apply.completed, and runs pnpm test using its own tools.</desc>
   <defs>
     <style>
       .frame { fill: #fafafa; stroke: #dcdce0; }
@@ -61,8 +61,8 @@
   <!-- OpenSpec CLI card -->
   <rect class="card" x="446" y="20" width="174" height="74" rx="10" stroke-width="1.25" />
   <text class="eyebrow" x="533" y="43" text-anchor="middle">OPENSPEC CLI</text>
-  <text class="title" x="533" y="66" text-anchor="middle">Returns data only</text>
-  <text class="sub" x="533" y="84" text-anchor="middle">Runs nothing</text>
+  <text class="title" x="533" y="66" text-anchor="middle">Returns instructions</text>
+  <text class="sub" x="533" y="84" text-anchor="middle">Does not execute actions</text>
 
   <!-- Vertical flow arrow down from Agent into Step 1 -->
   <line class="edge" x1="107" y1="94" x2="107" y2="143" />

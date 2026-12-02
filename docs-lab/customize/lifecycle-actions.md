@@ -14,7 +14,7 @@ Define an action once, then choose when and how your agent runs it.
 | --- | --- |
 | **Action** | What the agent should do. |
 | **Hook** | A named checkpoint in the workflow. |
-| **Trigger** | Connects an action to a hook. |
+| **Trigger** | Specifies which action to run at a hook and in which mode. |
 | **Mode** | Whether the agent runs the action automatically or asks first. |
 
 ## Run your first check
@@ -63,7 +63,7 @@ openspec instructions apply --change add-rate-limit --json
 
 OpenSpec resolves the configured actions and includes them in the response alongside the normal workflow instructions.
 
-![Instruction delivery flow: when the agent starts Apply it runs openspec instructions apply, the OpenSpec CLI returns workflow and lifecycle instructions without running anything, and later in the same session the agent implements the change, reaches change.apply.completed, and runs pnpm test using its own tools](../diagrams/lifecycle-instruction-delivery.svg)
+![Instruction delivery flow: when the agent starts Apply it runs openspec instructions apply, the OpenSpec CLI returns workflow and lifecycle instructions without executing the actions, and later in the same session the agent implements the change, reaches change.apply.completed, and runs pnpm test using its own tools](../diagrams/lifecycle-instruction-delivery.svg)
 
 The lifecycle portion of the response for the example above looks like this:
 
@@ -83,7 +83,7 @@ The lifecycle portion of the response for the example above looks like this:
 }
 ```
 
-The response is shown in part, with the handling instructions abbreviated. Your agent uses those instructions to decide when to carry out each action and whether to run it automatically or ask first. It runs the action using its existing context, tools, permissions, and integrations; the CLI itself runs nothing.
+The response is shown in part, with the handling instructions abbreviated. OpenSpec resolves the actions. Your agent executes them at the specified checkpoints, using its existing context, tools, permissions, and integrations.
 
 Create and Archive follow the same delivery pattern through their own instruction commands. See the [CLI reference](../reference/cli.md#openspec-instructions) for the full contract.
 
@@ -111,7 +111,9 @@ Creating a change is not the same as completing its plan. To check the plan befo
 
 With `suggest`, your agent might ask, "Run project tests before continuing?" If you accept, it runs the action. If you decline, it skips the action and continues. The title and optional description help you decide.
 
-With `auto`, the agent can still ask questions when the action needs your input. Both modes respect the agent's normal tool permissions. Mode controls whether an action runs, not how its results are handled.
+With `auto`, the agent can still ask questions when the action needs your input. Both modes respect the agent's normal tool permissions.
+
+Use `mode` to decide whether the agent asks before running an action. Use the action's `instructions` to decide what happens when it finds a problem.
 
 You can attach an action to several hooks or run several actions at the same hook. Actions at a hook run in trigger order.
 
@@ -138,18 +140,16 @@ Include the issue URL in the change's proposal so your agent can find it. These 
 
 ## Choosing the right configuration
 
-Use [project configuration](project-config.md) to decide what your agent knows, how it plans, how it works, and what it does at a checkpoint.
+Use [project configuration](project-config.md) to shape what your agent knows and how it works.
 
-| Field | Use it to… | Example |
+| Configuration | What it controls | Example |
 | --- | --- | --- |
-| `context` | Share project knowledge | We use Playwright for browser tests. |
-| `rules.proposal` | Shape proposals | Include success criteria and non-goals. |
-| `rules.design` | Shape designs | Describe how the behavior will be tested. |
-| `rules.tasks` | Shape task lists | Include testing tasks for new behavior. |
-| `operations.apply.guidance` | Guide implementation | Write and run tests as you implement each task. |
-| `lifecycle` | Run a distinct job at a checkpoint | After implementation, exercise the acceptance scenarios and report gaps. |
+| `context` | What the agent knows | We use Playwright for browser tests. |
+| `rules` | How an artifact is written | Include testing tasks in `tasks.md`. |
+| `operations` | How an operation is carried out | Write and run tests as you implement. |
+| `lifecycle` | What to do at a checkpoint | Exercise acceptance scenarios after implementation. |
 
-If you want to change how the agent writes an artifact or performs an operation, use rules or operation guidance. If you want a separate check or task to happen at a particular checkpoint, use a lifecycle action.
+These can work together. Use rules to plan testing work, operation guidance to test throughout implementation, and a lifecycle action to verify behavior once implementation finishes.
 
 ## Writing effective actions
 
