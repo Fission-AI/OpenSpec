@@ -67,7 +67,7 @@ Four fields shape what the agent receives. Each field's exact contract (types, l
 | `context` | Instructions the agent always receives | Everything: every artifact, `apply`, `archive` |
 | `rules` | Extra instructions for one artifact | Only that artifact's creation |
 | `operations` | Guidance for how a workflow step is carried out | Only `apply` and `archive` |
-| `lifecycle` | Run custom actions at workflow checkpoints. See [Lifecycle actions](lifecycle-actions.md). | Only the hooks you attach actions to: creating a change, `apply`, `archive`, or a `custom.` hook your own skills read |
+| `lifecycle` | Add reusable, discrete actions at specific checkpoints. See [Lifecycle actions](lifecycle-actions.md). | Initial instructions for `create`, `apply`, and `archive` when actions match their hooks; custom hooks your own workflow retrieves |
 
 config.yaml's other fields (`schema`, `store`, `references`) select which schema and which OpenSpec root a project uses. The contract page covers them.
 

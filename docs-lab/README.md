@@ -117,7 +117,7 @@ the page or rewriting the goal in both places, never letting them drift.
 | [Overview](customize/overview.md) | Your options for customizing OpenSpec. |
 | [Profiles](customize/profiles.md) | Choose which workflows are installed. |
 | [Project configuration](customize/project-config.md) | Make the workflows plan changes the way you want with a few lines in config.yaml. |
-| [Lifecycle actions](customize/lifecycle-actions.md) | Run custom checks and other actions at key points in your OpenSpec workflow. |
+| [Lifecycle actions](customize/lifecycle-actions.md) | Add reusable actions at key checkpoints in your OpenSpec workflow. |
 | [Schemas](customize/schemas.md) | Change what OpenSpec produces: the artifacts, their order, and their templates. |
 
 ### Multi-repo (beta): plan across repository boundaries

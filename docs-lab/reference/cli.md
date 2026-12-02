@@ -1450,9 +1450,9 @@ Each action carries `id`, `mode`, `title`, `instructions`, and `description` whe
     {
       "id": "check-requirements",
       "mode": "suggest",
-      "title": "Check requirements before implementation",
-      "description": "Flag conflicts, ambiguity, and missing scenarios before editing code.",
-      "instructions": "Read the change's planning artifacts.\n..."
+      "title": "Check linked requirements before implementation",
+      "description": "Flag missing or conflicting requirements from the linked issue.",
+      "instructions": "Read the change's planning artifacts and its linked issue.\n..."
     }
   ],
   "handling": "..."
@@ -1504,8 +1504,8 @@ Without `--at`, each hook that has a trigger, in the order its first trigger app
 Lifecycle actions (/Users/you/projects/my-app)
 
 change.apply.before
-  1. check-requirements (suggest): Check requirements before implementation
-     Flag conflicts, ambiguity, and missing scenarios before editing code.
+  1. check-requirements (suggest): Check linked requirements before implementation
+     Flag missing or conflicting requirements from the linked issue.
 
 Show one hook with its instructions: openspec lifecycle actions --at <hook>
 ```
@@ -1525,9 +1525,9 @@ With `--at`, the text form adds each action's instructions as `|` lines. A valid
     {
       "id": "check-requirements",
       "mode": "suggest",
-      "title": "Check requirements before implementation",
-      "description": "Flag conflicts, ambiguity, and missing scenarios before editing code.",
-      "instructions": "Read the change's planning artifacts.\n..."
+      "title": "Check linked requirements before implementation",
+      "description": "Flag missing or conflicting requirements from the linked issue.",
+      "instructions": "Read the change's planning artifacts and its linked issue.\n..."
     }
   ]
 }

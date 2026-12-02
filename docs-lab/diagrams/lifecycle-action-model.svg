@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 176" width="640" height="176" role="img" aria-labelledby="model-title model-desc">
   <title id="model-title">Lifecycle action configuration model</title>
-  <desc id="model-desc">A Trigger with mode: auto sits between a Hook (change.apply.completed) and an Action (run-tests: Run pnpm test). An arrow labeled on points from Trigger to Hook, and an arrow labeled action points from Trigger to Action.</desc>
+  <desc id="model-desc">A Trigger with mode: auto sits between a Hook (change.apply.before) and an Action (start-issue: Mark issue as In Progress). An arrow labeled on points from Trigger to Hook, and an arrow labeled action points from Trigger to Action.</desc>
   <defs>
     <style>
       .frame { fill: #fafafa; stroke: #dcdce0; }
@@ -35,31 +35,31 @@
   <rect class="frame" x="1" y="1" width="638" height="174" rx="12" stroke-width="1" />
 
   <!-- Hook card -->
-  <rect class="card" x="16" y="30" width="202" height="116" rx="10" stroke-width="1.25" />
-  <text class="eyebrow" x="117" y="56" text-anchor="middle">HOOK</text>
-  <text class="code" x="117" y="92" text-anchor="middle">change.apply.completed</text>
-  <text class="sub" x="117" y="122" text-anchor="middle">Named checkpoint</text>
+  <rect class="card" x="16" y="30" width="188" height="116" rx="10" stroke-width="1.25" />
+  <text class="eyebrow" x="110" y="56" text-anchor="middle">HOOK</text>
+  <text class="code" x="110" y="92" text-anchor="middle">change.apply.before</text>
+  <text class="sub" x="110" y="122" text-anchor="middle">Named checkpoint</text>
 
   <!-- Left arrow: Trigger -> Hook (on) -->
-  <line class="edge" x1="272" y1="88" x2="226" y2="88" />
-  <polygon class="arrow" points="219,88 228,83 228,93" />
-  <text class="edge-label" x="246" y="77" text-anchor="middle">on</text>
+  <line class="edge" x1="256" y1="88" x2="212" y2="88" />
+  <polygon class="arrow" points="205,88 214,83 214,93" />
+  <text class="edge-label" x="231" y="77" text-anchor="middle">on</text>
 
   <!-- Trigger card -->
-  <rect class="card-accent" x="272" y="30" width="124" height="116" rx="10" stroke-width="1.25" />
-  <text class="eyebrow" x="334" y="56" text-anchor="middle">TRIGGER</text>
-  <rect class="pill" x="285" y="72" width="98" height="30" rx="6" stroke-width="1" />
-  <text class="code pill-text" x="334" y="91.5" text-anchor="middle">mode: auto</text>
-  <text class="sub" x="334" y="122" text-anchor="middle">Connects both</text>
+  <rect class="card-accent" x="256" y="30" width="124" height="116" rx="10" stroke-width="1.25" />
+  <text class="eyebrow" x="318" y="56" text-anchor="middle">TRIGGER</text>
+  <rect class="pill" x="269" y="72" width="98" height="30" rx="6" stroke-width="1" />
+  <text class="code pill-text" x="318" y="91.5" text-anchor="middle">mode: auto</text>
+  <text class="sub" x="318" y="122" text-anchor="middle">Connects both</text>
 
   <!-- Right arrow: Trigger -> Action (action) -->
-  <line class="edge" x1="396" y1="88" x2="450" y2="88" />
-  <polygon class="arrow" points="457,88 448,83 448,93" />
-  <text class="edge-label" x="426" y="77" text-anchor="middle">action</text>
+  <line class="edge" x1="380" y1="88" x2="428" y2="88" />
+  <polygon class="arrow" points="435,88 426,83 426,93" />
+  <text class="edge-label" x="408" y="77" text-anchor="middle">action</text>
 
   <!-- Action card -->
-  <rect class="card" x="458" y="30" width="166" height="116" rx="10" stroke-width="1.25" />
-  <text class="eyebrow" x="541" y="56" text-anchor="middle">ACTION</text>
-  <text class="code" x="541" y="92" text-anchor="middle">run-tests</text>
-  <text class="sub" x="541" y="122" text-anchor="middle">Run pnpm test</text>
+  <rect class="card" x="436" y="30" width="188" height="116" rx="10" stroke-width="1.25" />
+  <text class="eyebrow" x="530" y="56" text-anchor="middle">ACTION</text>
+  <text class="code" x="530" y="92" text-anchor="middle">start-issue</text>
+  <text class="sub" x="530" y="122" text-anchor="middle">Mark issue as In Progress</text>
 </svg>

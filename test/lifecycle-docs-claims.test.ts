@@ -72,7 +72,7 @@ function snippetWith(page: string, ...actionIds: string[]): string {
   return matches[0].body;
 }
 
-const GUIDE_EXAMPLE = () => snippetWith(PAGES.guide, 'run-tests');
+const GUIDE_EXAMPLE = () => snippetWith(PAGES.guide, 'start-issue');
 const REFERENCE_EXAMPLE = () => snippetWith(PAGES.configYaml, 'check-requirements');
 
 // The `openspec lifecycle actions --json` listing a snippet should produce:
@@ -177,7 +177,7 @@ describe('lifecycle documentation', () => {
     ).lifecycle;
 
     expect(Object.keys(lifecycle)).toEqual(Object.keys(shown));
-    expect(lifecycle.completed).toEqual(shown.completed);
+    expect(lifecycle.before).toEqual(shown.before);
     expect(typeof lifecycle.handling).toBe('string');
     expect(lifecycle.handling.length).toBeGreaterThan(0);
   });

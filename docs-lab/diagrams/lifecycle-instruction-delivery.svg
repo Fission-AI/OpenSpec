@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 248" width="640" height="248" role="img" aria-labelledby="delivery-title delivery-desc">
   <title id="delivery-title">Lifecycle action instruction delivery and execution</title>
-  <desc id="delivery-desc">When the agent starts Apply, it runs openspec instructions apply and the OpenSpec CLI returns workflow instructions plus configured lifecycle actions without executing the actions. Inside the same session, the agent implements the change, reaches change.apply.completed, and runs pnpm test using its own tools.</desc>
+  <desc id="delivery-desc">When the agent starts Apply, it runs openspec instructions apply and the OpenSpec CLI returns workflow instructions plus configured lifecycle actions without executing the actions. Inside the same session, the agent reaches change.apply.before, updates the linked issue using its own tools, and then implements the change.</desc>
   <defs>
     <style>
       .frame { fill: #fafafa; stroke: #dcdce0; }
@@ -68,28 +68,29 @@
   <line class="edge" x1="107" y1="94" x2="107" y2="143" />
   <polygon class="arrow" points="107,150 102,141 112,141" />
 
-  <!-- Step 1: Implement change -->
+  <!-- Step 1: Reach checkpoint before edits -->
   <rect class="card" x="20" y="151" width="174" height="74" rx="10" stroke-width="1.25" />
-  <text class="eyebrow" x="107" y="173" text-anchor="middle">1 · WORK</text>
-  <text class="title" x="107" y="198" text-anchor="middle">Implement change</text>
+  <text class="eyebrow" x="107" y="173" text-anchor="middle">1 · CHECKPOINT</text>
+  <text class="title" x="107" y="195" text-anchor="middle">Before edits begin</text>
+  <text class="sub-code" x="107" y="213" text-anchor="middle">change.apply.before</text>
 
   <!-- Step 1 -> Step 2 -->
   <line class="edge" x1="194" y1="188" x2="225" y2="188" />
   <polygon class="arrow" points="232,188 223,183 223,193" />
 
-  <!-- Step 2: Reach completion -->
-  <rect class="card" x="233" y="151" width="174" height="74" rx="10" stroke-width="1.25" />
-  <text class="eyebrow" x="320" y="173" text-anchor="middle">2 · CHECKPOINT</text>
-  <text class="title" x="320" y="195" text-anchor="middle">Reach completion</text>
-  <text class="sub-code" x="320" y="213" text-anchor="middle">change.apply.completed</text>
+  <!-- Step 2: Agent updates linked issue -->
+  <rect class="card-accent" x="233" y="151" width="174" height="74" rx="10" stroke-width="1.25" />
+  <text class="eyebrow" x="320" y="173" text-anchor="middle">2 · ACTION</text>
+  <text class="title" x="320" y="195" text-anchor="middle">Agent updates issue</text>
+  <text class="sub" x="320" y="213" text-anchor="middle">Using its own tools</text>
 
   <!-- Step 2 -> Step 3 -->
   <line class="edge" x1="407" y1="188" x2="438" y2="188" />
   <polygon class="arrow" points="445,188 436,183 436,193" />
 
-  <!-- Step 3: Agent runs pnpm test -->
-  <rect class="card-accent" x="446" y="151" width="174" height="74" rx="10" stroke-width="1.25" />
-  <text class="eyebrow" x="533" y="173" text-anchor="middle">3 · ACTION</text>
-  <text class="title" x="533" y="195" text-anchor="middle">Agent runs pnpm test</text>
-  <text class="sub" x="533" y="213" text-anchor="middle">Using its own tools</text>
+  <!-- Step 3: Implement change -->
+  <rect class="card" x="446" y="151" width="174" height="74" rx="10" stroke-width="1.25" />
+  <text class="eyebrow" x="533" y="173" text-anchor="middle">3 · WORK</text>
+  <text class="title" x="533" y="195" text-anchor="middle">Implement change</text>
+  <text class="sub" x="533" y="213" text-anchor="middle">Same agent session</text>
 </svg>

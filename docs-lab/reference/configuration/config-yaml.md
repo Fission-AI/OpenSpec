@@ -85,11 +85,13 @@ Named agent actions (`actions`) and the hooks they attach to (`triggers`). OpenS
 lifecycle:
   actions:
     check-requirements:
-      title: Check requirements before implementation
-      description: Flag conflicts, ambiguity, and missing scenarios before editing code.
+      title: Check linked requirements before implementation
+      description: Flag missing or conflicting requirements from the linked issue.
       instructions: |
-        Read the change's planning artifacts.
-        Report conflicting requirements, ambiguity, and missing scenarios.
+        Read the change's planning artifacts and its linked issue.
+        If no issue is linked, skip this action.
+        Report missing or conflicting requirements and ask how to proceed.
+        If the issue cannot be accessed, report that limitation.
   triggers:
     - on: change.apply.before
       action: check-requirements
