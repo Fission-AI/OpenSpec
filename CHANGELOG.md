@@ -1,5 +1,43 @@
 # @fission-ai/openspec
 
+## 2.3.0
+
+### Minor Changes
+
+- [#2333](https://github.com/Fission-AI/OpenSpec/pull/2333) [`5ef1c35`](https://github.com/Fission-AI/OpenSpec/commit/5ef1c351f2e66fff6a15a39d61b352746afd57b0) Thanks [@TabishB](https://github.com/TabishB)! - Run custom actions before and after creating a change in any OpenSpec workflow that creates changes. The new `change.create.completed` hook runs as soon as the change exists, before planning artifacts are written. Continuing an existing change skips both creation hooks.
+  
+  Onboard follows Apply during implementation. Cancelling a single Archive skips its before actions. Run `openspec update` after upgrading to refresh your installed skills.
+
+- [#2305](https://github.com/Fission-AI/OpenSpec/pull/2305) [`dff0188`](https://github.com/Fission-AI/OpenSpec/commit/dff0188f8bfb526cd19390331fc3dfb10381fb88) Thanks [@TabishB](https://github.com/TabishB)! - Lifecycle actions (foundation): declare named agent instructions under `lifecycle:` in `openspec/config.yaml` and attach them to workflow hooks (`change.create.before`, `change.apply.before`, `change.apply.completed`, `change.archive.before`, `change.archive.completed`, or your own `custom.*` hooks) with a `suggest` or `auto` mode. OpenSpec only resolves which actions apply. Your agent handles them.
+  
+  Run `openspec lifecycle actions` to see what is configured, or `openspec lifecycle actions --at <hook> --json` from a custom skill or orchestrator. `openspec instructions create|apply|archive --json` now return the matching actions in an optional `lifecycle` field, and `openspec validate --all` checks the `lifecycle:` block. Projects without `lifecycle:` see no change, and an invalid `lifecycle:` block never blocks other commands.
+
+- [#2306](https://github.com/Fission-AI/OpenSpec/pull/2306) [`cd541a0`](https://github.com/Fission-AI/OpenSpec/commit/cd541a0ca084522f178e95e18ba250b21fb3a7f7) Thanks [@TabishB](https://github.com/TabishB)! - Lifecycle actions (Apply checkpoints): the Apply skill and `/opsx:apply` now handle `change.apply.before` actions once before editing code, and `change.apply.completed` actions when Apply finishes implementing (when tracked tasks reach `all_done`, or when implementation finishes without pausing on schemas without task tracking). Actions arrive on Apply's existing `openspec instructions apply` read, so projects without lifecycle triggers see no extra CLI calls. Verify ignores them. Run `openspec update` to refresh installed skills.
+
+- [#2307](https://github.com/Fission-AI/OpenSpec/pull/2307) [`c56078d`](https://github.com/Fission-AI/OpenSpec/commit/c56078dc268933df5675017d4f9628b1aee609dd) Thanks [@TabishB](https://github.com/TabishB)! - Lifecycle actions (Create and Archive checkpoints): propose and new (skills and `/opsx:propose`, `/opsx:new`) handle `change.create.before` actions before creating a change, and archive and bulk-archive handle `change.archive.before` before syncing specs or moving each change and `change.archive.completed` after each change moves to the archive. Propose now takes project context from `openspec instructions create` instead of reading `config.yaml`, and new uses that read as its project check, so projects without lifecycle triggers see no extra CLI calls. `openspec instructions create` now reports a missing OpenSpec root instead of resolving an implicit one. Run `openspec update` to refresh installed skills.
+
+### Patch Changes
+
+- [#2326](https://github.com/Fission-AI/OpenSpec/pull/2326) [`2e45309`](https://github.com/Fission-AI/OpenSpec/commit/2e4530942fc7f252e38bd03ff28c7e0b830aeb3c) Thanks [@TabishB](https://github.com/TabishB)! - Fixed a regression where the update skill recommended `openspec archive` instead of the archive workflow. The CLI can reject spec changes that the archive skill can reconcile.
+  
+  Deterministic spec merging in `openspec archive` is now in maintenance mode. We'll continue fixing bugs, but don't plan to add new merge features. Existing workflows remain supported and require no changes.
+  
+  See [#2033](https://github.com/Fission-AI/OpenSpec/issues/2033) for our future direction.
+
+- [#2338](https://github.com/Fission-AI/OpenSpec/pull/2338) [`a7b03e9`](https://github.com/Fission-AI/OpenSpec/commit/a7b03e92479017589765907c5570360f68fa5031) Thanks [@TabishB](https://github.com/TabishB)! - Updated `cross-spawn` to 7.1.2, which fixes a command injection advisory on Windows ([GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m)).
+
+- [#2328](https://github.com/Fission-AI/OpenSpec/pull/2328) [`7b4b1d3`](https://github.com/Fission-AI/OpenSpec/commit/7b4b1d3b73d2c2c897b8245333b4954d3ed88192) Thanks [@TabishB](https://github.com/TabishB)! - When `/openspec` needs a skill you haven't installed, it now tells you how to add it instead of trying to perform the workflow another way.
+  
+  Requests with multiple steps run in order and stop at the first missing skill, preserving any work already completed.
+  
+  Onboarding now uses the same archive workflow as regular changes and accurately summarizes what was completed.
+  
+  Run `openspec update` to get the latest skill instructions. CLI commands and profiles remain unchanged.
+
+- [#2332](https://github.com/Fission-AI/OpenSpec/pull/2332) [`0671026`](https://github.com/Fission-AI/OpenSpec/commit/0671026bfce6d03f511d7efbf375bd54692bf397) Thanks [@TabishB](https://github.com/TabishB)! - ### Bug Fixes
+  
+  - **`openspec update` no longer changes global skills when run in a project with its own skills.** To update global skills, run `openspec update` outside that project.
+
 ## 2.2.0
 
 ### Minor Changes
