@@ -1,0 +1,65 @@
+$ openspec status --change shorter-sessions
+- Loading change status...
+Change: shorter-sessions
+Schema: spec-driven
+Change root: <lab>/app/openspec/changes/shorter-sessions
+Progress: 3/4 artifacts complete
+
+[x] proposal
+[x] specs
+[ ] design
+[x] tasks
+
+Next: openspec instructions design --change "shorter-sessions" --json
+$ openspec validate shorter-sessions
+Change 'shorter-sessions' is valid
+$ openspec instructions apply --change shorter-sessions
+- Generating apply instructions...
+## Apply: shorter-sessions
+Schema: spec-driven
+
+### Context Files
+- proposal: <lab>/app/openspec/changes/shorter-sessions/proposal.md
+- specs: <lab>/app/openspec/changes/shorter-sessions/specs/auth/spec.md
+- tasks: <lab>/app/openspec/changes/shorter-sessions/tasks.md
+
+### Progress
+1/1 complete ✓
+
+### Tasks
+- [x] 1.1 Change SESSION_DAYS
+
+### Instruction
+All tracked tasks are complete.
+Review or verify the change as appropriate before archiving.
+
+No project context or operation guidance configured.
+$ openspec archive shorter-sessions --yes
+Task status: ✓ Complete
+
+Specs to update:
+  auth: update
+Applying changes to openspec/specs/auth/spec.md:
+  ~ 1 modified
+Totals: + 0, ~ 1, - 0, → 0
+Specs updated successfully.
+Change 'shorter-sessions' archived as '2026-12-03-shorter-sessions'.
+
+=== One PR carries code, spec and the archived change
+$ git diff --stat main..HEAD
+ .../changes/archive/2026-12-03-shorter-sessions/.openspec.yaml    | 2 ++
+ openspec/changes/archive/2026-12-03-shorter-sessions/proposal.md  | 5 +++++
+ .../archive/2026-12-03-shorter-sessions/specs/auth/spec.md        | 8 ++++++++
+ openspec/changes/archive/2026-12-03-shorter-sessions/tasks.md     | 2 ++
+ openspec/specs/auth/spec.md                                       | 4 ++--
+ src/session.js                                                    | 2 +-
+ 6 files changed, 20 insertions(+), 3 deletions(-)
+$ find openspec -type f
+openspec/specs/auth/spec.md
+openspec/specs/.gitkeep
+openspec/changes/archive/.gitkeep
+openspec/changes/archive/2026-12-03-shorter-sessions/.openspec.yaml
+openspec/changes/archive/2026-12-03-shorter-sessions/specs/auth/spec.md
+openspec/changes/archive/2026-12-03-shorter-sessions/tasks.md
+openspec/changes/archive/2026-12-03-shorter-sessions/proposal.md
+openspec/config.yaml

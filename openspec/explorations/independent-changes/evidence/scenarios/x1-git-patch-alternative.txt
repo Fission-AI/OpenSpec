@@ -1,0 +1,9 @@
+
+=== The owner applies patch A, then patch B, to the same spec
+$ git apply --3way <lab>/a.patch
+Applied patch to 'openspec/specs/auth/spec.md' cleanly.
+$ git apply --3way <lab>/b.patch
+Applied patch to 'openspec/specs/auth/spec.md' with conflicts.
+U openspec/specs/auth/spec.md
+$ git status --short
+UU openspec/specs/auth/spec.md

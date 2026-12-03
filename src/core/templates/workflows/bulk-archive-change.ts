@@ -7,6 +7,7 @@
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { SYNC_FALLBACK_SAFEGUARDS } from './archive-change.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
+import { REFERENCED_SPEC_UPDATES_GUIDANCE } from './referenced-spec-updates.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
 
 const BULK_ARCHIVE_BEFORE_CHECKPOINT =
@@ -38,6 +39,8 @@ This skill allows you to batch-archive changes, handling spec conflicts intellig
 ${STORE_SELECTION_GUIDANCE}
 
 ${PROJECT_ROOT_GUARD}
+
+${REFERENCED_SPEC_UPDATES_GUIDANCE}
 
 \`<capability-path>\` is the spec directory relative to \`specs/\` (for example, \`user-auth\` or \`identity/user-auth\`). Preserve the full path from each delta spec when resolving its main spec.
 
@@ -416,6 +419,8 @@ This skill allows you to batch-archive changes, handling spec conflicts intellig
 ${STORE_SELECTION_GUIDANCE}
 
 ${PROJECT_ROOT_GUARD}
+
+${REFERENCED_SPEC_UPDATES_GUIDANCE}
 
 \`<capability-path>\` is the spec directory relative to \`specs/\` (for example, \`user-auth\` or \`identity/user-auth\`). Preserve the full path from each delta spec when resolving its main spec.
 

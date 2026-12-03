@@ -1,0 +1,3 @@
+$ openspec archive shorter-sessions --yes
+Task status: ✓ Complete
+✖ Error: Change 'shorter-sessions' proposes spec updates that team-specs has not taken yet: auth (in team-specs) is pending. Run `openspec status --change shorter-sessions` for the next step, or archive with --skip-specs to drop the proposed updates.

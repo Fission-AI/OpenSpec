@@ -1,0 +1,68 @@
+
+=== Partial: a change proposes two updates; the owner has taken one so far
+$ openspec status --change sso-and-expiry
+- Loading change status...
+Change: sso-and-expiry
+Schema: spec-driven
+Change root: <lab>/web-app/openspec/changes/sso-and-expiry
+Progress: 3/4 artifacts complete
+
+[x] proposal
+[x] specs
+[ ] design
+[x] tasks
+
+Next: openspec instructions design --change "sso-and-expiry" --json
+
+Spec updates:
+  auth (in team-specs): pending, planned against 6e6a450
+    ~ Session expiry: pending
+    + Enterprise SSO login: accepted
+Next: Propose the pending updates to team-specs: in a team-specs checkout on its own branch, run: openspec sync <lab>/web-app/openspec/changes/sso-and-expiry
+
+=== Finishing the tasks does not make the shared spec say it: archive waits
+$ openspec archive sso-and-expiry --yes
+Task status: ✓ Complete
+✖ Error: Change 'sso-and-expiry' proposes spec updates that team-specs has not taken yet: auth (in team-specs) is pending. Run `openspec status --change sso-and-expiry` for the next step, or archive with --skip-specs to drop the proposed updates.
+
+=== The owner takes the rest; only the pending part is written
+$ openspec sync <lab>/web-app/openspec/changes/sso-and-expiry
+Updated from 'sso-and-expiry':
+  openspec/specs/auth/spec.md: ~1 modified
+
+Nothing is committed. Review with `git diff`, then commit and open a pull request the usual way.
+$ openspec archive sso-and-expiry --yes
+Task status: ✓ Complete
+Change 'sso-and-expiry' archived as '2026-12-03-sso-and-expiry'.
+
+=== Abandoned: a change that was never taken leaves the shared spec alone
+$ openspec status --change passwordless
+- Loading change status...
+Change: passwordless
+Schema: spec-driven
+Change root: <lab>/web-app/openspec/changes/passwordless
+Progress: 3/4 artifacts complete
+
+[x] proposal
+[x] specs
+[ ] design
+[x] tasks
+
+Next: openspec instructions design --change "passwordless" --json
+
+Spec updates:
+  auth (in team-specs): pending, planned against 0e7a6bf
+    - Password login: pending
+Next: Propose the pending updates to team-specs: in a team-specs checkout on its own branch, run: openspec sync <lab>/web-app/openspec/changes/passwordless
+(change folder deleted)
+$ git -C <lab>/team-specs status --short
+$ grep -c Requirement: Password login <lab>/team-specs/openspec/specs/auth/spec.md
+1
+
+=== Abandoned after the work shipped: archive keeps the history, drops the proposal
+$ openspec archive passwordless --yes --skip-specs
+Task status: ✓ Complete
+Skipping spec updates (--skip-specs flag provided).
+Change 'passwordless' archived as '2026-12-03-passwordless'.
+$ grep -c Requirement: Password login <lab>/team-specs/openspec/specs/auth/spec.md
+1

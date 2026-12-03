@@ -13,6 +13,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 
 import { makeStoreDiagnostic, type StoreDiagnostic } from './store/errors.js';
+import { describeCheckout } from './store/git.js';
 import {
   isValidStoreId,
   listStoreRegistryEntries,
@@ -34,6 +35,8 @@ export interface ReferenceIndexEntry {
   root?: string;
   specs?: ReferenceSpecEntry[];
   fetch?: string;
+  /** How a change proposes an update to one of this store's specs. */
+  propose?: string;
   status: StoreDiagnostic[];
 }
 
@@ -191,6 +194,33 @@ export function fetchRecipe(storeId: string): string {
   return `openspec show <spec-id> --type spec --store ${storeId}`;
 }
 
+/**
+ * The first line of a proposed update to a spec another root owns. It tells a
+ * reader who only has this file which document it is for, and names the
+ * revision it was written against so anyone with the owning repo can see what
+ * changed since.
+ */
+export function baseLine(reference: string, spec: string, revision: string): string {
+  return `<!-- Proposed update to openspec/specs/${spec}/spec.md in ${reference}, written against revision ${revision} -->`;
+}
+
+/**
+ * A change never edits a referenced root. It proposes: the update sits in the
+ * change, in a folder that names the root, and says which revision of the
+ * root it was written against. The read command is pinned to that same
+ * revision, so the text the update was written from and the revision it
+ * records cannot drift apart.
+ */
+export function proposeRecipe(id: string, root: string, revision?: string): string {
+  const where =
+    `keep the change in this repo and write the update as a delta inside the change's own folder, beside its proposal.md, at spec-updates/${id}/<spec-id>/spec.md ` +
+    `(not under specs/, which is only for this repo's own specs)`;
+  const base = revision
+    ? `. Read the spec with \`git -C ${root} show ${revision}:./openspec/specs/<spec-id>/spec.md\` and start the file with the line \`${baseLine(id, '<spec-id>', revision)}\``
+    : `. ${id} has no Git history here, so the file cannot say which revision it was written against`;
+  return `${where}${base}. Do not create the change in ${id}, restate the spec locally, or edit files in ${id}.`;
+}
+
 function specLine(spec: ReferenceSpecEntry): string {
   // Ids are raw directory names from cloned content; summaries are
   // sanitized at index time (collectSpecEntries).
@@ -323,6 +353,9 @@ function renderEntryLines(entry: ReferenceIndexEntry): string[] {
     if (entry.fetch) {
       lines.push(`  Fetch: ${entry.fetch}`);
     }
+    if (entry.propose) {
+      lines.push(`  To change behavior one of these specs describes: ${entry.propose}`);
+    }
     // Diagnostics on a resolved entry (e.g. truncation) render message
     // AND fix — an orphan fix line would hide that the list is partial.
     for (const diagnostic of entry.status) {
@@ -398,7 +431,7 @@ export async function assembleReferenceIndex(
   const resolvedRootPath = FileSystemUtils.canonicalizeExistingPath(input.resolvedRoot.path);
   const entries: ReferenceIndexEntry[] = [];
 
-  for (const { id, remote } of declarations) {
+  for (const { id, remote, path: declaredPath } of declarations) {
     // Registry-independent checks come first: an invalid id is an
     // invalid id (and a self-reference is omittable) even when the
     // registry is corrupt. The declared remote is only consulted after
@@ -421,7 +454,29 @@ export async function assembleReferenceIndex(
       continue; // Self-reference: meaningless, silently omitted.
     }
 
-    if (registryEntries === null) {
+    // A declared path names the root directly: another OpenSpec root in this
+    // repository, or a checkout beside it. It needs no registry entry and no
+    // store metadata, because the declaration itself says where the root is.
+    let canonicalRoot: string | undefined;
+    if (declaredPath !== undefined) {
+      const candidate = path.resolve(input.resolvedRoot.path, declaredPath);
+      if (!(await FileSystemUtils.directoryExists(path.join(candidate, 'openspec')))) {
+        entries.push({
+          store_id: id,
+          status: [
+            warning(
+              'reference_path_missing',
+              `Reference '${id}' points at ${declaredPath}, which has no openspec/ folder.`,
+              `Check the path of '${id}' under references in openspec/config.yaml.`
+            ),
+          ],
+        });
+        continue;
+      }
+      canonicalRoot = FileSystemUtils.canonicalizeExistingPath(candidate);
+    }
+
+    if (canonicalRoot === undefined && registryEntries === null) {
       entries.push({
         store_id: id,
         status: [
@@ -435,8 +490,9 @@ export async function assembleReferenceIndex(
       continue;
     }
 
-    const registryEntry = registryEntries.find((candidate) => candidate.id === id);
-    if (!registryEntry) {
+    const registryEntry =
+      canonicalRoot === undefined ? registryEntries?.find((candidate) => candidate.id === id) : undefined;
+    if (canonicalRoot === undefined && !registryEntry) {
       entries.push({
         store_id: id,
         status: [
@@ -450,44 +506,52 @@ export async function assembleReferenceIndex(
       continue;
     }
 
-    let inspection;
-    try {
-      const storeRoot = getStoreRootForBackend(registryEntry.backend);
-      inspection = await inspectRegisteredStore(id, storeRoot);
-    } catch (error) {
-      inspection = { kind: 'inspection_error' as const, error };
+    if (canonicalRoot === undefined) {
+      let inspection;
+      try {
+        const storeRoot = getStoreRootForBackend(registryEntry!.backend);
+        inspection = await inspectRegisteredStore(id, storeRoot);
+      } catch (error) {
+        inspection = { kind: 'inspection_error' as const, error };
+      }
+
+      if (inspection.kind !== 'ok') {
+        entries.push({
+          store_id: id,
+          status: [
+            warning(
+              'reference_root_unhealthy',
+              `Referenced store '${id}' is registered but not usable (${inspection.kind.replace(/_/g, ' ')}).`,
+              `Run: openspec store doctor ${id}`
+            ),
+          ],
+        });
+        continue;
+      }
+      canonicalRoot = inspection.canonicalRoot;
     }
 
-    if (inspection.kind !== 'ok') {
-      entries.push({
-        store_id: id,
-        status: [
-          warning(
-            'reference_root_unhealthy',
-            `Referenced store '${id}' is registered but not usable (${inspection.kind.replace(/_/g, ' ')}).`,
-            `Run: openspec store doctor ${id}`
-          ),
-        ],
-      });
-      continue;
-    }
-
-    if (inspection.canonicalRoot === resolvedRootPath) {
+    if (canonicalRoot === resolvedRootPath) {
       continue; // Self-reference by path: silently omitted.
     }
 
     if (!includeSpecs) {
       // Health mode: resolution facts only — no content, no budget.
-      entries.push({ store_id: id, root: inspection.canonicalRoot, status: [] });
+      entries.push({ store_id: id, root: canonicalRoot, status: [] });
       continue;
     }
 
-    const specs = await collectSpecEntries(inspection.canonicalRoot);
+    const specs = await collectSpecEntries(canonicalRoot);
     const entry: ReferenceIndexEntry = {
       store_id: id,
-      root: inspection.canonicalRoot,
+      root: canonicalRoot,
       specs,
-      fetch: fetchRecipe(id),
+      // `--store` only resolves registered stores; a root declared by path is read in place.
+      fetch:
+        declaredPath === undefined
+          ? fetchRecipe(id)
+          : `read ${path.join(canonicalRoot, 'openspec', 'specs', '<spec-id>', 'spec.md')}`,
+      propose: proposeRecipe(id, canonicalRoot, (await describeCheckout(canonicalRoot)).revision),
       status: [],
     };
 

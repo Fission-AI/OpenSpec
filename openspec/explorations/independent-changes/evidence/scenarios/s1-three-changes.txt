@@ -1,0 +1,90 @@
+
+=== 1. Three changes planned side by side. The shared spec repo has not been written to.
+$ openspec status --change add-sso
+Proposed updates to specs another root owns:
+  auth in team-specs (written against 0505b83)
+    read from your checkout of team-specs at 0505b83, branch main
+    + Enterprise SSO login: not in the spec
+Note: Nothing here writes to team-specs. The proposed updates stay in <lab>/wt-sso/openspec/changes/add-sso/spec-updates/team-specs, and whoever can write to team-specs takes them up from this change (its branch or pull request).
+$ git -C <lab>/team-specs status --short
+
+=== 2. The spec owner takes up SSO from its branch, in their own clone. No OpenSpec command is involved in the handover.
+$ git status --short
+?? openspec/changes/add-sso/
+$ openspec status --change add-sso
+(no proposed updates reported)
+$ git log --oneline -3
+219ee60 Merge adopt/add-sso
+0505b83 Add auth spec
+b2abae9 Accept add-sso from web-app
+
+=== 3. Non-overlapping: shorter-sessions touches a different requirement. Nothing to reconcile, but the report says what else moved.
+$ openspec status --change shorter-sessions
+Proposed updates to specs another root owns:
+  auth in team-specs (written against 0505b83)
+    read from your checkout of team-specs at 219ee60, branch main
+    ~ Session expiry: not in the spec
+    also changed since 0505b83: Enterprise SSO login (added)
+Note: The auth spec in team-specs changed since spec-updates/team-specs/auth/spec.md was written. See what changed with `git -C <lab>/team-specs diff 0505b83 219ee60 -- openspec/specs/auth/spec.md`, and check the file still says what this change intends alongside it. After updating it, set its first line to: <!-- Proposed update to openspec/specs/auth/spec.md in team-specs, written against revision 219ee60fbce0251e7557d92a83e504b2cfc36f43 -->
+Note: Nothing here writes to team-specs. The proposed updates stay in <lab>/wt-expiry/openspec/changes/shorter-sessions/spec-updates/team-specs, and whoever can write to team-specs takes them up from this change (its branch or pull request).
+(The SSO text says SSO sessions expire after 30 days. Only a reader can see that this now disagrees with 7 days. The 'also changed' line is the prompt to look.)
+$ openspec status --change shorter-sessions
+(no proposed updates reported)
+
+=== 4. Overlapping: remember-me modifies the requirement that just changed.
+$ openspec status --change remember-me
+Proposed updates to specs another root owns:
+  auth in team-specs (written against 0505b83)
+    read from your checkout of team-specs at a39e1b6, branch main
+    ~ Session expiry: changed in the spec since 0505b83
+    + Remember me at sign-in: not in the spec
+    also changed since 0505b83: Enterprise SSO login (added)
+Note: The auth spec in team-specs changed since spec-updates/team-specs/auth/spec.md was written. See what changed with `git -C <lab>/team-specs diff 0505b83 a39e1b6 -- openspec/specs/auth/spec.md`, and check the file still says what this change intends alongside it. After updating it, set its first line to: <!-- Proposed update to openspec/specs/auth/spec.md in team-specs, written against revision a39e1b6cec203908dbe6936422f7543d43bdb56f -->
+Note: Nothing here writes to team-specs. The proposed updates stay in <lab>/wt-remember/openspec/changes/remember-me/spec-updates/team-specs, and whoever can write to team-specs takes them up from this change (its branch or pull request).
+$ openspec validate remember-me
+Change 'remember-me' is valid
+⚠ [WARNING] spec-updates/team-specs/auth/spec.md: "Session expiry" changed in team-specs since this file was written. Run `openspec status --change remember-me` to see what changed.
+
+===    The owner sees the same thing if they adopt it as it is.
+$ openspec status --change remember-me
+(no proposed updates reported)
+
+=== 5. The author updates the delta to keep 7 days, and sets its first line to the revision they read.
+$ openspec status --change remember-me
+Proposed updates to specs another root owns:
+  auth in team-specs (written against a39e1b6)
+    read from your checkout of team-specs at a39e1b6, branch main
+    ~ Session expiry: not in the spec
+    + Remember me at sign-in: not in the spec
+Note: Nothing here writes to team-specs. The proposed updates stay in <lab>/wt-remember/openspec/changes/remember-me/spec-updates/team-specs, and whoever can write to team-specs takes them up from this change (its branch or pull request).
+$ openspec status --change remember-me
+(no proposed updates reported)
+
+=== 6. All three are in the shared spec.
+$ grep -E ^### Requirement|SHALL <lab>/team-specs/openspec/specs/auth/spec.md
+### Requirement: Password login
+The system SHALL let a user sign in with an email address and password.
+### Requirement: Session expiry
+The system SHALL expire a session after 7 days of inactivity, or after 90 days when the user chose "Remember me".
+### Requirement: Enterprise SSO login
+The system SHALL let a user sign in through their organization's SAML identity provider. An SSO session expires after 30 days of inactivity, like any other session.
+### Requirement: Remember me at sign-in
+The system SHALL offer a "Remember me" choice at sign-in, off by default.
+$ openspec status --change remember-me
+Proposed updates to specs another root owns:
+  auth in team-specs (written against a39e1b6)
+    read from your checkout of team-specs at af23884, branch main
+    ~ Session expiry: in the spec
+    + Remember me at sign-in: in the spec
+
+=== 7. History. Why does Session expiry say 7 days? Asked in the spec repo, with Git and the files already there.
+$ git log --oneline -S7 days of inactivity. -- openspec/specs/auth/spec.md
+ed08c8d Accept remember-me from web-app
+13d6976 Accept shorter-sessions from web-app
+$ ls openspec/changes/archive
+2026-12-03-add-sso
+2026-12-03-remember-me
+2026-12-03-shorter-sessions
+$ tail -2 openspec/changes/archive/2026-12-03-shorter-sessions/proposal.md
+
+Source: web-app, branch feature/shorter-sessions, commit 3eaad02

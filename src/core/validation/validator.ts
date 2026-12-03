@@ -44,6 +44,7 @@ import {
   resolveSchemaForChange,
 } from '../../utils/change-metadata.js';
 import { resolveTaskFilesForChange } from '../../utils/task-progress.js';
+import { hasProposedUpdates } from '../../utils/proposed-updates-dir.js';
 import { findTaskNumberingIssues } from './task-numbering.js';
 import { findMissingTaskCheckboxIssues } from './task-checkboxes.js';
 import { findPurposePlaceholderIssue } from './purpose-placeholder.js';
@@ -130,7 +131,7 @@ export class Validator {
         // conflict is validateChangeDeltaSpecs's job, and every caller of
         // this proposal-level pass (archive's non-blocking warnings) pairs
         // it with that gate.
-        if (marker.declared) {
+        if (marker.declared || hasProposedUpdates(changeDir)) {
           zodIssues = zodIssues.filter(
             issue => !issue.message.startsWith(VALIDATION_MESSAGES.CHANGE_NO_DELTAS)
           );
@@ -174,10 +175,19 @@ export class Validator {
    */
   async validateChangeDeltaSpecs(
     changeDir: string,
-    options: { mainSpecsDir?: string; projectRoot?: string } = {}
+    options: {
+      mainSpecsDir?: string;
+      projectRoot?: string;
+      /**
+       * Folder holding the delta files, when it is not the change's own
+       * `specs/`. Only the structural checks support it: do not combine it
+       * with `mainSpecsDir`.
+       */
+      deltasDir?: string;
+    } = {}
   ): Promise<ValidationReport> {
     const issues: ValidationIssue[] = [];
-    const specsDir = path.join(changeDir, 'specs');
+    const specsDir = options.deltasDir ?? path.join(changeDir, 'specs');
     let totalDeltas = 0;
     let hasRootLevelSpec = false;
     const missingHeaderSpecs: string[] = [];
@@ -565,7 +575,7 @@ export class Validator {
     if (totalDeltas === 0 && !hasRootLevelSpec && unreadDeltaFiles.length === 0) {
       if (skipSpecs && !specsDirHasFiles) {
         issues.push({ level: 'INFO', path: 'file', message: VALIDATION_MESSAGES.CHANGE_SKIP_SPECS_ACCEPTED });
-      } else if (!skipSpecs) {
+      } else if (!skipSpecs && !hasProposedUpdates(changeDir)) {
         issues.push({ level: 'ERROR', path: 'file', message: this.enrichTopLevelError('change', VALIDATION_MESSAGES.CHANGE_NO_DELTAS) });
       }
     }

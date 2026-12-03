@@ -1,0 +1,42 @@
+
+=== 1. Same spec name in two roots. The folder says which root, the first line says which file and revision.
+$ openspec status --change shorter-sessions
+Proposed updates to specs another root owns:
+  auth in partner-specs (written against a5f9a39)
+    read from your checkout of partner-specs at a5f9a39, branch main
+    ~ Session expiry: not in the spec
+  auth in team-specs (written against 0505b83)
+    read from your checkout of team-specs at 0505b83, branch main
+    ~ Session expiry: not in the spec
+Note: Nothing here writes to partner-specs. The proposed updates stay in <lab>/web-app/openspec/changes/shorter-sessions/spec-updates/partner-specs, and whoever can write to partner-specs takes them up from this change (its branch or pull request).
+Note: Nothing here writes to team-specs. The proposed updates stay in <lab>/web-app/openspec/changes/shorter-sessions/spec-updates/team-specs, and whoever can write to team-specs takes them up from this change (its branch or pull request).
+
+=== 2. Someone renames the reference in config. The update is not quietly matched to something else.
+$ openspec validate shorter-sessions
+Change 'shorter-sessions' has issues
+✗ [ERROR] spec-updates/partner-specs: 'partner-specs' is not listed under references: in openspec/config.yaml, so this change cannot propose updates to its specs.
+Next steps:
+  - Ensure change has deltas in specs/: use headers ## ADDED/MODIFIED/REMOVED/RENAMED Requirements
+  - Each requirement MUST include at least one #### Scenario: block
+  - Debug parsed deltas: openspec show shorter-sessions --json --deltas-only
+
+=== 3. The name partner-specs now points at a different repository that also has an auth spec. The recorded revision is not there, so nothing is compared.
+$ openspec status --change shorter-sessions
+Proposed updates to specs another root owns:
+  auth in partner-specs (written against a5f9a39)
+    not compared: revision a5f9a39 is not in your checkout of partner-specs. Either it was not fetched (a shallow clone, a commit that was never pushed), or partner-specs is not the repository this update was written for.
+  auth in team-specs (written against 0505b83)
+    read from your checkout of team-specs at 0505b83, branch main
+    ~ Session expiry: not in the spec
+Note: Nothing here writes to partner-specs. The proposed updates stay in <lab>/web-app/openspec/changes/shorter-sessions/spec-updates/partner-specs, and whoever can write to partner-specs takes them up from this change (its branch or pull request).
+Note: Nothing here writes to team-specs. The proposed updates stay in <lab>/web-app/openspec/changes/shorter-sessions/spec-updates/team-specs, and whoever can write to team-specs takes them up from this change (its branch or pull request).
+
+=== 4. The team-specs owners rename the auth spec to identity.
+$ openspec status --change shorter-sessions
+Proposed updates to specs another root owns:
+  auth in partner-specs (written against a5f9a39)
+    not compared: revision a5f9a39 is not in your checkout of partner-specs. Either it was not fetched (a shallow clone, a commit that was never pushed), or partner-specs is not the repository this update was written for.
+  auth in team-specs (written against 0505b83)
+    not compared: openspec/specs/auth/spec.md is no longer in team-specs (it was at 0505b83). It was moved or removed.
+Note: Nothing here writes to partner-specs. The proposed updates stay in <lab>/web-app/openspec/changes/shorter-sessions/spec-updates/partner-specs, and whoever can write to partner-specs takes them up from this change (its branch or pull request).
+Note: Nothing here writes to team-specs. The proposed updates stay in <lab>/web-app/openspec/changes/shorter-sessions/spec-updates/team-specs, and whoever can write to team-specs takes them up from this change (its branch or pull request).

@@ -1,0 +1,74 @@
+
+=== Plan against a read-only checkout of the shared specs
+$ openspec status --change shorter-sessions
+- Loading change status...
+Change: shorter-sessions
+Schema: spec-driven
+Change root: <lab>/web-app/openspec/changes/shorter-sessions
+Progress: 3/4 artifacts complete
+
+[x] proposal
+[x] specs
+[ ] design
+[x] tasks
+
+Next: openspec instructions design --change "shorter-sessions" --json
+
+Spec updates:
+  auth (in team-specs): pending, planned against e179170
+    ~ Session expiry: pending
+Next: Propose the pending updates to team-specs: in a team-specs checkout on its own branch, run: openspec sync <lab>/web-app/openspec/changes/shorter-sessions
+$ openspec validate shorter-sessions
+Change 'shorter-sessions' is valid
+$ ls openspec/changes/shorter-sessions
+proposal.md
+specs
+tasks.md
+
+=== The developer cannot take it into the shared checkout, and OpenSpec does not try
+$ openspec sync <lab>/web-app/openspec/changes/shorter-sessions
+✖ Error: EACCES: permission denied, open '<lab>/team-specs/openspec/specs/auth/spec.md'
+$ git status --short
+
+=== What the developer hands over is the change itself: it rides the code PR
+$ git show --stat --format=%s HEAD
+Plan shorter sessions
+
+ openspec/changes/shorter-sessions/.openspec-base.yaml | 19 +++++++++++++++++++
+ openspec/changes/shorter-sessions/.openspec.yaml      |  2 ++
+ openspec/changes/shorter-sessions/proposal.md         |  5 +++++
+ .../shorter-sessions/specs/@team-specs/auth/spec.md   |  8 ++++++++
+ openspec/changes/shorter-sessions/tasks.md            |  2 ++
+ 5 files changed, 36 insertions(+)
+
+=== A spec owner takes it from their own clone, reading the code repo's branch
+$ openspec sync <lab>/web-app/openspec/changes/shorter-sessions
+Updated from 'shorter-sessions':
+  openspec/specs/auth/spec.md: ~1 modified
+
+Nothing is committed. Review with `git diff`, then commit and open a pull request the usual way.
+$ git status --short
+ M openspec/specs/auth/spec.md
+
+=== A machine without the shared specs (CI, a new teammate)
+$ openspec status --change shorter-sessions
+- Loading change status...
+Change: shorter-sessions
+Schema: spec-driven
+Change root: <lab>/web-app/openspec/changes/shorter-sessions
+Progress: 3/4 artifacts complete
+
+[x] proposal
+[x] specs
+[ ] design
+[x] tasks
+
+Next: openspec instructions design --change "shorter-sessions" --json
+
+Spec updates:
+  auth (in team-specs): unavailable
+    Referenced store 'team-specs' is not registered on this machine. Get a checkout from a teammate and run: openspec store register <path> --id team-specs
+$ openspec validate shorter-sessions
+Change 'shorter-sessions' is valid
+⚠ [WARNING] specs/@team-specs: Not checked against team-specs: Referenced store 'team-specs' is not registered on this machine. Get a checkout from a teammate and run: openspec store register <path> --id team-specs
+validate exit: 0

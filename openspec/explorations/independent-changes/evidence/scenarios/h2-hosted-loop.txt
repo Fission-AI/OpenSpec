@@ -1,0 +1,44 @@
+$ openspec list   (code repo, before the owners merge)
+Changes:
+  add-warp-support     ✓ Complete    3m ago
+
+Still proposed to specs another root owns. Those specs do not say this, and nothing in this repo applies it:
+  ai-tool-paths in core-specs: Path configuration for supported tools
+    add-warp-support/spec-updates/core-specs/ai-tool-paths/spec.md
+
+$ gh pr merge 1 --merge   (spec repo, the owners merge their own pull request)
+MERGED
+
+$ git -C core-specs pull   (developer)
+f2dcaf2 Merge pull request #1 from <account>/spec/warp-registry-paths
+9521035 Specify Warp registry paths and detection
+5ea290a feat(tools): add DeepSeek Harness support (#1672)
+
+$ openspec list
+Changes:
+  add-warp-support     ✓ Complete    3m ago
+
+Still proposed to specs another root owns. Those specs do not say this, and nothing in this repo applies it:
+  ai-tool-paths in core-specs: Path configuration for supported tools
+    add-warp-support/spec-updates/core-specs/ai-tool-paths/spec.md
+
+$ openspec status --change add-warp-support
+- Loading change status...
+Change: add-warp-support
+Schema: spec-driven
+Change root: <lab>/tool-registry/openspec/changes/add-warp-support
+Progress: 3/4 artifacts complete
+
+[x] proposal
+[x] specs
+[ ] design
+[x] tasks
+
+Next: openspec instructions design --change "add-warp-support" --json
+
+Proposed updates to specs another root owns:
+  ai-tool-paths in core-specs (written against 7175627)
+    read from your checkout of core-specs at f2dcaf2, branch main
+    ~ Path configuration for supported tools: changed in the spec since 7175627
+Note: The ai-tool-paths spec in core-specs changed since spec-updates/core-specs/ai-tool-paths/spec.md was written. See what changed with `git -C <lab>/core-specs diff 7175627 f2dcaf2 -- openspec/specs/ai-tool-paths/spec.md`, and check the file still says what this change intends alongside it. After updating it, set its first line to: <!-- Proposed update to openspec/specs/ai-tool-paths/spec.md in core-specs, written against revision f2dcaf2686f18b4db456f681a47381ad960a2768 -->
+Note: Nothing here writes to core-specs. The proposed updates stay in <lab>/tool-registry/openspec/changes/add-warp-support/spec-updates/core-specs, and whoever can write to core-specs takes them up from this change (its branch or pull request).

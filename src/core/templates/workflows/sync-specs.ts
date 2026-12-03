@@ -6,6 +6,10 @@
  */
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
+import {
+  REFERENCED_SPEC_UPDATES_GUIDANCE,
+  TAKE_UP_PROPOSED_UPDATE_GUIDANCE,
+} from './referenced-spec-updates.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
 
 export function getSyncSpecsSkillTemplate(): SkillTemplate {
@@ -20,6 +24,8 @@ ${STORE_SELECTION_GUIDANCE}
 
 ${PROJECT_ROOT_GUARD}
 
+${REFERENCED_SPEC_UPDATES_GUIDANCE}
+
 \`<capability-path>\` is the spec directory relative to \`specs/\` (for example, \`user-auth\` or \`identity/user-auth\`). Preserve the full path from each delta spec when resolving its main spec.
 
 **Input**: Optionally specify a change name. If omitted, check if it can be inferred from conversation context. If vague or ambiguous you MUST prompt for available changes.
@@ -27,6 +33,8 @@ ${PROJECT_ROOT_GUARD}
 **Steps**
 
 1. **Select the change**
+
+   ${TAKE_UP_PROPOSED_UPDATE_GUIDANCE}
 
    If a name is provided, use it. Otherwise:
    - Infer from conversation context if the user mentioned a change
@@ -301,6 +309,8 @@ ${STORE_SELECTION_GUIDANCE}
 
 ${PROJECT_ROOT_GUARD}
 
+${REFERENCED_SPEC_UPDATES_GUIDANCE}
+
 \`<capability-path>\` is the spec directory relative to \`specs/\` (for example, \`user-auth\` or \`identity/user-auth\`). Preserve the full path from each delta spec when resolving its main spec.
 
 **Input**: Optionally specify a change name after \`/opsx:sync\` (e.g., \`/opsx:sync add-auth\`). If omitted, check if it can be inferred from conversation context. If vague or ambiguous you MUST prompt for available changes.
@@ -308,6 +318,8 @@ ${PROJECT_ROOT_GUARD}
 **Steps**
 
 1. **Select the change**
+
+   ${TAKE_UP_PROPOSED_UPDATE_GUIDANCE}
 
    If a name is provided, use it. Otherwise:
    - Infer from conversation context if the user mentioned a change

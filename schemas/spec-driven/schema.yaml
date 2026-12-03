@@ -76,6 +76,7 @@ artifacts:
       `user-auth` or `identity/user-auth`). Preserve the full path:
       - New capabilities: use the exact path from the proposal at `specs/<capability-path>/spec.md`. Any path segment newly introduced in the proposal must be kebab-case. Follow the project's existing organization; do not add a new domain level when the project uses a flat layout.
       - Modified capabilities: use the exact existing path from `openspec/specs/<capability-path>/` when creating the delta at `specs/<capability-path>/spec.md`. Run `openspec list --specs` to confirm that path before writing the delta, appending `--store "<id>"` only for a registered standalone store - a mistyped or invented path targets a capability that does not exist rather than the one you meant. Do not move or rename the capability.
+      - Capabilities another root owns (listed under `<referenced_stores>`, when that block is present): do not write under `specs/`. Follow that block's "To change behavior one of these specs describes" line, which gives the file path, the command to read the existing spec, and the file's first line. The change proposes the update; never edit the other root's files.
 
       Write the spec files one at a time, so the user sees progress and an
       interrupted run keeps the files it already wrote:

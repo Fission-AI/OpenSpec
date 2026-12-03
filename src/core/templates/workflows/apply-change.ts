@@ -6,6 +6,7 @@
  */
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
+import { REFERENCED_SPEC_UPDATES_GUIDANCE } from './referenced-spec-updates.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
 
 const BLOCKED_STATE_HANDOFF =
@@ -30,6 +31,8 @@ export function getApplyInstructions(): string {
 ${STORE_SELECTION_GUIDANCE}
 
 ${PROJECT_ROOT_GUARD}
+
+${REFERENCED_SPEC_UPDATES_GUIDANCE}
 
 **Input**: Optionally specify a change name (e.g., \`/opsx:apply add-auth\`). If omitted, check if it can be inferred from conversation context. If vague or ambiguous you MUST prompt for available changes.
 

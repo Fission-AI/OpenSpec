@@ -5,6 +5,8 @@
  * Includes both artifact instructions and apply instructions.
  */
 
+import { findProposedUpdates } from '../../core/proposed-updates.js';
+import { needsAnotherLook, proposedUpdateNotes, renderProposedUpdates } from '../../core/proposed-updates-report.js';
 import type { Ora } from 'ora';
 import path from 'path';
 import * as fs from 'fs';
@@ -16,6 +18,7 @@ import {
   type ArtifactInstructions,
 } from '../../core/artifact-graph/index.js';
 import { isSpecsArtifactPath } from '../../core/artifact-graph/outputs.js';
+import { hasProposedUpdates, listProposedUpdateFiles } from '../../utils/proposed-updates-dir.js';
 import { findUnreadDeltaFiles } from '../../utils/spec-discovery.js';
 import {
   getChangeDir,
@@ -507,7 +510,7 @@ async function collectApplyWarnings(input: {
   const hasDeltas = specArtifacts.some(
     (artifact) => resolveArtifactOutputs(changeDir, artifact.generates).length > 0
   );
-  if (hasDeltas) return warnings;
+  if (hasDeltas || hasProposedUpdates(changeDir)) return warnings;
 
   const metadataPath = path.join(changeDir, METADATA_FILENAME);
   // The command names the artifact this schema actually declares, never the
@@ -590,8 +593,10 @@ export async function generateApplyInstructions(
   const contextFiles: Record<string, string[]> = {};
   for (const artifact of schema.artifacts) {
     const outputs = resolveArtifactOutputs(changeDir, artifact.generates);
-    if (outputs.length > 0) {
-      contextFiles[artifact.id] = outputs;
+    // Updates the change proposes to specs another root owns are spec context too.
+    const proposed = isSpecsArtifactPath(artifact.generates) ? listProposedUpdateFiles(changeDir) : [];
+    if (outputs.length + proposed.length > 0) {
+      contextFiles[artifact.id] = [...outputs, ...proposed];
     }
   }
 
@@ -758,14 +763,46 @@ export async function applyInstructionsCommand(options: ApplyInstructionsOptions
       ...loadOperationLifecycle(root, 'apply'),
     };
 
+    // Whoever implements a change needs to know when a spec it proposes to
+    // update has changed since the proposal was written, without being told
+    // to go and look.
+    const changeDir = getChangeDir(planningHome, changeName);
+    const proposedUpdates = await findProposedUpdates(changeDir, root);
+    const proposedUpdateNotesList = proposedUpdateNotes(proposedUpdates, changeDir);
+    // The instruction is the field agents act on, so the prompt to look goes there.
+    const moved = proposedUpdates.filter(needsAnotherLook).map((update) => update.spec);
+    if (moved.length > 0) {
+      instructions.instruction =
+        `Before implementing: the ${[...new Set(moved)].join(', ')} spec changed since this change's proposed update to it was written. ` +
+        `Read the proposed-update notes in this output, tell the user what changed, and settle it with them first.\n\n` +
+        instructions.instruction;
+    }
+
     spinner?.stop();
 
     if (options.json) {
-      console.log(JSON.stringify({ ...instructions, root: toRootOutput(root) }, null, 2));
+      console.log(
+        JSON.stringify(
+          {
+            ...instructions,
+            ...(proposedUpdates.length > 0
+              ? { proposedUpdates, proposedUpdateNotes: proposedUpdateNotesList }
+              : {}),
+            root: toRootOutput(root),
+          },
+          null,
+          2
+        )
+      );
       return;
     }
 
     printApplyInstructionsText(instructions);
+    if (proposedUpdates.length > 0) {
+      console.log();
+      for (const line of renderProposedUpdates(proposedUpdates)) console.log(line);
+      for (const note of proposedUpdateNotesList) console.log(`Note: ${note}`);
+    }
   } catch (error) {
     spinner?.stop();
     throw error;
@@ -928,9 +965,14 @@ export async function createInstructionsCommand(
   }
 
   // Create has no operation guidance; it shares only the project context.
-  const context = readProjectConfig(root.path)?.context;
+  // The referenced stores ride along because this is where a workflow decides
+  // where the change lives: it has to know, before it creates anything, that a
+  // change here can propose an update to a spec a referenced store owns.
+  const { projectConfig, references } = await loadRootConfigContext(root);
+  const context = projectConfig?.context;
   const instructions: CreateInstructions = {
     ...(context !== undefined && context.trim().length > 0 ? { context } : {}),
+    ...(references ? { references } : {}),
     ...loadOperationLifecycle(root, 'create'),
   };
 
@@ -941,6 +983,10 @@ export async function createInstructionsCommand(
 
   console.log('## Create Inputs');
   console.log();
+  if (references) {
+    console.log(renderReferencedStoresSection(references));
+    console.log();
+  }
   printOperationInputsText(instructions);
   printLifecycleText(instructions);
 }

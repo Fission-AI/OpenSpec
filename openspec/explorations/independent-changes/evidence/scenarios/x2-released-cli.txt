@@ -1,0 +1,64 @@
+$ old --version
+1.13.2
+
+=== A change with only a proposed update for another root, one that modifies a requirement
+$ old validate shorter-sessions
+Change 'shorter-sessions' has issues
+✗ [ERROR] file: Change must have at least one delta. No deltas found. Ensure your change has a specs/ directory with capability folders (e.g. specs/http-server/spec.md) containing .md files that use delta headers (## ADDED/MODIFIED/REMOVED/RENAMED Requirements) and that each requirement includes at least one "#### Scenario:" block. If this change intentionally modifies no specs (pure refactor, tooling, docs), set "skip_specs: true" in the change's .openspec.yaml instead. Tip: run "openspec change show <change-id> --json --deltas-only" to inspect parsed deltas.
+Next steps:
+  - Ensure change has deltas in specs/: use headers ## ADDED/MODIFIED/REMOVED/RENAMED Requirements
+  - Each requirement MUST include at least one #### Scenario: block
+  - Debug parsed deltas: openspec show shorter-sessions --json --deltas-only
+$ old status --change shorter-sessions
+- Loading change status...
+Change: shorter-sessions
+Schema: spec-driven
+Change root: <lab>/web-app/openspec/changes/shorter-sessions
+Progress: 2/4 artifacts complete
+
+[x] proposal
+[ ] specs
+[ ] design
+[x] tasks
+
+Next: openspec instructions specs --change "shorter-sessions" --json
+$ old archive shorter-sessions --yes
+
+Proposal warnings in proposal.md (non-blocking):
+  ⚠ Change must have at least one delta. No deltas found. Ensure your change has a specs/ directory with capability folders (e.g. specs/http-server/spec.md) containing .md files that use delta headers (## ADDED/MODIFIED/REMOVED/RENAMED Requirements) and that each requirement includes at least one "#### Scenario:" block. If this change intentionally modifies no specs (pure refactor, tooling, docs), set "skip_specs: true" in the change's .openspec.yaml instead. Tip: run "openspec change show <change-id> --json --deltas-only" to inspect parsed deltas.
+Task status: ✓ Complete
+Change 'shorter-sessions' archived as '2026-12-03-shorter-sessions'.
+
+=== A change with only a proposed update for another root, one that adds a requirement
+$ old archive add-sso --yes
+
+Proposal warnings in proposal.md (non-blocking):
+  ⚠ Change must have at least one delta. No deltas found. Ensure your change has a specs/ directory with capability folders (e.g. specs/http-server/spec.md) containing .md files that use delta headers (## ADDED/MODIFIED/REMOVED/RENAMED Requirements) and that each requirement includes at least one "#### Scenario:" block. If this change intentionally modifies no specs (pure refactor, tooling, docs), set "skip_specs: true" in the change's .openspec.yaml instead. Tip: run "openspec change show <change-id> --json --deltas-only" to inspect parsed deltas.
+Task status: ✓ Complete
+Change 'add-sso' archived as '2026-12-03-add-sso'.
+
+=== A change with a local delta and a proposed update
+$ old validate mixed
+Change 'mixed' is valid
+$ old archive mixed --yes
+Task status: ✓ Complete
+
+Specs to update:
+  session-ui: update
+Applying changes to openspec/specs/session-ui/spec.md:
+  ~ 1 modified
+Totals: + 0, ~ 1, - 0, → 0
+Specs updated successfully.
+Change 'mixed' archived as '2026-12-03-mixed'.
+
+=== What the released CLI wrote
+$ git status --short openspec/specs
+ M openspec/specs/session-ui/spec.md
+$ find openspec/specs -type f
+openspec/specs/session-ui/spec.md
+openspec/specs/.gitkeep
+$ find openspec/changes/archive -path *spec-updates* -type f
+openspec/changes/archive/2026-12-03-mixed/spec-updates/team-specs/auth/spec.md
+openspec/changes/archive/2026-12-03-add-sso/spec-updates/team-specs/auth/spec.md
+openspec/changes/archive/2026-12-03-shorter-sessions/spec-updates/team-specs/auth/spec.md
+$ git -C <lab>/team-specs status --short

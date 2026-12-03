@@ -1,0 +1,53 @@
+
+=== 1. apps/web declares the reference by path.
+$ cat apps/web/openspec/config.yaml
+schema: spec-driven
+references:
+  - id: platform
+    path: ../../packages/platform
+
+=== 2. Instructions tell the agent where the delta goes and how to start it.
+$ openspec instructions specs --change shorter-sessions   (the referenced roots block)
+<referenced_stores>
+<!-- Read-only upstream context. Fetch what you need; cite what you use. -->
+Store platform (<lab>/shop/packages/platform):
+  - auth: Authentication behavior every app in this repository shares.
+  Fetch: read <lab>/shop/packages/platform/openspec/specs/<spec-id>/spec.md
+  To change behavior one of these specs describes: keep the change in this repo and write the update as a delta inside the change's own folder, beside its proposal.md, at spec-updates/platform/<spec-id>/spec.md (not under specs/, which is only for this repo's own specs). Read the spec with `git -C <lab>/shop/packages/platform show f5192043cf87702314400be3ea40fe52689a8fcb:./openspec/specs/<spec-id>/spec.md` and start the file with the line `<!-- Proposed update to openspec/specs/<spec-id>/spec.md in platform, written against revision f5192043cf87702314400be3ea40fe52689a8fcb -->`. Do not create the change in platform, restate the spec locally, or edit files in platform.
+</referenced_stores>
+$ openspec status --change shorter-sessions
+Proposed updates to specs another root owns:
+  auth in platform (written against f519204)
+    read from your checkout of platform at f519204, branch main
+    ~ Session expiry: not in the spec
+Note: Nothing here writes to platform. The proposed updates stay in <lab>/shop/apps/web/openspec/changes/shorter-sessions/spec-updates/platform, and whoever can write to platform takes them up from this change (its branch or pull request).
+$ openspec validate shorter-sessions
+Change 'shorter-sessions' is valid
+
+=== 3. The platform owners take it up in packages/platform. Same repository, so it can be the same pull request.
+$ openspec status --change shorter-sessions
+(no proposed updates reported)
+$ openspec archive shorter-sessions --yes
+Task status: ✓ Complete
+
+Specs to update:
+  auth: update
+Applying changes to openspec/specs/auth/spec.md:
+  ~ 1 modified
+Totals: + 0, ~ 1, - 0, → 0
+Specs updated successfully.
+Change 'shorter-sessions' archived as '2026-12-03-shorter-sessions'.
+
+=== 4. Back in apps/web.
+$ openspec status --change shorter-sessions
+Proposed updates to specs another root owns:
+  auth in platform (written against f519204)
+    read from your checkout of platform at f519204, branch main, with uncommitted changes
+    ~ Session expiry: in the spec
+$ openspec archive shorter-sessions --yes
+Task status: ✓ Complete
+Change 'shorter-sessions' archived as '2026-12-03-shorter-sessions'.
+$ git -C <lab>/shop status --short
+ M packages/platform/openspec/specs/auth/spec.md
+?? apps/web/openspec/changes/archive/2026-12-03-shorter-sessions/
+?? packages/platform/openspec/changes/archive/2026-12-03-shorter-sessions/

@@ -1,3 +1,5 @@
+import { findProposedUpdates, isOpen, type ProposedUpdate } from './proposed-updates.js';
+import { renderProposedUpdates, wouldOverwriteUnseen } from './proposed-updates-report.js';
 import { constants, createReadStream, promises as fs } from 'fs';
 import { createHash, randomUUID } from 'crypto';
 import path from 'path';
@@ -1651,6 +1653,23 @@ export class ArchiveCommand {
       }
     }
 
+    // A delta that names the revision it was written against is refused when
+    // applying it could replace text its author never saw. This is the one
+    // place the report blocks: everywhere else it only informs, but here the
+    // next step rewrites a spec.
+    if (!options.skipSpecs) {
+      const unseen = (await findProposedUpdates(changeDir, root)).filter(
+        (update) => update.reference === '' && wouldOverwriteUnseen(update)
+      );
+      if (unseen.length > 0) {
+        throw new ArchiveBlockedError(
+          'archive_spec_changed_since_proposal',
+          `Archiving '${changeName}' would replace spec text that changed after its delta was written. No files were changed.\n${renderProposedUpdates(unseen).slice(1).join('\n')}`,
+          `Review each delta against the current spec. Once it says what should be merged, set its first line to the current revision (\`openspec status --change ${changeName}\` prints the line) and archive again.`
+        );
+      }
+    }
+
     // Settle the archive destination BEFORE touching any spec. The name depends
     // only on the change, and a collision is routine (archiving twice in a day,
     // a restored change), so discovering it after the merge would leave specs
@@ -2325,8 +2344,25 @@ export class ArchiveCommand {
         changeArchived = true;
       }
 
+      // Finishing the work and getting a shared spec updated are separate
+      // events with separate owners. The proposal is not lost by archiving:
+      // it travels with the change, and the note says where it now is.
+      // The change is already archived at this point, so a failure to read
+      // another root must not turn a finished archive into an error.
+      let proposedUpdates: ProposedUpdate[] = [];
+      try {
+        proposedUpdates = (await findProposedUpdates(archivePath, root)).filter(isOpen);
+      } catch {
+        // `openspec list` reports open proposals on every run.
+      }
       if (!json) {
         console.log(`Change '${changeName}' archived as '${archiveName}'.`);
+        if (proposedUpdates.length > 0) {
+          console.log();
+          console.log('This change still proposes updates that are not in the specs they are for:');
+          for (const line of renderProposedUpdates(proposedUpdates).slice(1)) console.log(line);
+          console.log(`They are kept with the change in ${archivePath}, and \`openspec list\` keeps showing them until those specs say the same.`);
+        }
       }
 
       return {

@@ -26,6 +26,8 @@ Otherwise, with no root, what happens next depends on how this workflow was reac
 
 In both branches, never create the root as a side effect: do not run `openspec init` until the user asks for it, do not hand-create `openspec/` files, and do not let a command create it.
 
+**Updates proposed to specs another root owns:** A file under the change's `spec-updates/<name>/` folder proposes an update to a spec that root owns. Leave it in the change. Never merge it into this root's specs, and never edit the other root's files from here. `openspec status --change "<name>"` shows what that spec says now and whether it changed since the file was written.
+
 `<capability-path>` is the spec directory relative to `specs/` (for example, `user-auth` or `identity/user-auth`). Preserve the full path from each delta spec when resolving its main spec.
 
 **Input**: Optionally specify a change name. If omitted, check if it can be inferred from conversation context. If vague or ambiguous you MUST prompt for available changes.
@@ -33,6 +35,8 @@ In both branches, never create the root as a side effect: do not run `openspec i
 **Steps**
 
 1. **Select the change**
+
+   If the change is from another repository (a path, branch or pull request) and has files under `spec-updates/`, take up only the ones written for this repository: the first line of each names a spec path and a revision, and `git cat-file -e <revision>` succeeds only where that revision exists. For each one, run `git diff <revision> HEAD -- <spec path>` and tell the user what changed in the spec since the update was written, before you edit anything. Then either edit the spec directly on a branch, or, when the update needs decisions or tasks of its own here, create a change and copy the file to its `specs/<capability-path>/spec.md` with its first line kept. Say in the commit or pull request which change it came from (repository, change name, commit), and say what you left out or altered.
 
    If a name is provided, use it. Otherwise:
    - Infer from conversation context if the user mentioned a change

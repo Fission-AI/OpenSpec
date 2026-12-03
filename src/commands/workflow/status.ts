@@ -27,6 +27,8 @@ import {
   findNestedChanges,
 } from '../../utils/nested-change.js';
 import type { StoreDiagnostic } from '../../core/store/errors.js';
+import { findProposedUpdates, type ProposedUpdate } from '../../core/proposed-updates.js';
+import { proposedUpdateNotes, renderProposedUpdates } from '../../core/proposed-updates-report.js';
 import {
   validateChangeExists,
   validateSchemaExists,
@@ -54,7 +56,9 @@ export interface StatusOptions {
 
 // A batch entry is either a fully loaded status or, for a change that failed
 // to load, the change name plus the diagnostic — the sweep never aborts.
-type BatchStatusEntry = ChangeStatus | { changeName: string; status: StoreDiagnostic[] };
+type BatchStatusEntry =
+  | (ChangeStatus & { proposedUpdates?: ProposedUpdate[] })
+  | { changeName: string; status: StoreDiagnostic[] };
 
 // The --all --json failure null-shape. Root-selection failures (handled in
 // resolveRootForCommand) and thrown errors (caught by the CLI wrapper) must
@@ -116,6 +120,16 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
         statusOptions
       );
 
+    // Deltas for specs another root owns, with what this machine's checkout
+    // of that root shows for each. Read-only.
+    const loadStatusWithProposedUpdates = async (
+      changeName: string
+    ): Promise<ChangeStatus & { proposedUpdates?: ProposedUpdate[] }> => {
+      const status = loadStatus(changeName);
+      const proposedUpdates = await findProposedUpdates(getChangeDir(planningHome, changeName), root);
+      return proposedUpdates.length > 0 ? { ...status, proposedUpdates } : status;
+    };
+
     // Handle no-changes case gracefully — status is informational,
     // so "no changes" is a valid state, not an error.
     if (!options.change) {
@@ -167,7 +181,7 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
             continue;
           }
           try {
-            entries.push(loadStatus(changeName));
+            entries.push(await loadStatusWithProposedUpdates(changeName));
           } catch (error) {
             // One malformed change must not blank the sweep; carry its
             // diagnostic in place and keep going.
@@ -192,6 +206,7 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
           }
           if ('artifacts' in entry) {
             printStatusText(entry, storeOptions);
+            printProposedUpdateText(entry.proposedUpdates ?? [], getChangeDir(planningHome, entry.changeName));
           } else {
             console.log(chalk.red(`✗ ${entry.changeName}: ${entry.status[0]?.message}`));
           }
@@ -227,7 +242,7 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
     }
 
     // loadChangeContext will auto-detect schema from metadata if not provided
-    const status = loadStatus(changeName);
+    const status = await loadStatusWithProposedUpdates(changeName);
 
     spinner?.stop();
 
@@ -237,10 +252,18 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
     }
 
     printStatusText(status, storeOptions);
+    printProposedUpdateText(status.proposedUpdates ?? [], getChangeDir(planningHome, changeName));
   } catch (error) {
     spinner?.stop();
     throw error;
   }
+}
+
+function printProposedUpdateText(proposedUpdates: ProposedUpdate[], changeDir: string): void {
+  if (proposedUpdates.length === 0) return;
+  console.log();
+  for (const line of renderProposedUpdates(proposedUpdates)) console.log(line);
+  for (const note of proposedUpdateNotes(proposedUpdates, changeDir)) console.log(`Note: ${note}`);
 }
 
 export interface PrintStatusTextOptions {
