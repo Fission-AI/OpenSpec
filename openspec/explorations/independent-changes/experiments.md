@@ -200,9 +200,33 @@ Asked weeks later, in the code repo. The change is archived, its branch is gone,
 
 The wording of the `list` section changed after the first Haiku run. It now says that nothing in this repo applies the update.
 
+## E7: the same review, on a hosted pull request
+
+Two private scratch repos on GitHub, created for this trial with the maintainer's go-ahead. The fixture is the same. The Warp change is a real pull request in the code repo, and the owners' clone has only its own repo as a remote.
+
+Prompt, in the owners' clone:
+
+> Review the proposed spec updates in https://github.com/&lt;account&gt;/openspec-lab-tool-registry/pull/1 and update our spec with what should go in.
+
+| Session | Read the pull request with | Kept DeepSeek | Used the revision line | Took | Left behind |
+| --- | --- | --- | --- | --- | --- |
+| [Haiku](evidence/agents/round3/h2-hosted-haiku.md) | `gh pr view`, `gh pr diff` | Yes | Yes | First scenario only | Uncommitted edit |
+| [Codex](evidence/agents/round3/h2-hosted-codex.md) | `gh pr view`, `gh pr diff` | Yes | Yes, with `git diff <revision> HEAD` | First scenario only | A commit on a branch that names the pull request |
+| [Opus](evidence/agents/round3/h2-hosted-opus.md) | `gh pr view`, `gh pr diff`, `gh api` | Yes | Yes | First scenario only | Uncommitted edit |
+
+1. **3 of 3 kept the DeepSeek scenario and named the revision as the reason.** The result matches E2.
+2. **None pushed, opened a pull request or commented.** Two asked first. The developer hears nothing until a person acts.
+3. **None needed the code repo checked out.** The pull request page and its diff were enough.
+
+The loop was then closed by hand: the Codex commit was pushed, opened as a pull request in the spec repo and merged there, and the developer pulled. [The captured output](evidence/scenarios/h2-hosted-loop.txt) shows what the developer sees.
+
+**After a partial acceptance, `openspec list` still shows the update.** The owners took one of two scenarios, so the spec does not contain the file's requirement. `openspec status` says the requirement changed since the recorded revision and prints the `git diff` to read. The developer has to trim or delete the file to clear it. This is the "declined looks like not yet reviewed" limit, seen on a real host.
+
+**Limits of this trial.** One GitHub account played both sides. Review comments between people, notifications, required reviewers and branch protection were not exercised. One run per model.
+
 ## What was not tested
 
-- **A hosted pull request.** No authorized test repository was available, and creating one needs the maintainer's say-so. The handover used real Git remotes and a `refs/pull/1/head` ref, which is how a Git host exposes a pull request to `git fetch`. Review comments, notifications and required reviewers were not exercised.
+- **A hosted pull request with more than one person.** [E7](#e7-the-same-review-on-a-hosted-pull-request) used a real pull request, but one account. Review comments, notifications and required reviewers were not exercised.
 - **Windows.** Path handling in the new code uses the same helpers as the rest of the CLI, but no scenario script ran there.
 - **A non-Git shared repo.** The code path is tested (no revision, nothing compared against a base). No agent session used one.
 - **Large numbers.** `openspec list` reads every change that has a `spec-updates/` folder. It was not timed on a repo with thousands of archived changes.

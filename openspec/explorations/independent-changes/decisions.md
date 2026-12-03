@@ -354,11 +354,11 @@ No scenario is classed as out of scope or still uncertain. The four "needs refin
 | --- | --- |
 | **Reproducible tests** | 19 end-to-end cases. Full suite: 6,670 pass, 1 fails locally in unrelated code and passes in CI. |
 | **Reproducible scripts** | s1 to s8, x2, and the layout probe. |
-| **Agent experiments** | 30 sessions this round, 21 in the second round. Single runs unless stated. |
+| **Agent experiments** | 33 sessions this round (3 of them on a hosted pull request), 21 in the second round. Single runs unless stated. |
 | **Inferred** | That the owners' review tool is where disagreement is settled. That commit messages are enough history for most teams. |
 | **Assumed, not validated** | That teams will ask the owners for review without a prompt from OpenSpec. That `list` is fast enough on very large archives. |
 | **Known limits, accepted** | Shallow clones and rewritten history lose the base. Declined and unreviewed look the same. Direct edits are not gated. |
-| **Not done** | A hosted pull request. Windows. A non-Git shared repo with an agent. |
+| **Not done** | A hosted pull request with more than one account. Windows. A non-Git shared repo with an agent. |
 
 ## Confidence
 
@@ -386,7 +386,7 @@ Nothing that needs more building. Two things need a maintainer's call:
 
 ### Before shipping
 
-1. **One trial with a hosted pull request**, including review comments and a second reviewer. It needs a scratch repository the maintainer authorizes.
+1. **A hosted trial with two people.** [E7](experiments.md#e7-the-same-review-on-a-hosted-pull-request) ran the owner review on a real pull request with one account, and 3 of 3 sessions kept everything. Review comments, a second reviewer and required reviews are still untried.
 2. **Settle the path-reference shape with #1992.**
 3. **Decide whether the weaker-model miss is acceptable.** Three of five sessions implemented without running OpenSpec. The cost is late news, not a wrong spec. A fix would have to live outside the CLI, for example in the project's agent instructions.
 4. **Run the scripts on Windows.**

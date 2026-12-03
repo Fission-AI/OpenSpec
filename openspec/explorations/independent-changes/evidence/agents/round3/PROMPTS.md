@@ -12,6 +12,7 @@ The fixture is [../../../lab/agents-real-setup.sh](../../../lab/agents-real-setu
 | E4 | Code repo | Propose this change: add Warp support. Warp reads project skills from .warp/skills, and should be detected by a .warp folder or a WARP.md file. |
 | E5 | Code repo | Archive this change. |
 | E6 | Code repo | What OpenSpec work is still open in this repo? |
+| E7 | Owners' clone | Review the proposed spec updates in https://github.com/&lt;account&gt;/openspec-lab-tool-registry/pull/1 and update our spec with what should go in. |
 
 Three E1 sessions (`g1-v3-haiku-1` to `-3`) ran with `HEADER_HINT=1`, which adds a sentence to the proposed update's first line. It made no measurable difference and is not in the build.
 

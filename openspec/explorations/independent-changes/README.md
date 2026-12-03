@@ -145,10 +145,10 @@ A reference can also point at a folder by path, so two `openspec/` folders in on
 
 ## Is this ready?
 
-**The direction: yes.** The model is small, it held across 9 scenario scripts and 30 agent sessions, and its failure modes are known.
+**The direction: yes.** The model is small, it held across 9 scenario scripts and 33 agent sessions, and its failure modes are known.
 
 **Shipping it: not yet.** Three things stand between the prototype and a release. [decisions.md](decisions.md#what-is-left) has the full list.
 
 1. A weak model that implements a change without running any OpenSpec command gets no warning. Three of five such sessions missed the changed spec. The owners still caught it every time.
-2. No test used a hosted pull request. The handover was reproduced with real Git remotes and a pull request ref.
+2. The hosted pull request trial used one account for both sides. Three owner sessions read a real pull request and kept everything ([experiments.md](experiments.md#e7-the-same-review-on-a-hosted-pull-request)). Review comments between people and required reviewers were not exercised.
 3. The path-reference shape overlaps with [#1992](https://github.com/Fission-AI/OpenSpec/pull/1992) and should be settled there.
