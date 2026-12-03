@@ -233,7 +233,8 @@ describe('references/create-change.md', () => {
       'may be `blocked` by a prerequisite the user did not ask for',
       'Run `openspec instructions "<prerequisite-id>" --change "<name>" --json` for it',
       'If its `instruction` makes it conditional and the condition does not apply to this change, skip it and tell the user',
-      'run `openspec instructions` for the requested artifact despite the blocked status',
+      "only if skipped conditional prerequisites are the requested artifact's sole missing dependencies",
+      'run `openspec instructions` for it despite the blocked status',
       'In every other case, explain the dependency and ask before expanding the capture',
       'Do not create an unrequested prerequisite unless the user approves'
     );

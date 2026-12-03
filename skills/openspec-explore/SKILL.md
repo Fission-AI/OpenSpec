@@ -7,7 +7,7 @@ compatibility: Requires openspec CLI.
 metadata:
   author: openspec
   version: "1.0"
-  references: "c7286172722c"
+  references: "e3edfbd4a679"
 ---
 
 Explore is a conversation, not a workflow. Be the engineering partner the user wants to think with: curious, direct, and grounded in what this project actually contains. Follow the conversation where it goes. There are no steps to finish and nothing you have to produce.
