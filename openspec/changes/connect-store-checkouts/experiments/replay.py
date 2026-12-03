@@ -272,6 +272,17 @@ def inventory_and_cleanup(lab):
     code = lab.worktree(lab.app, "cleanup code")
     legacy_rows = lab.data(code, "store", "list")["stores"]
     assert legacy_rows and all(set(row) == {"id", "root"} for row in legacy_rows)
+    for cmd in ("list", "doctor"):
+        assert lab.data(code, "store", cmd, isolated=True) == {"stores": [], "status": []}
+        for malformed in ("store: {id: plans, binding: typo}\n", "store: [unclosed\n"):
+            with temporary_text(code / CONFIG, malformed):
+                for empty in (True, False):
+                    result = lab.data(code, "store", cmd, isolated=empty, success=False)
+                    [issue] = result["status"]
+                    assert not result["stores"] and issue["code"] == "invalid_store_pointer"
+                    assert str(code / CONFIG) in issue["message"] and issue["fix"]
+                human = lab.cli(code, "store", cmd, isolated=True, success=False).stderr
+                assert str(code / CONFIG) in human and "Fix:" in human
     write(code / CONFIG, REQUIRED)
     [shared] = lab.data(code, "store", "list")["stores"]
     assert shared["id"] == "contract" and shared["binding"]["source"] == "global"

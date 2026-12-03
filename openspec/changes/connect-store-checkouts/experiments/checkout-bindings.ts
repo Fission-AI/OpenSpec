@@ -72,9 +72,16 @@ export function checkoutContext(start: string) {
   let snapshot: ReturnType<typeof readMap>;
   return {
     owner, required: pointer?.bindingRequired ? pointer.value : undefined,
-    malformed: pointer?.malformed,
     get map() {
       if (owner && !loaded) {
+        if (pointer?.malformed) {
+          throw new RootSelectionError(`Invalid store declaration in ${pointer.filePath}.`, 'invalid_store_pointer', {
+            target: 'store.pointer',
+            fix: pointer.malformed === 'unparseable'
+              ? `Fix the YAML syntax in ${pointer.filePath}.`
+              : 'Set store to a store ID or to {id: <store-id>, binding: required}.',
+          });
+        }
         snapshot = readMap(owner);
         loaded = true;
       }
@@ -87,7 +94,6 @@ export type CheckoutContext = ReturnType<typeof checkoutContext>;
 export async function localLocation(id: string, context: CheckoutContext) {
   const { owner, map, required } = context;
   if (!owner) return undefined;
-  if (context.malformed) problem('invalid_store_pointer', `Cannot read the store policy in ${owner}.`, 'Repair the project configuration before selecting a store.');
   const file = path.join(owner, relativeMap);
   const mapped = map && Object.hasOwn(map.stores, id) ? path.resolve(owner, map.stores[id]) : undefined;
   let enclosing: string | undefined;
