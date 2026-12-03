@@ -86,7 +86,7 @@ Think through an idea before it becomes a change proposal.
 |---|---|
 | **Arguments** | A topic: an idea, a problem, a comparison, or the name of an existing change proposal to explore in context. With nothing given it enters explore mode. |
 | **Creates** | Nothing by default. It reads and investigates only. On request it captures insights: a new change proposal under `openspec/changes/<name>/`, or updates to an existing one's proposal, design, specs, or tasks. Never code. |
-| **Response** | An open conversation with no required output. When thinking crystallizes it summarizes the problem, approach, open questions, and next steps, and offers to capture them. You decide. Implementation never starts here. |
+| **Response** | An open conversation with no required steps or output. The agent checks your code, specs, and change proposals before it asks you anything. It may offer to capture what you decide, and waits for your answer. Implementation never starts here. |
 
 ## openspec-propose
 

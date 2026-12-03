@@ -1,3 +1,4 @@
+import { skillText } from '../../helpers/skill-text.js';
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -62,14 +63,14 @@ function specDrivenTitles(): Record<string, string> {
 }
 
 const EXPECTED_FUNCTION_HASHES: Record<string, string> = {
-  getExploreSkillTemplate: '74944d43db60fa178e16c1cb0b353d345238eff5d8346028b4c775e7ac0763f3',
+  getExploreSkillTemplate: 'a5d95f2967ebada6978a2d66749744f8205b8584776483960d95f13900f7152b',
   getNewChangeSkillTemplate: 'e175c5f0e66b1ffb52ba37df769b48bd6b155b02e242f32adcc09f5b87edff47',
   getContinueChangeSkillTemplate: 'de0e6703ffb002cf029cf7a538a0f3482b10a853d7d9211de6393d950999e340',
   getApplyChangeSkillTemplate: 'bbcb17faf7fe93031d6c1e8c315ed59ec0c15881a1e36865f4b9cd1aa90c0273',
   getFfChangeSkillTemplate: '764acdcd5bef934ec48a4494d404a9f03dc7c585fbca5e1c929b52b0ee9f5e28',
   getSyncSpecsSkillTemplate: '35a4ad4d0a35302571f991c7f19b9104c3d3910d66f32f7a50e0d2a751d15b46',
   getOnboardSkillTemplate: '62e9829dc9b478ad814dbe9c501f8a2e5880f957e1010f113d17b5136d5ee476',
-  getOpsxExploreCommandTemplate: 'c07d4406f53e1d4a63c5d29001b3e8e492a58373db5e8cdcba600ca1f387e5a8',
+  getOpsxExploreCommandTemplate: 'c88379b240218da3ec1d4c3467ad6a55be342e05cbefdf9916346d506365c4c3',
   getOpsxNewCommandTemplate: 'f65d68463c5587f4b76be0b9a28522968f164344c5298644f45ba0f45a862687',
   getOpsxContinueCommandTemplate: '85e7849d75c7edd89cc83b0e981b6c929783639085adf92977dda14793693be9',
   getOpsxApplyCommandTemplate: '5918b6f686f45913bc753d791347bb7892321451c163fcb7d8ea2c67030c7fd2',
@@ -90,7 +91,7 @@ const EXPECTED_FUNCTION_HASHES: Record<string, string> = {
 };
 
 const EXPECTED_GENERATED_SKILL_CONTENT_HASHES: Record<string, string> = {
-  'openspec-explore': '6224556255a8045b8245242c01bb64730844cd4278a67a8435f8ef793fce5c68',
+  'openspec-explore': 'f7c19b9f6e9c83eecba585ac7c3be5aef67cf9fb2181c210730f61a4f2bb63e4',
   'openspec-new-change': '442c6e3ca726616426e11f4e530fcc07e00d973caf655915bad90a5a8930bb7e',
   'openspec-continue-change': 'a8b6ca47f78c95bbe246f9cf4eab3d83dde0a3fcb76a39169be0ddd61793db73',
   'openspec-apply-change': 'd8a43e39cfea2026f29603cdc271b87187bf9a8b1408bcdce2d5c48498e57aae',
@@ -252,7 +253,9 @@ describe('skill templates split parity', () => {
   // check fails if any template's interpolation drifts.
   it('teaches store selection in every deployed skill template', () => {
     // The router only reads, and names `--store` on the commands it runs.
-    for (const { template, dirName } of getSkillTemplates().filter(({ workflowId }) => workflowId !== 'router')) {
+    // Explore states its own short store rule; test/core/templates/explore.test.ts covers it.
+    const own = new Set(['router', 'explore']);
+    for (const { template, dirName } of getSkillTemplates().filter(({ workflowId }) => !own.has(workflowId))) {
       const content = generateSkillContent(template, 'PARITY-BASELINE');
       expect(content, dirName).toContain(STORE_SELECTION_GUIDANCE);
     }
@@ -269,7 +272,7 @@ describe('skill templates split parity', () => {
   });
 
   it('teaches store selection in every deployed opsx command template', () => {
-    for (const entry of getCommandContents()) {
+    for (const entry of getCommandContents().filter(({ id }) => id !== 'explore')) {
       expect(entry.body, entry.id).toContain(STORE_SELECTION_GUIDANCE);
     }
 
@@ -332,15 +335,15 @@ describe('skill templates split parity', () => {
       ],
       [
         'explore skill',
-        generateSkillContent(getExploreSkillTemplate(), 'PARITY-BASELINE'),
+        skillText(getExploreSkillTemplate()),
         'specs/<capability-path>/spec.md',
-        "Preserve an existing capability's full path",
+        'Keep the full path of an existing capability',
       ],
       [
         'explore command',
         getOpsxExploreCommandTemplate().content,
         'specs/<capability-path>/spec.md',
-        "Preserve an existing capability's full path",
+        'Keep the full path of an existing capability',
       ],
       [
         'onboard skill',
@@ -393,7 +396,9 @@ describe('skill templates split parity', () => {
     ];
 
     for (const [label, content, destination, preservationGuidance] of pathAwareTemplates) {
-      expect(content, label).toContain(capabilityPathDefinition);
+      expect(content, label).toContain(
+        label.startsWith('explore') ? '`<capability-path>` is relative to `specs/`' : capabilityPathDefinition
+      );
       expect(content, label).toContain(destination);
       expect(content, label).toContain(preservationGuidance);
       expect(content, label).not.toContain('specs/<capability>/spec.md');
@@ -1248,12 +1253,12 @@ describe('skill templates split parity', () => {
   // agent on a custom schema offers to write artifacts it never defines (#2084).
   it('scopes the explore capture table to the default schema', () => {
     const variants = [
-      ['explore skill', getExploreSkillTemplate().instructions],
+      ['explore skill', skillText(getExploreSkillTemplate())],
       ['explore command', getOpsxExploreCommandTemplate().content],
     ] as const;
     for (const [variant, text] of variants) {
       expect(text, variant).toContain(
-        "The files below are the default spec-driven schema's. With another schema, capture each insight in whichever artifact from `artifactPaths` fits it"
+        'These are examples for the default spec-driven schema. For other schemas, use the artifacts that schema defines.'
       );
     }
   });

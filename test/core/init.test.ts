@@ -517,7 +517,12 @@ describe('InitCommand', () => {
         generatedFiles.map((file) => fs.readFile(file, 'utf-8'))
       );
 
-      for (const content of generatedContents) {
+      for (const [index, content] of generatedContents.entries()) {
+        // Explore states its own store rule, in one line for all its commands.
+        if (generatedFiles[index].includes('openspec-explore')) {
+          expect(content).toContain('Once a registered store is selected, keep `--store <id>` on every command that accepts it');
+          continue;
+        }
         expect(content).toContain(
           'treat `--store <id>` as sticky for the rest of the workflow'
         );
@@ -727,7 +732,7 @@ describe('InitCommand', () => {
       expect(await directoryExists(path.join(testDir, '.gsd', 'agents'))).toBe(false);
 
       const skillContent = await fs.readFile(skillFile, 'utf-8');
-      expect(skillContent).toContain('capture the discussion as a change');
+      expect(skillContent).toContain('capture it as a change first');
       expect(skillContent).not.toContain('/opsx:propose');
 
       const logCalls = vi.mocked(console.log).mock.calls.flat().map(String);
@@ -1576,8 +1581,9 @@ describe('InitCommand', () => {
       const skillFile = path.join(testDir, '.claude', 'skills', 'openspec-explore', 'SKILL.md');
       const content = await fs.readFile(skillFile, 'utf-8');
 
-      expect(content).toContain('Enter explore mode');
-      expect(content).toContain('thinking partner');
+      expect(content).toContain('There is no fixed process or required output');
+      expect(content).toContain('Explore ideas, investigate problems, and clarify requirements using OpenSpec');
+      expect(content).toContain('`references/create-change.md`');
     });
 
     it('should include propose skill instructions', async () => {

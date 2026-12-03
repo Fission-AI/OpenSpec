@@ -1,3 +1,4 @@
+import { skillText } from '../../helpers/skill-text.js';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -56,13 +57,13 @@ describe('workflow list --json field usage', () => {
 
   it('does not claim explore receives schemas from list output', () => {
     const bodies = [
-      getExploreSkillTemplate().instructions,
+      skillText(getExploreSkillTemplate()),
       getOpsxExploreCommandTemplate().content,
     ];
 
     for (const body of bodies) {
-      expect(body).toContain('Their names and task status');
-      expect(body).not.toContain('Their names, schemas, and status');
+      expect(body).toContain('Run `openspec list --json` to find active changes, task status, and the OpenSpec root');
+      expect(body).not.toMatch(/`openspec list --json`[^.]*schema/i);
     }
   });
 

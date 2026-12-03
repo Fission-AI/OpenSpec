@@ -4,6 +4,7 @@
 // capability path such as `../../x`, or a symlinked directory under `specs/`,
 // would be written outside the change.
 
+import { skillText } from '../../helpers/skill-text.js';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -37,7 +38,14 @@ const BOUND =
 const CREATE_ONLY_BOUND =
   'remains inside `changeRoot` after resolving any symlinked parent directories';
 
-const boundFor = (label: string) => (label.startsWith('update-change') ? CREATE_ONLY_BOUND : BOUND);
+/** Explore states the same rule as BOUND in its own words. */
+const EXPLORE_BOUND =
+  'stays inside `changeRoot` after resolving symlinks in its parents and the file itself if it exists';
+
+function boundFor(label: string): string {
+  if (label.startsWith('update-change')) return CREATE_ONLY_BOUND;
+  return label.startsWith('explore') ? EXPLORE_BOUND : BOUND;
+}
 
 /** Every surface that writes glob artifacts, skill and slash-command alike. */
 const SURFACES: Array<[label: string, body: string]> = [
@@ -49,7 +57,7 @@ const SURFACES: Array<[label: string, body: string]> = [
   ['continue-change command', getOpsxContinueCommandTemplate().content],
   ['update-change skill', getUpdateChangeSkillTemplate().instructions],
   ['update-change command', getOpsxUpdateCommandTemplate().content],
-  ['explore skill', getExploreSkillTemplate().instructions],
+  ['explore skill', skillText(getExploreSkillTemplate())],
   ['explore command', getOpsxExploreCommandTemplate().content],
 ];
 
@@ -74,18 +82,20 @@ function expectBoundBeforeWrite(label: string, line: string): void {
 }
 
 /** Every place a body hands artifact creation to another skill or command. */
-const DELEGATION = /delegates creation/g;
+const DELEGATION = /delegates (?:creation|writing)/g;
 
 /**
  * A delegated writer is a write too. It may run only after the path it writes
  * to has been chosen and checked, and only if it can write exactly there.
- * Returns each delegation as [offset, the sentence that states it].
+ * Returns each delegation as [offset, the sentence that states it]. A
+ * following "Otherwise" sentence is the other half of the same rule.
  */
 function delegations(body: string): Array<[number, string]> {
   return [...body.matchAll(DELEGATION)].map((match) => {
     const start = match.index ?? 0;
-    const end = body.slice(start).search(/[.\n]/);
-    return [start, body.slice(start, end === -1 ? undefined : start + end)];
+    const rest = body.slice(start);
+    const sentence = /^[^.\n]*(?:\. Otherwise [^.\n]*)?/.exec(rest)?.[0] ?? rest;
+    return [start, sentence];
   });
 }
 
@@ -93,8 +103,10 @@ describe('glob output paths stay inside changeRoot (#2099)', () => {
   it.each(SURFACES)('%s bounds every concrete-path choice', (label, body) => {
     const choices = body.split('\n').filter((line) => PATH_CHOICE.test(line));
 
-    expect(choices, `${label}: no concrete-path line found`).toHaveLength(1);
-    expectBoundBeforeWrite(label, choices[0]);
+    // Explore chooses a path in two self-contained references: a new change,
+    // and a new artifact in an existing change.
+    expect(choices, `${label}: no concrete-path line found`).toHaveLength(label.startsWith('explore') ? 2 : 1);
+    for (const choice of choices) expectBoundBeforeWrite(label, choice);
   });
 
   it.each(SURFACES)('%s chooses and checks the path before any delegated writer runs', (label, body) => {

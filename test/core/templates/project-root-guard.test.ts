@@ -21,8 +21,14 @@ import {
 /**
  * The router writes nothing itself: it hands every write to a workflow skill,
  * which carries the guard, so it has a one-line check of its own instead.
+ *
+ * Explore reads `root` in its first command and keeps the rest of this guard in
+ * `references/project-recovery.md`, read only when there is no root. Its own
+ * coverage is in test/core/templates/explore.test.ts.
  */
-const workflowSkills = () => getSkillTemplates().filter(({ workflowId }) => workflowId !== 'router');
+const OWN_CHECK = new Set(['router', 'explore']);
+const workflowSkills = () => getSkillTemplates().filter(({ workflowId }) => !OWN_CHECK.has(workflowId));
+const workflowCommands = () => getCommandContents().filter(({ id }) => !OWN_CHECK.has(id));
 
 describe('project root guard', () => {
   /** One bullet of the no-root branch table, from its anchor to the next. */
@@ -42,7 +48,7 @@ describe('project root guard', () => {
           generateSkillContent(template, 'PARITY-BASELINE'),
         ]
       ),
-      ...getCommandContents().map(
+      ...workflowCommands().map(
         (entry): [string, string] => [`command ${entry.id}`, entry.body]
       ),
     ];
@@ -61,7 +67,7 @@ describe('project root guard', () => {
   });
 
   it('warns about an uninitialized project in every deployed opsx command', () => {
-    for (const entry of getCommandContents()) {
+    for (const entry of workflowCommands()) {
       expect(entry.body, entry.id).toContain(PROJECT_ROOT_GUARD);
     }
   });
