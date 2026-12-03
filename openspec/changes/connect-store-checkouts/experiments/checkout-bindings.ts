@@ -132,7 +132,8 @@ export async function checkoutInventory(only?: string) {
   if (context.required) ids.add(context.required);
   const here = context.owner && await readOptionalStoreMetadataState(context.owner);
   if (here) ids.add(here.id);
-  const stores: { id: string; root: string; binding: { source: string; defined_in: string } }[] = [];
+  const includeProvenance = Boolean(context.map || context.required || here);
+  const stores: { id: string; root: string; binding?: { source: string; defined_in: string } }[] = [];
   const diagnostics: StoreDiagnostic[] = [];
   if (registry.unreadable) diagnostics.push({ code: 'registry_unreadable', severity: 'warning', message: 'Machine-wide registrations could not be read.' });
   for (const id of only ? [only] : ids) {
@@ -140,7 +141,10 @@ export async function checkoutInventory(only?: string) {
       const local = await localLocation(id, context);
       const global = globals.get(id);
       if (local) stores.push({ id, root: local.path, binding: local.binding });
-      else if (global) stores.push({ id, root: global.local_path, binding: { source: 'global', defined_in: getStoreRegistryPath() } });
+      else if (global) stores.push({
+        id, root: global.local_path,
+        ...(includeProvenance ? { binding: { source: 'global', defined_in: getStoreRegistryPath() } } : {}),
+      });
     } catch (error) {
       if (!(error instanceof RootSelectionError)) throw error;
       diagnostics.push({ ...error.diagnostic, severity: 'warning', target: id });

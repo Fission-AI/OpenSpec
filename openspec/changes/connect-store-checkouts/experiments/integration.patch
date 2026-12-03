@@ -1,8 +1,11 @@
 diff --git a/src/cli/commands/store.ts b/src/cli/commands/store.ts
-index 7d9c052..ac0590a 100644
+index 7d9c052..8ea4c10 100644
 --- a/src/cli/commands/store.ts
 +++ b/src/cli/commands/store.ts
-@@ -24,0 +25,21 @@ export function registerStoreCommand(program: Command): void {
+@@ -3 +3 @@ import { COMMAND_REGISTRY } from '../../core/completions/command-registry.js';
+-import { printJson } from '../../commands/shared-output.js';
++import { emitFailure, printJson } from '../../commands/shared-output.js';
+@@ -24,0 +25,18 @@ export function registerStoreCommand(program: Command): void {
 +  for (const verb of ['bind', 'unbind'] as const) {
 +    const cmd = store.command(verb === 'bind' ? 'bind <path>' : 'unbind <id>')
 +      .description(verb === 'bind' ? 'Connect this code checkout to an existing planning checkout' : 'Forget this checkout’s local connection')
@@ -16,10 +19,7 @@ index 7d9c052..ac0590a 100644
 +        if (options.json) printJson(result);
 +        else console.log([result.id, 'Code: ' + result.owner, result.path ? 'Store: ' + result.path : 'Connection removed'].join('\n'));
 +      } catch (error) {
-+        const { isRootSelectionError } = await import('../../core/root-selection.js');
-+        if (options.json) printJson({ status: [isRootSelectionError(error) ? error.diagnostic : { code: 'binding_error', message: String(error) }] });
-+        else console.error(String(error));
-+        process.exitCode = 1;
++        emitFailure(options.json, { status: [] }, error, 'binding_error');
 +      }
 +    });
 +  }
@@ -234,12 +234,12 @@ index 75dff63..ee165f4 100644
 +    }))),
 +    diagnostics,
 diff --git a/src/core/templates/workflows/project-root.ts b/src/core/templates/workflows/project-root.ts
-index 829271f..cbf9099 100644
+index 829271f..11b3508 100644
 --- a/src/core/templates/workflows/project-root.ts
 +++ b/src/core/templates/workflows/project-root.ts
 @@ -27 +27 @@ export const PROJECT_ROOT_GUARD = `**Project check:** These steps expect a proje
 -One \`"root": null\` is not about setup: when a \`status\` error message starts with \`Declared in\` or \`Invalid store declaration in\` and names this project's \`openspec/config.yaml\` (or \`config.yml\`), the project does use OpenSpec through a store it declares, which this machine cannot resolve (the store is not registered, or the \`store:\` line is malformed). Do not treat it as uninitialized and skip the branches below: stop before writing and show the user that error's \`message\` and \`fix\`.
-+If the JSON reports an error targeting store.binding or store.pointer, or a failed declared store, show its message and fix. Repair the connection before writing. Use the existing setup branches only for an unconfigured project.
++If the JSON reports an error targeting \`store.binding\` or \`store.pointer\`, or a message starting with \`Declared in\` or \`Invalid store declaration in\` naming this project's config, show its message and fix. Repair the connection before writing. Use the existing setup branches only for an unconfigured project.
 diff --git a/src/core/templates/workflows/router.ts b/src/core/templates/workflows/router.ts
 index 352acf4..aad11f0 100644
 --- a/src/core/templates/workflows/router.ts

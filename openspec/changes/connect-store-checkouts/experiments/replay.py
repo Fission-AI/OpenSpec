@@ -237,6 +237,9 @@ def failures(lab):
         with temporary_text(mapping, content):
             lab.denied(code, error, "new", "change", "wrong-turn", "--store", "plans")
     with temporary_text(mapping, (lab.codes["violet"] / MAP).read_text()):
+        human = lab.cli(code, "store", "bind", plan, success=False).stderr
+        message, separator, fix = human.partition("Fix:")
+        assert separator and str(lab.codes["violet"]) in message and "--reset-copied-from" in fix
         lab.denied(code, "binding_changed", "store", "bind", plan, "--reset-copied-from", code)
         recovery = lab.data(code, "store", "bind", plan, "--reset-copied-from", lab.codes["violet"])
         assert sorted(recovery["discarded"]) == ["contract", "plans"]
@@ -267,7 +270,11 @@ def failures(lab):
 
 def inventory_and_cleanup(lab):
     code = lab.worktree(lab.app, "cleanup code")
+    legacy_rows = lab.data(code, "store", "list")["stores"]
+    assert legacy_rows and all(set(row) == {"id", "root"} for row in legacy_rows)
     write(code / CONFIG, REQUIRED)
+    [shared] = lab.data(code, "store", "list")["stores"]
+    assert shared["id"] == "contract" and shared["binding"]["source"] == "global"
     for cmd in ("list", "doctor"):
         for empty in (True, False):
             output = lab.cli(code, "store", cmd, isolated=empty).stdout
