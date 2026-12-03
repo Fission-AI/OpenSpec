@@ -342,25 +342,35 @@ export async function gitDirectoryHasTrackedFiles(
   return stdout === null ? null : stdout.trim().length > 0;
 }
 
-/** The commit a checkout has out, or null when the directory is not a Git checkout with commits. */
-export async function gitHeadRevision(root: string): Promise<string | null> {
-  const stdout = await gitProbe(root, ['rev-parse', '--verify', '--quiet', 'HEAD']);
-  const revision = stdout?.trim();
-  return revision ? revision : null;
+export interface CheckoutDescription {
+  /** Commit the checkout has out. Absent when it is not a Git checkout with commits. */
+  revision?: string;
+  branch?: string;
+  /** True when the checkout has changes that are not committed. */
+  uncommitted?: boolean;
+}
+
+/** What a reader needs to know about a checkout to judge what its files show. */
+export async function describeCheckout(root: string): Promise<CheckoutDescription> {
+  const revision = (await gitProbe(root, ['rev-parse', '--verify', '--quiet', 'HEAD']))?.trim();
+  if (!revision) return {};
+  const branch = (await gitProbe(root, ['symbolic-ref', '--quiet', '--short', 'HEAD']))?.trim();
+  const status = await gitProbe(root, ['status', '--porcelain', '--', '.']);
+  return {
+    revision,
+    ...(branch ? { branch } : {}),
+    ...(status !== null && status.trim() !== '' ? { uncommitted: true } : {}),
+  };
 }
 
 /**
- * Whether a commit after `since` added or removed `text` in `file`. Null means
- * Git could not say (not a checkout, `since` is not in its history, or the
- * probe failed), which callers treat as "not known to be".
+ * A file as it was at `revision`, with `file` relative to `root`. An empty
+ * string means the revision is there and the file was not. Null means Git
+ * could not answer: no such revision in this checkout's history (a shallow
+ * clone, a revision that was never pushed), or not a Git checkout.
  */
-export async function gitHistoryHasText(
-  root: string,
-  file: string,
-  text: string,
-  since?: string
-): Promise<boolean | null> {
-  const range = since ? [`${since}..HEAD`] : [];
-  const stdout = await gitProbe(root, ['log', '-1', '--format=%H', `-S${text}`, ...range, '--', file]);
-  return stdout === null ? null : stdout.trim() !== '';
+export async function gitFileAtRevision(root: string, revision: string, file: string): Promise<string | null> {
+  if ((await gitProbe(root, ['cat-file', '-e', `${revision}^{commit}`])) === null) return null;
+  const content = await gitProbe(root, ['show', `${revision}:./${file.split(path.sep).join('/')}`]);
+  return content ?? '';
 }

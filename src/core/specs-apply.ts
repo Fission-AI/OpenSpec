@@ -49,8 +49,6 @@ export interface SpecUpdate {
   targetRoot: string;
   target: string;
   exists: boolean;
-  /** Referenced root the delta is aimed at (`specs/@<ref>/...`); absent for this root's own specs. */
-  ref?: string;
   /** Capability id inside the owning root: `id` without its `@<ref>/` prefix. */
   capability: string;
 }
@@ -80,8 +78,6 @@ export interface FindSpecUpdatesOptions {
    * is left out: it is never applied to the change's own root.
    */
   referencedSpecsDirs?: ReadonlyMap<string, string>;
-  /** Leave out deltas aimed at the change's own root. */
-  referencedOnly?: boolean;
 }
 
 function isLexicallyWithin(allowedDirectory: string, targetPath: string): boolean {
@@ -169,7 +165,6 @@ export async function findSpecUpdates(
     const { ref, capability } = parseDeltaTarget(id);
     const specsDir = ref === null ? mainSpecsDir : options.referencedSpecsDirs?.get(ref);
     if (specsDir === undefined || capability === '') continue;
-    if (ref === null && options.referencedOnly) continue;
 
     const targetFile = path.join(specsDir, ...capability.split('/'), 'spec.md');
     const source = resolveTrustedSpecPath(changeSpecsDir, specFile);
@@ -198,7 +193,6 @@ export async function findSpecUpdates(
       targetRoot: target.root,
       target: target.file,
       exists,
-      ...(ref === null ? {} : { ref }),
       capability,
     });
   }

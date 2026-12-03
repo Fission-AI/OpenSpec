@@ -7,6 +7,7 @@
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
+import { PLAN_BESIDE_CODE_GUIDANCE } from './referenced-spec-updates.js';
 import { CREATE_BEFORE_CHECKPOINT, CREATE_COMPLETED_CHECKPOINT } from './create-checkpoint.js';
 
 const SKILL_APPLY_HANDOFF =
@@ -38,6 +39,8 @@ When the user is ready to implement, they must start the apply workflow explicit
 ${STORE_SELECTION_GUIDANCE}
 
 ${PROJECT_ROOT_GUARD}
+
+${PLAN_BESIDE_CODE_GUIDANCE}
 
 **Input**: The user's request should include a change name (kebab-case) OR a description of what they want to build.
 
@@ -213,6 +216,8 @@ When the user is ready to implement, they must start the apply workflow explicit
 ${STORE_SELECTION_GUIDANCE}
 
 ${PROJECT_ROOT_GUARD}
+
+${PLAN_BESIDE_CODE_GUIDANCE}
 
 **Input**: The argument after \`/opsx:propose\` is the change name (kebab-case), OR a description of what the user wants to build.
 

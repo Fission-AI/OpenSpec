@@ -16,6 +16,10 @@ def scrub(text):
     text = text.replace(lab, "<lab>").replace(lab.replace("/private", "", 1), "<lab>")
     text = re.sub(r"/(?:private/)?tmp/claude-\d+/[^\s\"']*scratchpad", "<scratch>", text)
     text = text.replace(home, "~").replace(os.path.basename(home), "<user>")
+    text = re.sub(r"-private-tmp-claude-\d+-[\w-]*", "<scratch>", text)
+    # SCRUB="word,word": anything else from the real machine that a session printed.
+    for word in filter(None, os.environ.get("SCRUB", "").split(",")):
+        text = text.replace(word, "<redacted>")
     return text
 
 def clip(text):

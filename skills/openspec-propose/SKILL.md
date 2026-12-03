@@ -38,6 +38,8 @@ Otherwise, with no root, what happens next depends on how this workflow was reac
 
 In both branches, never create the root as a side effect: do not run `openspec init` until the user asks for it, do not hand-create `openspec/` files, and do not let a command create it.
 
+**Specs a referenced root owns:** A store or folder listed under `references:` in this project's `openspec/config.yaml` is context to read, not where the change goes. Create the change in this project even when it changes behavior one of those specs describes. `openspec instructions` says where its delta for that spec goes.
+
 **Input**: The user's request should include a change name (kebab-case) OR a description of what they want to build.
 
 **Steps**

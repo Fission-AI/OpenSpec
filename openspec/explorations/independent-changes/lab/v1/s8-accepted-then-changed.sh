@@ -1,7 +1,7 @@
 #!/bin/sh
 # Scenario 8: a change is accepted, then a later change rewrites the same
 # requirement. The first change must still read as accepted and archive.
-. "$(dirname "$0")/lib.sh"
+. "$(dirname "$0")/../lib.sh"
 make_store; make_app
 git -C "$LAB/web-app" worktree add -q "$LAB/wt-a" -b shorter-sessions
 

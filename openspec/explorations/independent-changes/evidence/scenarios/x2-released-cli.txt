@@ -1,0 +1,32 @@
+$ old --version
+1.13.2
+
+=== A delta that modifies a requirement
+$ old validate shorter-sessions
+Change 'shorter-sessions' is valid
+ℹ [INFO] @team-specs/auth/spec.md: Archive would refuse this delta: @team-specs/auth: target spec does not exist; only ADDED requirements are allowed for new specs. MODIFIED and RENAMED operations require an existing spec.
+$ old archive shorter-sessions --yes
+Task status: ✓ Complete
+
+Specs to update:
+  @team-specs/auth: create
+@team-specs/auth: target spec does not exist; only ADDED requirements are allowed for new specs. MODIFIED and RENAMED operations require an existing spec.
+Aborted. No files were changed.
+
+=== A delta that only adds a requirement
+$ old validate add-sso
+Change 'add-sso' is valid
+$ old archive add-sso --yes
+Task status: ✓ Complete
+
+Specs to update:
+  @team-specs/auth: create
+Applying changes to openspec/specs/@team-specs/auth/spec.md:
+  + 1 added
+Totals: + 1, ~ 0, - 0, → 0
+Specs updated successfully.
+Change 'add-sso' archived as '2026-12-03-add-sso'.
+$ find openspec/specs -type f
+openspec/specs/@team-specs/auth/spec.md
+openspec/specs/.gitkeep
+$ git -C <lab>/team-specs status --short

@@ -782,44 +782,6 @@ program
     }
   });
 
-program
-  .command('sync <change>')
-  .description(
-    'Write a change\'s proposed spec updates into the specs of the root you are in (experimental)'
-  )
-  .addHelpText(
-    'after',
-    '\n<change> is a change name in this root, or the path to a change folder in another repo.\n' +
-      'Run it from a checkout of the root that owns the specs. Nothing is committed.'
-  )
-  .option('--dry-run', 'Show what would change without writing')
-  .option('--json', 'Output as JSON')
-  .action(async (change: string, options: { dryRun?: boolean; json?: boolean }) => {
-    try {
-      const { syncCommand } = await import('../commands/sync.js');
-      await syncCommand(change, options);
-    } catch (error) {
-      await failWithError(error, { enabled: options.json, fallbackCode: 'sync_error' });
-      process.exit(1);
-    }
-  });
-
-program
-  .command('rebase <change>')
-  .description(
-    'Record the current specs as the planning base of a change, after reconciling its deltas (experimental)'
-  )
-  .option('--json', 'Output as JSON')
-  .action(async (change: string, options: { json?: boolean }) => {
-    try {
-      const { rebaseCommand } = await import('../commands/sync.js');
-      await rebaseCommand(change, options);
-    } catch (error) {
-      await failWithError(error, { enabled: options.json, fallbackCode: 'rebase_error' });
-      process.exit(1);
-    }
-  });
-
 // ═══════════════════════════════════════════════════════════
 // Workflow Commands (formerly experimental)
 // ═══════════════════════════════════════════════════════════

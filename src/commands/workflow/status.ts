@@ -27,8 +27,8 @@ import {
   findNestedChanges,
 } from '../../utils/nested-change.js';
 import type { StoreDiagnostic } from '../../core/store/errors.js';
-import { assessSpecUpdates, type SpecUpdateStatus } from '../../core/spec-updates.js';
-import { printSpecUpdates, specUpdateNextSteps } from '../spec-updates-output.js';
+import { findProposedUpdates, type ProposedUpdate } from '../../core/proposed-updates.js';
+import { proposedUpdateNotes, renderProposedUpdates } from '../../core/proposed-updates-report.js';
 import {
   validateChangeExists,
   validateSchemaExists,
@@ -57,7 +57,7 @@ export interface StatusOptions {
 // A batch entry is either a fully loaded status or, for a change that failed
 // to load, the change name plus the diagnostic — the sweep never aborts.
 type BatchStatusEntry =
-  | (ChangeStatus & { specUpdates?: SpecUpdateStatus[] })
+  | (ChangeStatus & { proposedUpdates?: ProposedUpdate[] })
   | { changeName: string; status: StoreDiagnostic[] };
 
 // The --all --json failure null-shape. Root-selection failures (handled in
@@ -120,17 +120,14 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
         statusOptions
       );
 
-    // Where each delta is aimed and whether the owning spec has taken it.
-    // Recording the planning base here means it is captured in the session
-    // that wrote the deltas: every workflow asks for status after writing.
-    const loadStatusWithSpecUpdates = async (
+    // Deltas for specs another root owns, with what this machine's checkout
+    // of that root shows for each. Read-only.
+    const loadStatusWithProposedUpdates = async (
       changeName: string
-    ): Promise<ChangeStatus & { specUpdates?: SpecUpdateStatus[] }> => {
+    ): Promise<ChangeStatus & { proposedUpdates?: ProposedUpdate[] }> => {
       const status = loadStatus(changeName);
-      const specUpdates = await assessSpecUpdates(getChangeDir(planningHome, changeName), root, {
-        recordBase: true,
-      });
-      return specUpdates.length > 0 ? { ...status, specUpdates } : status;
+      const proposedUpdates = await findProposedUpdates(getChangeDir(planningHome, changeName), root);
+      return proposedUpdates.length > 0 ? { ...status, proposedUpdates } : status;
     };
 
     // Handle no-changes case gracefully — status is informational,
@@ -184,7 +181,7 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
             continue;
           }
           try {
-            entries.push(await loadStatusWithSpecUpdates(changeName));
+            entries.push(await loadStatusWithProposedUpdates(changeName));
           } catch (error) {
             // One malformed change must not blank the sweep; carry its
             // diagnostic in place and keep going.
@@ -209,10 +206,7 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
           }
           if ('artifacts' in entry) {
             printStatusText(entry, storeOptions);
-            printSpecUpdateText(entry.specUpdates ?? [], {
-              name: entry.changeName,
-              dir: getChangeDir(planningHome, entry.changeName),
-            });
+            printProposedUpdateText(entry.proposedUpdates ?? [], getChangeDir(planningHome, entry.changeName));
           } else {
             console.log(chalk.red(`✗ ${entry.changeName}: ${entry.status[0]?.message}`));
           }
@@ -248,7 +242,7 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
     }
 
     // loadChangeContext will auto-detect schema from metadata if not provided
-    const status = await loadStatusWithSpecUpdates(changeName);
+    const status = await loadStatusWithProposedUpdates(changeName);
 
     spinner?.stop();
 
@@ -258,26 +252,18 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
     }
 
     printStatusText(status, storeOptions);
-    printSpecUpdateText(status.specUpdates ?? [], {
-      name: changeName,
-      dir: getChangeDir(planningHome, changeName),
-    });
+    printProposedUpdateText(status.proposedUpdates ?? [], getChangeDir(planningHome, changeName));
   } catch (error) {
     spinner?.stop();
     throw error;
   }
 }
 
-function printSpecUpdateText(
-  specUpdates: SpecUpdateStatus[],
-  change: { name: string; dir: string }
-): void {
-  if (specUpdates.length === 0) return;
+function printProposedUpdateText(proposedUpdates: ProposedUpdate[], changeDir: string): void {
+  if (proposedUpdates.length === 0) return;
   console.log();
-  printSpecUpdates(specUpdates);
-  for (const step of specUpdateNextSteps(specUpdates, change)) {
-    console.log(`Next: ${step}`);
-  }
+  for (const line of renderProposedUpdates(proposedUpdates)) console.log(line);
+  for (const note of proposedUpdateNotes(proposedUpdates, changeDir)) console.log(`Note: ${note}`);
 }
 
 export interface PrintStatusTextOptions {

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Scenario 1: two worktrees plan against the same shared spec, touching
 # different requirements. SSO is accepted while session expiry is in flight.
-. "$(dirname "$0")/lib.sh"
+. "$(dirname "$0")/../lib.sh"
 make_store; make_app
 git -C "$LAB/web-app" worktree add -q "$LAB/wt-sso" -b add-sso
 git -C "$LAB/web-app" worktree add -q "$LAB/wt-expiry" -b shorter-sessions

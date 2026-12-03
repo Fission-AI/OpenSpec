@@ -1,6 +1,6 @@
 #!/bin/sh
 # Scenario 4: abandoned and partially accepted changes.
-. "$(dirname "$0")/lib.sh"
+. "$(dirname "$0")/../lib.sh"
 make_store; make_app
 git clone -q "$LAB/origin/team-specs.git" "$LAB/owner-clone"
 

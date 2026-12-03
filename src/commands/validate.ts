@@ -26,11 +26,7 @@ import { folderStyleNameProblem } from '../core/id.js';
 import { readConfigParseError } from '../core/project-config.js';
 import { readLifecycleConfigForRoot } from '../core/lifecycle.js';
 import type { ValidationReport } from '../core/validation/types.js';
-import {
-  assessSpecUpdates,
-  findReferencedOwners,
-  resolveOwningRoots,
-} from '../core/spec-updates.js';
+import { findProposedUpdates, findReferencedOwners, resolveOwningRoots } from '../core/proposed-updates.js';
 
 type ItemType = 'change' | 'spec';
 /** Bulk results also carry project config checks (`validate --all` only). */
@@ -792,15 +788,26 @@ async function validateChangeAgainstOwners(
           : `Not checked against ${owner}: ${problem.message}`,
     });
   }
-  for (const update of await assessSpecUpdates(changeDir, root, { recordBase: true })) {
-    for (const requirement of update.requirements) {
-      if (requirement.state !== 'stale' && requirement.state !== 'conflict') continue;
+  for (const update of await findProposedUpdates(changeDir, root)) {
+    if (update.unavailable) continue;
+    const file = `${update.delta}/spec.md`;
+    if (!update.base) {
       issues.push({
         level: 'WARNING',
-        path: `${update.delta}/spec.md`,
+        path: file,
         message:
-          `"${requirement.name}" ${requirement.detail ?? 'cannot be applied as written'}. ` +
-          `Reconcile the delta with the current spec, then run: openspec rebase ${path.basename(changeDir)}`,
+          `Does not say which revision of ${update.reference} it was written against. ` +
+          `Start the file with the line that \`openspec instructions specs\` prints for ${update.reference}.`,
+      });
+    }
+    for (const requirement of update.requirements) {
+      if (requirement.finding !== 'changed') continue;
+      issues.push({
+        level: 'WARNING',
+        path: file,
+        message:
+          `"${requirement.name}" changed in ${update.reference || 'the spec'} since this delta was written. ` +
+          `Run \`openspec status --change ${path.basename(changeDir)}\` to see what changed.`,
       });
     }
   }

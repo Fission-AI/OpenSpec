@@ -8,7 +8,7 @@ import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import {
   REFERENCED_SPEC_UPDATES_GUIDANCE,
-  SYNC_FROM_ANOTHER_REPO_GUIDANCE,
+  ADOPT_PROPOSED_UPDATE_GUIDANCE,
 } from './referenced-spec-updates.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
 
@@ -34,7 +34,7 @@ ${REFERENCED_SPEC_UPDATES_GUIDANCE}
 
 1. **Select the change**
 
-   ${SYNC_FROM_ANOTHER_REPO_GUIDANCE}
+   ${ADOPT_PROPOSED_UPDATE_GUIDANCE}
 
    If a name is provided, use it. Otherwise:
    - Infer from conversation context if the user mentioned a change
@@ -319,7 +319,7 @@ ${REFERENCED_SPEC_UPDATES_GUIDANCE}
 
 1. **Select the change**
 
-   ${SYNC_FROM_ANOTHER_REPO_GUIDANCE}
+   ${ADOPT_PROPOSED_UPDATE_GUIDANCE}
 
    If a name is provided, use it. Otherwise:
    - Infer from conversation context if the user mentioned a change

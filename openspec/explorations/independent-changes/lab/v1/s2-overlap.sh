@@ -1,6 +1,6 @@
 #!/bin/sh
 # Scenario 2: two changes modify the SAME requirement of the shared spec.
-. "$(dirname "$0")/lib.sh"
+. "$(dirname "$0")/../lib.sh"
 make_store; make_app
 git -C "$LAB/web-app" worktree add -q "$LAB/wt-a" -b shorter-sessions
 git -C "$LAB/web-app" worktree add -q "$LAB/wt-b" -b remember-me

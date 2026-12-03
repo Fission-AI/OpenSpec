@@ -1,0 +1,65 @@
+
+=== Someone runs sync in the registered checkout. Nothing is committed or reviewed
+$ git status --short
+ M openspec/specs/auth/spec.md
+$ openspec status --change shorter-sessions
+- Loading change status...
+Change: shorter-sessions
+Schema: spec-driven
+Change root: <lab>/web-app/openspec/changes/shorter-sessions
+Progress: 3/4 artifacts complete
+
+[x] proposal
+[x] specs
+[ ] design
+[x] tasks
+
+Next: openspec instructions design --change "shorter-sessions" --json
+
+Spec updates:
+  auth (in team-specs): accepted, planned against bbe5885
+    ~ Session expiry: accepted
+
+=== The owners commit it, then reject it and revert
+$ git log --oneline -3
+2828969 Revert "auth: 7 day sessions"
+84ca9e4 auth: 7 day sessions
+bbe5885 Add auth spec
+$ openspec status --change shorter-sessions
+- Loading change status...
+Change: shorter-sessions
+Schema: spec-driven
+Change root: <lab>/web-app/openspec/changes/shorter-sessions
+Progress: 3/4 artifacts complete
+
+[x] proposal
+[x] specs
+[ ] design
+[x] tasks
+
+Next: openspec instructions design --change "shorter-sessions" --json
+
+Spec updates:
+  auth (in team-specs): pending, planned against bbe5885, team-specs is now at 2828969
+    ~ Session expiry: pending
+Next: team-specs changed since @team-specs/auth was planned. Check the rest of the spec still agrees with this change: git -C <lab>/team-specs diff bbe5885 -- openspec/specs/auth/spec.md
+Next: Propose the pending updates to team-specs: in a team-specs checkout on its own branch, run: openspec sync <lab>/web-app/openspec/changes/shorter-sessions
+
+=== The owners then settle on 14 days instead. History still has the 7-day text
+$ openspec status --change shorter-sessions
+- Loading change status...
+Change: shorter-sessions
+Schema: spec-driven
+Change root: <lab>/web-app/openspec/changes/shorter-sessions
+Progress: 3/4 artifacts complete
+
+[x] proposal
+[x] specs
+[ ] design
+[x] tasks
+
+Next: openspec instructions design --change "shorter-sessions" --json
+
+Spec updates:
+  auth (in team-specs): accepted, planned against bbe5885, team-specs is now at 569983b
+    ~ Session expiry: accepted, team-specs has changed it again since

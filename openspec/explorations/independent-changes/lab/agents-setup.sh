@@ -30,6 +30,8 @@ J
 openspec init --tools claude,codex --scope project . >/dev/null 2>&1 || openspec init --tools claude,codex . >/dev/null 2>&1
 printf 'schema: spec-driven\nreferences:\n  - team-specs\n' > openspec/config.yaml
 git add -A && git commit -qm "Add code and OpenSpec skills"
+# web-app has its own remote. It is the only way the spec owner reaches a change.
+git init -q --bare "$LAB/origin/web-app.git"; git remote add origin "$LAB/origin/web-app.git"; git push -qu origin main
 git worktree add -q "$LAB/wt-sso" -b add-sso
 git worktree add -q "$LAB/wt-expiry" -b session-expiry
 git worktree add -q "$LAB/wt-remember" -b remember-me

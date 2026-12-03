@@ -1,0 +1,167 @@
+
+=== 1. apps/web declares the reference by path.
+$ cat apps/web/openspec/config.yaml
+schema: spec-driven
+references:
+  - id: platform
+    path: ../../packages/platform
+
+=== 2. Instructions tell the agent where the delta goes and how to start it.
+$ openspec instructions specs --change shorter-sessions   (the referenced roots block)
+<referenced_stores>
+<!-- Read-only upstream context. Fetch what you need; cite what you use. -->
+Store platform (<lab>/shop/packages/platform):
+  - auth: Authentication behavior every app in this repository shares.
+  Fetch: read <lab>/shop/packages/platform/openspec/specs/<spec-id>/spec.md
+  To change behavior one of these specs describes: keep the change in this repo and write its delta at specs/@platform/<spec-id>/spec.md, starting with the line `<!-- Proposed update to the <spec-id> spec in platform, written against platform@f5192043cf87702314400be3ea40fe52689a8fcb -->` (f5192043cf87702314400be3ea40fe52689a8fcb
+</referenced_stores>
+- Capabilities another root owns (listed under `<referenced_stores>`, when that block is present): write the delta at `specs/@<name>/<capability-path>/spec.md`, starting with the line that block gives, and read the existing spec with that block's Fetch command. The change proposes the update; never edit the other root's files.
+
+Write the spec files one at a time, so the user sees progress and an
+interrupted run keeps the files it already wrote:
+- Before writing anything, compare the capabilities the proposal lists
+  with the `specs/<capability-path>/spec.md` files that already exist,
+  and start with the first capability that has no file. Do not rewrite
+  an existing file unless the user asks you to.
+- Before each file, say in one line which capability you are writing.
+- Write each file as soon as you have drafted it. Do not plan every file
+  before writing the first.
+- Stop when every capability the proposal lists has its file.
+
+There must be at least one spec file unless the change's `.openspec.yaml`
+sets `skip_specs: true` (no spec-level behavior change) - `openspec validate`
+rejects a zero-delta change without that marker. If the proposal lists no
+capabilities and `skip_specs` is not set, revisit the proposal first.
+
+Delta operations (use ## headers):
+- **ADDED Requirements**: New capabilities
+- **MODIFIED Requirements**: Changed behavior - MUST include full updated content
+- **REMOVED Requirements**: Deprecated features - MUST include **Reason** and **Migration**
+- **RENAMED Requirements**: Name changes only - use FROM:/TO: format
+
+Format requirements:
+- Each requirement: `### Requirement: <name>` followed by description
+- Use SHALL/MUST for normative requirements (avoid should/may)
+- Each scenario: `#### Scenario: <name>` with WHEN/THEN format
+- **CRITICAL**: Scenarios MUST use exactly 4 hashtags (`####`). Using 3 hashtags or bullets will fail silently.
+- Every requirement MUST have at least one scenario.
+- Every scenario MUST have a WHEN/GIVEN step (its trigger) and a THEN step (its outcome). A scenario with only AND lines or plain prose still counts as a scenario, but `openspec validate` flags it as a warning: normal validation still passes, but `openspec validate --strict` fails on it.
+- Keep each requirement's description (the text between `### Requirement:` and its first scenario) to 500 characters or fewer. `openspec validate` flags longer descriptions in ADDED requirements and in the main spec. This is a warning: normal validation still passes, but `openspec validate --strict` fails on it. When writing a n
+
+New capabilities only: the delta spec's first section is `## Purpose` -
+one or two sentences (50+ characters, or `openspec validate --strict`
+reports it as too brief) describing what the capability is for. Archive
+copies it into the main spec it creates; without it the new main spec is
+left with a `TBD ... Update Purpose after archive` placeholder to fill in
+by hand. Do NOT add `## Purpose` to a delta for an existing capability -
+that spec already has one and the delta's is ignored. To change an
+existing capability's Purpose - including a leftover `TBD` placeholder -
+edit `<planningHome.root>/openspec/specs/<capability-path>/spec.md`
+directly. `planningHome.root` comes from the `openspec instructions ...
+--json` response. Always use it rather than a repo-relative path: it
+resolves to the store whenever the change lives in one - whether that
+came from `--store`, a project `store:` pointer, or a global default
+store - and to the current repository otherwise. Do not try to work out
+which case applies; the field already has.
+
+MODIFIED requirements workflow:
+1. Locate the existing requirement in `<planningHome.root>/openspec/specs/<capability-path>/spec.md` (the same store-aware root as above)
+2. Copy the ENTIRE requirement block (from `### Requirement:` through all scenarios)
+3. Paste under `## MODIFIED Requirements` and edit to reflect new behavior
+4. Ensure header text matches exactly (whitespace-insensitive)
+
+Common pitfall: Using MODIFIED with partial content loses detail at archive time.
+If adding new concerns without changing existing behavior, use ADDED instead.
+
+Example (a new capability, so its first section is `## Purpose`):
+```
+# Spec Delta
+
+## Purpose
+
+Lets users take their data out of the product in a portable format.
+
+## ADDED Requirements
+
+### Requirement: User can export data
+The system SHALL allow users to export their data in CSV format.
+
+#### Scenario: Successful export
+- **WHEN** user clicks "Export" button
+- **THEN** system downloads a CSV file with all user data
+
+## REMOVED Requirements
+
+### Requirement: Legacy export
+**Reason**: Replaced by new export system
+**Migration**: Use new export endpoint at /api/v2/export
+```
+
+Specs should be testable - each scenario is a potential test case.
+</instruction>
+
+<template>
+<!-- Use this as the structure for your output file. Fill in the sections. -->
+# Spec Delta
+
+## Purpose
+<!-- New capabilities only: one or two sentences (50+ characters) on what this capability is for. Delete this section for an existing capability. -->
+
+## ADDED Requirements
+
+### Requirement: <!-- requirement name -->
+<!-- requirement text -->
+
+#### Scenario: <!-- scenario name -->
+- **WHEN** <!-- condition -->
+- **THEN** <!-- expected outcome -->
+</template>
+
+<success_criteria>
+<!-- To be defined in schema validation rules -->
+</success_criteria>
+
+<unlocks>
+Completing this artifact enables: tasks
+</unlocks>
+
+</artifact>
+$ openspec status --change shorter-sessions
+Proposed updates to specs another root owns:
+  auth in platform (written against f519204)
+    read from your checkout of platform at f519204, branch main
+    ~ Session expiry: not in the spec
+Note: Nothing here writes to platform. The proposed updates stay in <lab>/shop/apps/web/openspec/changes/shorter-sessions, and whoever owns platform takes them up from this change (its branch or pull request) in their own checkout.
+$ openspec validate shorter-sessions
+Change 'shorter-sessions' is valid
+
+=== 3. The platform owners take it up in packages/platform. Same repository, so it can be the same pull request.
+$ openspec status --change shorter-sessions
+Proposed spec updates that name the revision they were written against:
+  auth (written against f519204)
+    read from this checkout at f519204, branch main, with uncommitted changes
+    ~ Session expiry: not in the spec
+$ openspec archive shorter-sessions --yes
+Task status: ✓ Complete
+
+Specs to update:
+  auth: update
+Applying changes to openspec/specs/auth/spec.md:
+  ~ 1 modified
+Totals: + 0, ~ 1, - 0, → 0
+Specs updated successfully.
+Change 'shorter-sessions' archived as '2026-12-03-shorter-sessions'.
+
+=== 4. Back in apps/web.
+$ openspec status --change shorter-sessions
+Proposed updates to specs another root owns:
+  auth in platform (written against f519204)
+    read from your checkout of platform at f519204, branch main, with uncommitted changes
+    ~ Session expiry: in the spec
+$ openspec archive shorter-sessions --yes
+Task status: ✓ Complete
+Change 'shorter-sessions' archived as '2026-12-03-shorter-sessions'.
+$ git -C <lab>/shop status --short
+ M packages/platform/openspec/specs/auth/spec.md
+?? apps/web/openspec/changes/archive/2026-12-03-shorter-sessions/
+?? packages/platform/openspec/changes/archive/2026-12-03-shorter-sessions/

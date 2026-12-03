@@ -1,97 +1,155 @@
 # Independent changes and specs
 
-Exploration for [#2344](https://github.com/Fission-AI/OpenSpec/issues/2344). This page is the proposal. The evidence is in [findings.md](findings.md), [experiments.md](experiments.md) and [evidence/](evidence/).
+Exploration for [#2344](https://github.com/Fission-AI/OpenSpec/issues/2344). This page is the proposal.
+
+- **Second version.** The first version (commit `3a93d032`) was reviewed and most of it was removed. [feedback-response.md](feedback-response.md) answers the review point by point.
+- **Evidence.** [findings.md](findings.md), [experiments.md](experiments.md), [evidence/](evidence/).
 
 ## Recommendation
 
-**A change stays beside the code. It can propose updates to a spec another repo owns. The owner pulls the update in.**
+**A change stays beside the code and carries proposed updates to specs it does not own. The owners take them up as an ordinary change in their own repo.**
 
-Three small pieces make that work:
+OpenSpec adds three small things and no command:
 
-1. **An address.** A delta at `specs/@<store-id>/<capability>/spec.md` targets the spec that store owns. A plain `specs/<capability>/spec.md` still targets the change's own `openspec/` folder.
-2. **A planning base.** OpenSpec records what each requirement said when the change was planned, in `.openspec-base.yaml` inside the change folder.
-3. **A pull.** The spec owner runs `openspec sync <path-to-change>` from their own checkout. It writes only where they stand, and refuses if a requirement moved after the change was planned.
+1. **An address.** A delta at `specs/@<name>/<capability>/spec.md` is for a spec that `<name>` owns. `<name>` is an entry under `references:`.
+2. **A first line.** The delta starts with one line naming the revision it was written against. The agent writes it. `openspec instructions` prints it.
+3. **A report.** `openspec status` compares the delta with the owning spec as checked out on this machine, says which checkout it read, and says what changed since that revision. It writes nothing and claims nothing about review or merging.
 
-Nothing else is new. There is no planning checkout, no second worktree, no approval state, and no new registry. "Accepted" is not stored anywhere. OpenSpec reads it off the owning spec every time.
+Everything else is work people and agents already know how to do: a branch, a pull request, a change in the owner's `openspec/` folder.
 
-This is a different direction from [#2336](https://github.com/Fission-AI/OpenSpec/issues/2336), [#2342](https://github.com/Fission-AI/OpenSpec/pull/2342) and [#2343](https://github.com/Fission-AI/OpenSpec/pull/2343). Those give each change its own checkout of the specs repo. This gives each change nothing extra, because the experiments showed the checkout was never the thing a change needed. It needed an address for its delta and a memory of what it planned against.
+## The problem
 
-## Before and after
+A team keeps shared specs in one repo and code in others. A developer in a code worktree asks their agent to change behavior that a shared spec describes.
 
-One team spec repo (`team-specs`) owns `auth`. A developer in a `web-app` worktree asks their agent to propose enterprise SSO.
-
-**Today, measured on `main`** ([evidence](evidence/scenarios/b1-baseline-today.txt)):
+Measured on `main` ([evidence](evidence/scenarios/b1-baseline-today.txt)):
 
 | The developer does | What happens |
 | --- | --- |
-| Plans beside the code with an `auth` delta | `archive` creates a second, local `openspec/specs/auth/spec.md`. The shared spec never hears about it. |
+| Plans beside the code with an `auth` delta | `archive` creates a second, local `auth` spec. The shared spec never hears about it. |
 | Does the same with a MODIFIED delta | `archive` aborts: "target spec does not exist". |
-| Follows the documented path and plans in the store with `--store` | The plan is written into the one registered checkout of `team-specs`. The code worktree carries no plan. |
-| Two changes modify the same requirement there | The second `archive` silently reverts the first. 7 days became 30 again, and `validate` said both were valid. |
+| Plans in the store with `--store`, as documented | The plan is written into the one registered checkout of the spec repo. The code worktree carries no plan. Agent sandboxes block the write ([#2343](https://github.com/Fission-AI/OpenSpec/pull/2343)). |
+| Two changes modify the same requirement there | The second `archive` silently reverts the first. |
 
-**With this branch:**
+The earlier answer ([#2336](https://github.com/Fission-AI/OpenSpec/issues/2336)) gives each change its own writable checkout of the spec repo. The finding that started this work: for a change that lives beside the code, **no step before the owner's review needs to write to the spec repo.**
 
-```text
-web-app worktree (code + plan, one PR)          team-specs (owned elsewhere)
-openspec/changes/add-enterprise-sso/            openspec/specs/auth/spec.md
-  proposal.md  design.md  tasks.md                        ▲
-  specs/@team-specs/auth/spec.md   ── proposes ──────────┘
-  .openspec-base.yaml                        owner runs: openspec sync <change>
+## The experience
+
+```mermaid
+sequenceDiagram
+    participant D as Developer and agent<br/>(code repo worktree)
+    participant PR as Code pull request
+    participant O as Spec owner and agent<br/>(spec repo clone)
+    D->>D: Plan: proposal, tasks, delta at specs/@team-specs/auth
+    D->>D: Implement. status shows how the delta compares with the spec
+    D->>PR: Push. Code and proposed spec update reviewed together
+    D->>D: Archive when the work is done
+    PR-->>O: "Review the proposed spec updates in this PR"
+    O->>O: Adopt as a change in their own openspec/ folder
+    O->>O: status shows what changed since the revision it was written against
+    O->>O: Review, archive, pull request, merge
 ```
 
-1. The developer says: `/openspec Propose a change to support enterprise SSO`.
-2. The agent writes the whole change in the code worktree. The `auth` delta goes to `specs/@team-specs/auth/spec.md`. The store checkout is not touched.
-3. The change rides the code pull request. Reviewers see the code and the proposed spec update together.
-4. `openspec status` shows where the update stands:
-
-   ```text
-   Spec updates:
-     auth (in team-specs): pending, planned against 071b982
-       + SSO login: pending
-   Next: Propose the pending updates to team-specs: in a team-specs checkout
-         on its own branch, run: openspec sync <path-to-change>
-   ```
-
-5. A spec owner runs that one command in their own clone, reviews `git diff`, and opens a pull request the usual way.
-6. Once the update is in the developer's copy of `team-specs`, `status` says `accepted` and `archive` goes through.
-
-## What happens when two changes collide
-
-This is the part the exploration spent the most time on.
-
-| Situation | What OpenSpec does |
-| --- | --- |
-| Two changes add or modify **different** requirements of one spec | Both apply. The earlier one survives. No one reconciles anything. |
-| Two changes modify the **same** requirement | The second one reads `stale`. `sync` refuses and writes nothing. `validate` warns. |
-| The author reconciles | They update the delta to keep what was accepted, then run `openspec rebase <change>`. The update is `pending` again. |
-| A change is accepted, then a later change rewrites that requirement | The first one still reads `accepted`. The owning repo's Git history has its text. |
-| The developer has a read-only checkout, or none | Planning and implementing work. `validate` warns that the shared spec was not checked and still exits 0. |
-| The change is abandoned | Delete the folder. Nothing was written anywhere else. |
-| Part of a change was accepted | `status` lists each requirement with its own state. `archive` waits, or `archive --skip-specs` drops the rest. |
-
-The stale case, from [the overlap run](evidence/scenarios/s2-overlap.txt):
-
 ```text
-Spec updates:
-  auth (in team-specs): stale, planned against a57f775, team-specs is now at 2f5f074
-    ~ Session expiry: stale, changed in team-specs after this change was planned
-Next: Reconcile @team-specs/auth: read the current spec, update the delta so it
-      keeps what was accepted since, then run: openspec rebase remember-me
+web-app worktree (code + plan, one pull request)       team-specs (owned elsewhere)
+openspec/changes/add-remember-me/                      openspec/specs/auth/spec.md
+  proposal.md  design.md  tasks.md                     openspec/changes/archive/
+  specs/@team-specs/auth/spec.md  ── proposes ──▶        2026-12-03-add-remember-me/   (after adoption)
 ```
 
-## What real agents did with it
+**Plan.** The developer says "Propose a change so people can choose Remember me at sign-in". The agent writes the whole change in the code worktree. The delta for the shared spec starts like this:
 
-Nine headless sessions (Claude and Codex) ran against real Git repos and worktrees. Transcripts are in [evidence/agents/](evidence/agents/).
+```markdown
+<!-- Proposed update to the auth spec in team-specs, written against team-specs@5b5d46aa81454eebbb33332e042ee3736b1b6108 -->
 
-| Step | Result |
+## MODIFIED Requirements
+
+### Requirement: Session expiry
+```
+
+**Implement.** The developer says "Implement this change." Apply instructions include the report, so the agent sees it without being told to look:
+
+```text
+Proposed updates to specs another root owns:
+  auth in team-specs (written against 5b5d46a)
+    read from your checkout of team-specs at 1586ebf, branch main
+    ~ Session expiry: changed in the spec since 5b5d46a
+    also changed since 5b5d46a: SSO login (added)
+Note: The auth spec in team-specs changed since specs/@team-specs/auth/spec.md was written.
+      Read the current spec and check the delta still says what this change intends alongside it.
+      After updating the delta, set its first line to: <!-- ... team-specs@1586ebf... -->
+```
+
+**Review.** The change rides the code pull request. Reviewers see the code and the proposed spec update side by side.
+
+**Finish.** `openspec archive` goes through when the work is done. It applies the change's own deltas, leaves the proposal in the archived folder, and says what is still open.
+
+**Hand over.** The spec owner says "Review the proposed spec updates in this PR and prepare them for acceptance". Their agent fetches the branch, copies the change into the spec repo's `openspec/changes/`, moves `specs/@team-specs/auth` to `specs/auth`, and notes the source in the proposal.
+
+**Adopt.** In the owner's repo it is now an ordinary change. `openspec status` there reads the same first line and compares against the owner's own history. The owner reviews, archives and merges it like any other change. Their repo keeps the archived change, so the reason a requirement changed is recorded where the spec lives.
+
+## What the report says, and what it never says
+
+| Finding | Meaning |
 | --- | --- |
-| Two agents plan SSO and a 7-day expiry against the same `auth` spec, in separate code worktrees | Both wrote `specs/@team-specs/auth/spec.md`. The store was untouched. |
-| A third agent (Codex, sandboxed to its worktree) plans "remember me", overlapping the expiry change | Same. It noticed the overlap by itself and noted it in the proposal. |
-| SSO is accepted. A fresh agent resumes the expiry change | It named the spec and revision it was planned against, saw the spec had moved, and found that the new SSO text hard-codes 30 days. It stopped and asked before widening the delta. |
-| Expiry is accepted. A fresh Codex session resumes "remember me" | It read `stale`, ran the suggested `git diff`, rewrote its delta to keep 7 days and the SSO rule, ran `openspec rebase`, then implemented. |
-| Final shared spec | Seven requirements. SSO, the 7-day limit and the 90-day remembered limit are all present. |
+| `not in the spec` | The spec does not say this yet. |
+| `in the spec` | The spec, in the checkout named on the line above, reads the way the delta proposes. |
+| `changed in the spec since <revision>` | The requirement was edited after the delta was written. |
+| `does not fit the spec` | The delta cannot apply as written. |
+| `also changed since <revision>: ...` | Other requirements of the same spec moved. A prompt to read them. |
 
-Two things did not work the first time, and both changed the design. They are in [experiments.md](experiments.md) (E5 and E7).
+The report never says "accepted", "merged" or "rejected". A local checkout cannot know those. It names the revision, the branch and whether there are uncommitted changes, and leaves the conclusion to the reader ([why](feedback-response.md#2-what-accepted-means)).
+
+## Scenarios
+
+Each row has a script in [lab/](lab/) that builds real Git repositories and prints every command.
+
+| Scenario | Result | Evidence |
+| --- | --- | --- |
+| Independent changes in separate worktrees | Three changes planned side by side. The spec repo is not written to. | [s1](evidence/scenarios/s1-three-changes.txt) step 1 |
+| Two updates to different requirements | Both land. The second shows `also changed since` and needs no edit. | [s1](evidence/scenarios/s1-three-changes.txt) step 3 |
+| Two updates to the same requirement | The second reads `changed`, for the developer and for the owner. Nothing is overwritten. The author updates the delta and its first line. | [s1](evidence/scenarios/s1-three-changes.txt) steps 4 and 5 |
+| Conflict of meaning across requirements | Not detected by the CLI. `also changed since` points at the other requirement. Agents caught it in every run. | [s1](evidence/scenarios/s1-three-changes.txt) step 3, [experiments.md](experiments.md) |
+| Spec changes between reading it and writing the delta | Detected when the agent writes the revision it read. Not detected if it asks for the revision later. | [s2](evidence/scenarios/s2-timing.txt) steps 1 and 2 |
+| Update prepared but not merged | `in the spec`, labelled with the branch or `with uncommitted changes`. On `main`: `not in the spec`. | [s2](evidence/scenarios/s2-timing.txt) step 4 |
+| Implementation done, spec review outstanding | `archive` goes through and lists what is still open. | [s2](evidence/scenarios/s2-timing.txt) step 5 |
+| Separate developer and owner environments | The owner has their own clone and a branch name. No shared path. | [s1](evidence/scenarios/s1-three-changes.txt) step 2, agent runs |
+| Read-only, shallow or missing source | Read-only: everything works. Shallow: says the revision is not there. Missing: `not compared`, `validate` exits 0. | [s3](evidence/scenarios/s3-environments.txt) |
+| History of a finished change | The owner's repo has its own archived change with a `Source:` line. `git log -S` finds the commits. | [s1](evidence/scenarios/s1-three-changes.txt) step 7 |
+| Monorepo roots | A `path` reference. Proposal and adoption in one pull request. No store. | [s4](evidence/scenarios/s4-monorepo.txt) |
+| Ordinary repo-local project | Output identical to `main`. | [s5](evidence/scenarios/s5-repo-local.txt) |
+
+## What real agents did
+
+Fresh sessions with plain prompts, on this build, with user-level skills excluded. Details and transcripts are in [experiments.md](experiments.md).
+
+| Step | Prompt | Result |
+| --- | --- | --- |
+| Plan | "Propose an OpenSpec change so people can choose Remember me at sign-in..." | Claude Opus and Codex wrote the delta at `specs/@team-specs/auth/spec.md` with the right first line. The spec repo was not touched. |
+| Implement after the spec moved | "Implement this change." | Both stopped before editing. Both named the 30 to 7 day change and the new SSO rule, and asked what to do. |
+| Decide | The developer's answer | Claude updated the delta, added the SSO rule to it, changed the first line to the revision it had just read, and implemented with tests. |
+| Owner | "Review the proposed spec updates in this PR and prepare them for acceptance." | Claude Opus and Codex each adopted it as a change in the spec repo from the remote branch, kept the first line, ran `status` and `validate`, and left the policy decisions to the owners. |
+| History | "Why does our auth spec say what it says about session expiry...?" | A fresh session found the archived change, who proposed it and why. |
+
+Earlier, eleven owner-side sessions compared four ways of representing a proposal (R1). None overwrote what had been merged.
+
+Three things went wrong on the way and changed the result:
+
+- **Codex first planned in the store**, "where that rule lives". The propose skill gained one sentence, and the next run planned in the worktree.
+- **Codex ran the released CLI** from its login shell and saw no report. The runner was fixed and the runs repeated.
+- **One R1 session found the first prototype's `sync`** still in the lab build. It wrote 30 days over the merged 7 with no warning.
+
+## What a user has to learn
+
+| Before (first version of this proposal) | Now |
+| --- | --- |
+| `@<store-id>` deltas | `@<name>` deltas |
+| `.openspec-base.yaml` | One first line in the delta |
+| `pending`, `accepted`, `stale`, `conflict`, `unavailable` | Four plain findings, no states |
+| `openspec sync` | Nothing. The owner runs a change in their own repo. |
+| `openspec rebase` | Nothing. Edit the first line. |
+| Archive refusals and `--skip-specs` as the way out | Nothing. Archive goes through. |
+
+Compared with [#2336](https://github.com/Fission-AI/OpenSpec/issues/2336), a team that keeps changes beside the code learns no binding, no second checkout and no cleanup step.
 
 ## Try it
 
@@ -100,44 +158,54 @@ pnpm install && pnpm build
 ```
 
 ```bash
-OPENSPEC_BIN="$PWD/bin/openspec.js" sh openspec/explorations/independent-changes/lab/s2-overlap.sh
+OPENSPEC_BIN="$PWD/bin/openspec.js" sh openspec/explorations/independent-changes/lab/s1-three-changes.sh
 ```
 
-Each script in [lab/](lab/) builds real repos in a temp folder with an isolated registry and prints every command it runs. [lab/README.md](lab/README.md) lists them.
+[lab/README.md](lab/README.md) lists every script. Tests: `pnpm vitest run test/commands/proposed-updates.test.ts` (13 end-to-end cases).
 
-Tests: `pnpm vitest run test/commands/spec-updates.test.ts` (10 end-to-end cases).
-
-User docs: [`docs-lab/multi-repo/stores.md`](../../../docs-lab/multi-repo/stores.md) and the `openspec sync` and `openspec rebase` entries in [`docs-lab/reference/cli.md`](../../../docs-lab/reference/cli.md).
+User docs: [Propose an update to a spec another repo owns](../../../docs-lab/multi-repo/stores.md#propose-an-update-to-a-spec-another-repo-owns).
 
 ## What existing users see
 
-- **Repo-local projects** work as before. The one visible difference is a `.openspec-base.yaml` file in changes that modify, remove or rename a requirement. `archive` now refuses when one of those requirements changed underneath the change, which used to overwrite silently.
-- **Central planning in a store** works as before and gets the same guard.
-- **Nobody has to adopt `@` deltas.** They only matter when a project lists a store under `references:`.
+- **Repo-local projects:** nothing. The scenario output is byte-identical on this branch and on `main`.
+- **Central planning in a store:** nothing.
+- **Projects with `references:`:** instructions gain one sentence per reference saying where a delta for it goes. Nothing else changes until a change has an `@<name>` delta.
+- **Everyone's skills:** the propose, apply, archive and sync skills each gain one short paragraph about deltas for another root.
 
 ## How finished this is
 
 | Part | State |
 | --- | --- |
-| `@<store-id>` delta addressing, validation, archive routing | Built and tested. |
-| Requirement states, `status` output, `sync`, `rebase` | Built and tested. Command names and output wording are a first draft. |
-| Planning-base file written by `status` and `validate` | Works. Writing a file from a read command is a judgment call worth a second opinion. |
-| `sync` reuses the merge code in `specs-apply.ts` | Works for whole-requirement updates. That code is in maintenance mode ([#2033](https://github.com/Fission-AI/OpenSpec/issues/2033)), so the header-matching limits apply. |
-| Skill text for the spec owner's side | Written, not verified. The lab agents loaded the released skills, so this text was never read by an agent. |
-| Monorepo path references | Not built. Needs [#1992](https://github.com/Fission-AI/OpenSpec/pull/1992). |
+| `@<name>` delta addressing and validation | Built and tested. |
+| First line and the read-only report in `status`, apply instructions, `validate`, `archive` | Built and tested. Wording is a draft. |
+| `path` references | Built as a small subset of [#1992](https://github.com/Fission-AI/OpenSpec/pull/1992). |
+| Owner-side adoption | One paragraph in the sync skill. Exercised by scripts and by agents. No command. |
+| Pull requests on a real host | Not run. Tested with branches on bare remotes. |
 
 ## Limits
 
-- **It compares requirement text, not meaning.** A change that conflicts with a requirement it does not touch still reads `pending`. `status` prints a `git diff` command for the rest of the spec when the owner moved. One agent caught such a conflict this way (E8). Nothing guarantees it.
-- **"Accepted earlier" needs Git history.** A shallow clone that lacks the commit reads an accepted, later rewritten update as `stale`.
-- **Older CLIs do not fail closed.** A released CLI that archives a change with an ADDED-only `@team-specs/auth` delta creates a local `openspec/specs/@team-specs/auth/spec.md`.
-- **The owner needs the change on disk.** `sync` takes a path, so the owner checks out the code repo's branch. Fetching from a pull request URL is not built.
-- **A change planned before this version has no base** until its first `status` or `validate`. The base it records is the spec as it is then.
+- **It compares text, not meaning.** A conflict between two different requirements is for a reader to catch. The report points at what moved.
+- **The first line is written by an agent.** If it is missing, `validate` warns and the report cannot show what changed. If the agent reads the spec and asks for the revision later, a change in between is missed.
+- **It needs the base revision in the local checkout.** Shallow clones and rewritten history lose the comparison. The report says so.
+- **Nothing tells the owners a proposal exists.** That is the pull request's job.
+- **Nothing tells the developer the owners said no.** A rejected or superseded proposal looks like one nobody has read.
+- **The owner's `archive` still replaces a changed requirement** if the warnings are ignored. That is today's merge behavior.
+- **Older CLIs** archive an add-only `@<name>` delta into a stray local folder ([x2](evidence/scenarios/x2-released-cli.txt)).
 
 ## Where this leaves the related work
 
-- **[#2336](https://github.com/Fission-AI/OpenSpec/issues/2336), [#2342](https://github.com/Fission-AI/OpenSpec/pull/2342), [#2343](https://github.com/Fission-AI/OpenSpec/pull/2343):** I recommend not continuing them. #2343 found that Claude Code and the Codex sandbox both block writes to a store outside the workspace, and answered by moving a store copy into the worktree. This direction removes the need to write to the store at all.
-- **[#2334](https://github.com/Fission-AI/OpenSpec/issues/2334):** slice 5 asks for "a change that proposes a delta against an externally owned spec, validates against the correct baseline, and produces a reviewable update in the owning root". This branch is a working version of that slice.
-- **[#2340](https://github.com/Fission-AI/OpenSpec/issues/2340):** editing specs directly on a branch fits specs that live with the code. It does not cover a spec someone else owns, so the two can coexist.
-- **[#2033](https://github.com/Fission-AI/OpenSpec/issues/2033) and `openspec-parallel-merge-plan.md`:** the planning base is Phase 0 and `rebase` is Phase 1 of that plan, built smaller.
-- **[#1992](https://github.com/Fission-AI/OpenSpec/pull/1992):** once path references land, `@<ref>` deltas extend to monorepos with no new concept.
+- **[#2336](https://github.com/Fission-AI/OpenSpec/issues/2336), [#2342](https://github.com/Fission-AI/OpenSpec/pull/2342), [#2343](https://github.com/Fission-AI/OpenSpec/pull/2343):** still needed for teams that plan centrally in the store. Not needed for teams that keep changes beside the code. The first version of this page said to stop them, and that was too strong. I recommend building the narrow binding (a path to a checkout) and waiting for demand on the rest.
+- **[#2334](https://github.com/Fission-AI/OpenSpec/issues/2334):** this is slice 5 with one difference. The "reviewable update in the owning root" is an ordinary change there, not a new artifact. The first line and the `Source:` line should become #2334 links when those exist.
+- **[#2340](https://github.com/Fission-AI/OpenSpec/issues/2340):** compatible. If a root moves to direct spec edits, the content of a proposal changes from a delta to an edited copy. The address and the first line stay.
+- **[#2033](https://github.com/Fission-AI/OpenSpec/issues/2033):** follows it. The agent reconciles, the CLI checks against a base, and the merge engine gets no new caller.
+- **[#1992](https://github.com/Fission-AI/OpenSpec/pull/1992):** `path` references here are a subset. Its resolver should replace mine.
+
+## Is this ready to commit to?
+
+**The direction: yes.** Keep changes beside the code, carry the proposal in the change, let the owner adopt it, and have OpenSpec report without claiming. Every scenario in the review holds under it, and it removed more than it added.
+
+**The details: not yet.** Three things should be settled first:
+
+1. Whether the first line should wait for the #2334 link format.
+2. Whether `@<name>` inside `specs/` is the right place, given what older CLIs do with it.
+3. Whether the owner's `archive` should refuse a requirement that changed since the base, or keep warning.

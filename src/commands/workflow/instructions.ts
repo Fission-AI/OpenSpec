@@ -5,6 +5,8 @@
  * Includes both artifact instructions and apply instructions.
  */
 
+import { findProposedUpdates } from '../../core/proposed-updates.js';
+import { needsAnotherLook, proposedUpdateNotes, renderProposedUpdates } from '../../core/proposed-updates-report.js';
 import type { Ora } from 'ora';
 import path from 'path';
 import * as fs from 'fs';
@@ -758,14 +760,46 @@ export async function applyInstructionsCommand(options: ApplyInstructionsOptions
       ...loadOperationLifecycle(root, 'apply'),
     };
 
+    // Whoever implements a change needs to know when a spec it proposes to
+    // update has changed since the proposal was written, without being told
+    // to go and look.
+    const changeDir = getChangeDir(planningHome, changeName);
+    const proposedUpdates = await findProposedUpdates(changeDir, root);
+    const proposedUpdateNotesList = proposedUpdateNotes(proposedUpdates, changeDir);
+    // The instruction is the field agents act on, so the prompt to look goes there.
+    const moved = proposedUpdates.filter(needsAnotherLook).map((update) => update.spec);
+    if (moved.length > 0) {
+      instructions.instruction =
+        `Before implementing: the ${[...new Set(moved)].join(', ')} spec changed since this change's proposed update to it was written. ` +
+        `Read the proposed-update notes in this output, tell the user what changed, and settle it with them first.\n\n` +
+        instructions.instruction;
+    }
+
     spinner?.stop();
 
     if (options.json) {
-      console.log(JSON.stringify({ ...instructions, root: toRootOutput(root) }, null, 2));
+      console.log(
+        JSON.stringify(
+          {
+            ...instructions,
+            ...(proposedUpdates.length > 0
+              ? { proposedUpdates, proposedUpdateNotes: proposedUpdateNotesList }
+              : {}),
+            root: toRootOutput(root),
+          },
+          null,
+          2
+        )
+      );
       return;
     }
 
     printApplyInstructionsText(instructions);
+    if (proposedUpdates.length > 0) {
+      console.log();
+      for (const line of renderProposedUpdates(proposedUpdates)) console.log(line);
+      for (const note of proposedUpdateNotesList) console.log(`Note: ${note}`);
+    }
   } catch (error) {
     spinner?.stop();
     throw error;

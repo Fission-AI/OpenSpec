@@ -9,7 +9,7 @@ pnpm install && pnpm build
 ```
 
 ```bash
-OPENSPEC_BIN="$PWD/bin/openspec.js" sh openspec/explorations/independent-changes/lab/s1-independent.sh
+OPENSPEC_BIN="$PWD/bin/openspec.js" sh openspec/explorations/independent-changes/lab/s1-three-changes.sh
 ```
 
 Set `LAB=/some/empty/folder` to keep the repos afterwards and look around.
@@ -18,27 +18,30 @@ Set `LAB=/some/empty/folder` to keep the repos afterwards and look around.
 
 | Script | What it shows | Captured output |
 | --- | --- | --- |
+| `s1-three-changes.sh` | Three changes to one shared spec from three worktrees: independent, non-overlapping, overlapping, a conflict of meaning, owner-side adoption from a remote branch, and history. | [s1](../evidence/scenarios/s1-three-changes.txt) |
+| `s2-timing.sh` | The spec moves while a change is planned, an update is prepared but not merged, and work is archived before the owner has looked. | [s2](../evidence/scenarios/s2-timing.txt) |
+| `s3-environments.sh` | Read-only, shallow and missing checkouts of the shared spec repo. | [s3](../evidence/scenarios/s3-environments.txt) |
+| `s4-monorepo.sh` | Two `openspec/` folders in one repository, linked by a `path` reference. No store. | [s4](../evidence/scenarios/s4-monorepo.txt) |
+| `s5-repo-local.sh` | Specs and code in one repo. Run on this branch and on `main`: the output is identical. | [branch](../evidence/scenarios/s5-repo-local.txt), [main](../evidence/scenarios/s5-repo-local-on-main.txt) |
 | `b1-baseline-today.sh` | Today's behavior. Run it with `OPENSPEC_BIN` pointing at a build of `main`. | [b1](../evidence/scenarios/b1-baseline-today.txt) |
-| `s1-independent.sh` | Two worktrees, one shared spec, different requirements. | [s1](../evidence/scenarios/s1-independent.txt) |
-| `s2-overlap.sh` | Two changes modify the same requirement. | [s2](../evidence/scenarios/s2-overlap.txt) |
-| `s3-readonly.sh` | Read-only checkout of the shared specs, and a machine with no checkout. | [s3](../evidence/scenarios/s3-readonly.txt) |
-| `s4-abandoned-partial.sh` | An abandoned change, and a change accepted in part. | [s4](../evidence/scenarios/s4-abandoned-partial.txt) |
-| `s5-ownership.sh` | Same capability name in both repos, an undeclared reference, a new shared capability. | [s5](../evidence/scenarios/s5-ownership.txt) |
-| `s6-central-planning.sh` | Changes planned inside the store. | [s6](../evidence/scenarios/s6-central-planning.txt) |
-| `s7-repo-local.sh` | Specs and code in one repo, one pull request. | [s7](../evidence/scenarios/s7-repo-local.txt) |
-| `s8-accepted-then-changed.sh` | An accepted update whose requirement is rewritten later. | [s8](../evidence/scenarios/s8-accepted-then-changed.txt) |
 | `x1-git-patch-alternative.sh` | The rejected alternative: carrying updates as Git patches. | [x1](../evidence/scenarios/x1-git-patch-alternative.txt) |
+| `x2-released-cli.sh` | What a released CLI does with a delta for another root. Needs `OLD_BIN`. | [x2](../evidence/scenarios/x2-released-cli.txt) |
 
-`lib.sh` is the shared fixture. Source it, do not run it.
+`lib.sh` is the shared fixture. Source it, do not run it. Its `adopt` function is the whole owner-side handover: `git fetch`, `git archive`, `mv`.
+
+[v1/](v1/) holds the scripts for the first prototype, including the three that reproduce its defects.
 
 ## Agent runs
 
 These need the `claude` and `codex` CLIs and cost real tokens.
 
-1. Build the fixture: `OPENSPEC_BIN="$PWD/bin/openspec.js" LAB=/tmp/agents sh lab/agents-setup.sh`
-2. Start a session: `sh lab/run-claude.sh <lab> <worktree> <name> "<prompt>"` or `sh lab/run-codex.sh ...`
-3. Read it: `python3 lab/condense-transcript.py <lab>/transcripts/<name>.jsonl <lab>`
+1. **Build the fixture:** `OPENSPEC_BIN="$PWD/bin/openspec.js" LAB=<lab> sh lab/agents-setup.sh`
+2. **Start a session:** `sh lab/run-claude.sh <lab> <dir> <name> "<prompt>"` or `sh lab/run-codex.sh ...`
+3. **Move the shared spec between sessions:** `sh lab/agents-owners-move.sh <lab>`
+4. **Read a session:** `python3 lab/condense-transcript.py <lab>/transcripts/<name>.jsonl <lab>`
 
-The prompts used are in [../evidence/agents/PROMPTS.md](../evidence/agents/PROMPTS.md). Between sessions the spec owner's merges were done by hand, as written up in [../experiments.md](../experiments.md).
+The prompts are in [../evidence/agents/PROMPTS.md](../evidence/agents/PROMPTS.md).
 
-One caveat that affected the results: a headless Claude session prefers skills installed in your home folder over the ones in the lab repo. See E7.
+`run-claude.sh` leaves out user-level settings, skills and MCP servers, so a session only has the skills `openspec init` installed in the lab repo from this build. Without that, a headless session loads the released skills from your home folder and never reads the ones under test.
+
+`r1-representation-fixture.sh <delta|copy|prose|nobase>` builds the fixture for the representation comparison, and `r1-check.sh <lab>` grades what each owner-side session left in the spec repo.

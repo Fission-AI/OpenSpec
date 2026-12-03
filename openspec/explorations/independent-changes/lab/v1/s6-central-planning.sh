@@ -1,7 +1,7 @@
 #!/bin/sh
 # Scenario 6: centralized planning. Changes are planned in the spec repo itself,
 # before any implementation repo is chosen. Same deltas, same states, no @.
-. "$(dirname "$0")/lib.sh"
+. "$(dirname "$0")/../lib.sh"
 make_store
 central_change() {
   name="$1"; (cd "$LAB/team-specs" && openspec new change "$name" >/dev/null 2>&1)

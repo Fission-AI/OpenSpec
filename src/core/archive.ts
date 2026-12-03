@@ -1,3 +1,5 @@
+import { findProposedUpdates } from './proposed-updates.js';
+import { renderProposedUpdates } from './proposed-updates-report.js';
 import { constants, createReadStream, promises as fs } from 'fs';
 import { createHash, randomUUID } from 'crypto';
 import path from 'path';
@@ -25,7 +27,6 @@ import {
   type SpecUpdate,
 } from './specs-apply.js';
 import { discoverSpecFiles, findUnreadDeltaFiles, hasAnyFileUnder } from '../utils/spec-discovery.js';
-import { assessSpecUpdates, describeSpecOwner } from './spec-updates.js';
 import {
   METADATA_FILENAME,
   formatUnknownChangeMetadataKeysMessage,
@@ -1675,44 +1676,6 @@ export class ArchiveCommand {
       ? await fingerprintPortableContent(path.join(changeDir, METADATA_FILENAME))
       : undefined;
 
-    // Deltas aimed at a referenced root are never applied from here: only a
-    // checkout of the owning root takes them (`openspec sync`). Archiving
-    // would file the change as finished while the shared spec still says the
-    // old thing, so it waits until the owner has taken them. --skip-specs is
-    // the existing way to say the updates are being dropped.
-    if (!options.skipSpecs) {
-      const specUpdates = await assessSpecUpdates(changeDir, root);
-      // The same guard for this root's own specs: a requirement that changed
-      // after the change was planned would be overwritten by the delta (#1246).
-      const moved = specUpdates.filter((update) => update.owner === null && update.state === 'stale');
-      if (moved.length > 0) {
-        const names = moved.flatMap((update) =>
-          update.requirements
-            .filter((requirement) => requirement.state === 'stale')
-            .map((requirement) => `${update.spec} "${requirement.name}"`)
-        );
-        throw new ArchiveBlockedError(
-          'archive_spec_update_stale',
-          `Change '${changeName}' was planned against an older version of ${names.join(', ')}. ` +
-            `Archiving would overwrite what was accepted since. ` +
-            `Update the delta so it keeps those changes, then run \`openspec rebase ${changeName}\` and archive again.`
-        );
-      }
-      const waiting = specUpdates.filter(
-        (update) => update.owner !== null && update.state !== 'accepted'
-      );
-      if (waiting.length > 0) {
-        const owners = [...new Set(waiting.map((update) => update.owner))].join(', ');
-        throw new ArchiveBlockedError(
-          'archive_spec_update_not_accepted',
-          `Change '${changeName}' proposes spec updates that ${owners} has not taken yet: ` +
-            `${waiting.map((update) => `${describeSpecOwner(update)} is ${update.state}`).join('; ')}. ` +
-            `Run \`openspec status --change ${changeName}\` for the next step, ` +
-            `or archive with --skip-specs to drop the proposed updates.`
-        );
-      }
-    }
-
     await assertArchiveDestinationAvailable(archivePath, archiveName);
     await fs.mkdir(archiveDir, { recursive: true });
     const claimPath = archiveClaimPath(archivePath, archiveName);
@@ -2364,8 +2327,22 @@ export class ArchiveCommand {
         changeArchived = true;
       }
 
+      // Finishing the work and getting a shared spec updated are separate
+      // events with separate owners. The proposal is not lost by archiving:
+      // it travels with the change, and the note says where it now is.
+      const proposedUpdates = (await findProposedUpdates(archivePath, root)).filter(
+        (update) =>
+          update.reference !== '' &&
+          (update.unavailable !== undefined || update.requirements.some((r) => r.finding !== 'in_spec'))
+      );
       if (!json) {
         console.log(`Change '${changeName}' archived as '${archiveName}'.`);
+        if (proposedUpdates.length > 0) {
+          console.log();
+          console.log('This change still proposes updates that are not in the specs they are for:');
+          for (const line of renderProposedUpdates(proposedUpdates).slice(1)) console.log(line);
+          console.log(`They are kept with the change in ${archivePath}.`);
+        }
       }
 
       return {

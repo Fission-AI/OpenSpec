@@ -1,6 +1,7 @@
 #!/bin/sh
-# Scenario 7: the existing repo-local workflow. Specs and code in one repo,
-# one PR. Nothing about it changes.
+# The existing repo-local workflow: specs and code in one repo, one pull
+# request, no references. Run it with OPENSPEC_BIN set to a build of main and
+# to a build of this branch: the output is the same.
 . "$(dirname "$0")/lib.sh"
 mkdir -p "$LAB/app/src" && cd "$LAB/app" && git init -q && git branch -M main
 echo "export const SESSION_DAYS = 30;" > src/session.js
@@ -38,7 +39,9 @@ printf '## Why\nRepo-local run in the lab: specs and code reviewed together in o
 printf '## 1. Work\n- [x] 1.1 Change SESSION_DAYS\n' > $c/tasks.md
 echo "export const SESSION_DAYS = 7;" > src/session.js
 run openspec status --change shorter-sessions; run openspec validate shorter-sessions
+run openspec instructions apply --change shorter-sessions
 run openspec archive shorter-sessions --yes
 git add -A; git commit -qm "Shorter sessions"
 say "One PR carries code, spec and the archived change"
 run git diff --stat main..HEAD
+run find openspec -type f

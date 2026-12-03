@@ -1,7 +1,7 @@
 #!/bin/sh
 # Scenario 3: a developer who can read the shared specs but cannot write them,
 # and a machine that does not have the shared specs at all.
-. "$(dirname "$0")/lib.sh"
+. "$(dirname "$0")/../lib.sh"
 make_store; make_app
 chmod -R a-w "$LAB/team-specs"
 trap 'chmod -R u+w "$LAB/team-specs"' EXIT

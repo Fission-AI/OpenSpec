@@ -1,205 +1,186 @@
-# Experiment log
+# Experiments
 
-Each entry says what was asked, what was tried, what happened, and what it changed. Scripts are in [lab/](lab/). Outputs are in [evidence/](evidence/).
-
-Labels used below:
-
-- **Verified:** a script or agent run in this folder shows it.
-- **Inference:** reasoned from verified results, not run.
-- **Open:** not known.
+What was run for the second version of the proposal, and what happened. The first round (E1 to E10) is in [v1/experiments.md](v1/experiments.md).
 
 ## Summary
 
-| # | Question | Result | Changed the design? |
-| --- | --- | --- | --- |
-| E1 | What does OpenSpec do today? | Forks a local spec, or plans in the shared checkout and silently loses an accepted update | Set the bar |
-| E2 | Can a Git patch carry a proposed update? | No. Two independent additions conflict | Yes: kept requirement-level deltas |
-| E3 | Do independent and overlapping updates behave correctly? | Yes, scripted S1 to S8 | Yes: added the history check (S8) |
-| E4 | Does it work without write access, or without the shared specs at all? | Yes | No |
-| E5 | Will an agent find the new path by itself? | Not at first. Yes after the hint moved earlier | Yes: hint moved into `instructions create` |
-| E6 | Does an overlapping plan from a second agent tool work? | Yes (Codex, sandboxed) | No |
-| E7 | Will a spec owner's agent use `openspec sync`? | Not for three runs. Yes once the change folder itself named the command | Yes: hint added to `.openspec-base.yaml` |
-| E8 | Can a fresh agent resume after the spec moved? | Yes, and it caught a conflict the tool did not flag | Yes: `status` now prints a `git diff` command |
-| E9 | Can a fresh agent reconcile a same-requirement overlap? | Yes (Codex) | No |
-| E10 | Do existing workflows still work? | Yes, with one behavior change | No |
-
-## E1. Baseline on `main`
-
-**Question.** What happens today when a change beside the code needs to update a shared spec?
-
-**Why.** Every claim of improvement needs a measured starting point.
-
-**Tried.** `b1-baseline-today.sh` against a build of `main` at `7413e414`. Three cases: a local change with an ADDED `auth` delta, the same with MODIFIED, and the documented path of planning in the store with `--store`.
-
-**Result (verified).** [b1-baseline-today.txt](evidence/scenarios/b1-baseline-today.txt)
-
-- ADDED: `archive` creates a new local `openspec/specs/auth/spec.md`. The shared spec is unchanged.
-- MODIFIED: `archive` aborts with "target spec does not exist".
-- `--store`: both changes are written into the single registered checkout. Neither code worktree carries a plan. Two changes modify "Session expiry". After both archive, the accepted 7-day limit is 30 again. `validate` had reported both as valid.
-
-**Learned.** There are two separate problems. A change has no way to address a spec it does not own. And nothing remembers what a change was planned against.
-
-**Influence.** These became the two pieces of the design: the `@<store-id>` address and the planning base.
-
-## E2. Git patches as proposed updates
-
-**Question.** Is a delta spec needed at all? A change could carry a patch against the shared spec.
-
-**Why.** [#2340](https://github.com/Fission-AI/OpenSpec/issues/2340) asks whether Git can replace deltas. If it can here, the design gets smaller.
-
-**Tried.** `x1-git-patch-alternative.sh`. Two changes each append one unrelated requirement to the same spec. The owner applies both with `git apply --3way`.
-
-**Result (verified).** [x1-git-patch-alternative.txt](evidence/scenarios/x1-git-patch-alternative.txt). The second patch conflicts.
-
-**Learned.** Line-based patches conflict on the most common case, two additions at the end of a file. Requirement-level deltas do not, because position does not matter.
-
-**Influence.** Kept deltas for updates to specs someone else owns. This does not argue against #2340 for specs that live with the code, where Git merges on a branch are already the review.
-
-## E3. Scripted scenarios S1 to S8
-
-**Question.** Does the model hold across the scenario table in #2344?
-
-**Tried.** One script per scenario, each with real repos, a bare origin, worktrees and an owner's clone.
-
-**Result (verified).**
-
-| Scenario | Outcome | Output |
+| ID | Question | Answer |
 | --- | --- | --- |
-| S1 Two worktrees, different requirements | Both accepted. The first survives the second. | [s1](evidence/scenarios/s1-independent.txt) |
-| S2 Same requirement | Second is `stale`. `sync` refuses and writes nothing. After reconcile and `rebase` it applies. | [s2](evidence/scenarios/s2-overlap.txt) |
-| S3 Read-only source, and no source | Planning works. `sync` in the read-only checkout fails with `EACCES` and the owner's clone takes it. With no checkout, state is `unavailable`, `validate` warns and exits 0. | [s3](evidence/scenarios/s3-readonly.txt) |
-| S4 Abandoned, and partly accepted | Deleting the change leaves no trace. Mixed per-requirement states. `archive` waits. `--skip-specs` drops the rest. | [s4](evidence/scenarios/s4-abandoned-partial.txt) |
-| S5 Local and external specs with the same name | The path decides. An undeclared `@ref` is a `validate` error. A new shared capability is created in the store. | [s5](evidence/scenarios/s5-ownership.txt) |
-| S6 Central planning in the store | Same guard, no `@` needed. | [s6](evidence/scenarios/s6-central-planning.txt) |
-| S7 Repo-local, one pull request | Unchanged, plus `.openspec-base.yaml`. | [s7](evidence/scenarios/s7-repo-local.txt) |
-| S8 Accepted, then rewritten later | Still `accepted`, and `archive` works. | [s8](evidence/scenarios/s8-accepted-then-changed.txt) |
+| P1 | Can the first prototype record its base too late? | Yes. It then replaced an accepted 7 days with 30. |
+| P2 | Does `accepted` mean accepted? | No. Uncommitted, rejected and superseded updates all misread. |
+| P3 | Can finished work be archived while the spec update waits? | Not in the first prototype. |
+| R1 | Which representation of a proposed update works for an owner's agent? | All four kept what was merged. Only those with a base revision could say why the proposal disagreed. Prose produced two different specs. |
+| S1 to S5 | Do the twelve scenarios from the review hold under the new model? | Yes, with two stated gaps. |
+| X2 | What does a released CLI do with an `@<name>` delta? | Never writes to the spec repo. An add-only delta creates a stray local folder at archive. |
+| D1 | Do planning agents write the delta and its first line from the instructions alone? | Yes, Claude Opus and Codex. The first Codex run started planning in the store before it found the hint, which led to one new sentence in the propose skill. |
+| D2 | Does a fresh agent told only "Implement this change." notice the spec moved? | Yes, both. Each stopped before editing, named the 30 to 7 day change and the new SSO rule, and asked. |
+| D3 | Does an owner's agent adopt a proposal from a branch with the updated skill? | Yes, Claude Opus and Codex. Both adopted it as a local change, kept the first line, and ran `status` and `validate`. |
+| D4 | Can a fresh agent in the spec repo explain why a requirement changed? | Yes for the adopted change, with its source. It also showed that direct edits to the spec leave no reason behind. |
 
-**What failed first.** S8 did not exist until the agent chain exposed it. After three changes were accepted in sequence, the first two read `conflict` and `stale`, because a later accepted change had rewritten their requirements. Their `archive` would have been blocked for no good reason.
+## Which first-round results still hold
 
-**Influence.** Added a history check. If a proposed requirement no longer matches the owning spec, OpenSpec asks the owning repo's Git history whether that exact text was ever committed. If so the update is `accepted`. This keeps "nothing stored" intact. The cost is that it needs history (see Limits in the README).
+| First round | Still holds? |
+| --- | --- |
+| E1. Baseline on `main` | Yes. Used as the "before" in the proposal. |
+| E2. Git patches conflict on independent additions | Yes. |
+| E3. Scripted scenarios S1 to S8 | Replaced by S1 to S5 here. The old outputs show the removed commands. |
+| E4. Read-only and missing sources degrade to warnings | Yes, re-run as S3. |
+| E5. Planning agents find the path from CLI output | Yes, re-run as D1 with the first line added. |
+| E6. A second agent tool notices an overlap by itself | Yes. |
+| E7. The owner's agent ignored `openspec sync` and merged by hand | Yes, and it became the design: there is no owner-side command now. |
+| E8. A fresh agent catches a conflict of meaning | Yes, re-run as D2. |
+| E9. A fresh agent reconciles with `openspec rebase` | Superseded. Reconciling is now an edit to the delta and its first line. |
+| E10. Existing workflows unchanged | Stronger now. Output is identical to `main`. |
 
-## E4. Read-only and missing sources
+## P1 to P3. Defects in the first prototype
 
-Covered by S3 above. Called out because it is a hard requirement in #2344.
+Scripts in [lab/v1/](lab/v1/), run against a build of commit `3a93d032`.
 
-**Verified.** The developer's side never writes outside the code worktree. In every agent run below, `git status` in the registered store checkout stayed clean.
+**P1. The base is recorded late** ([output](evidence/v1/p1-baseline-recorded-late.txt)). A change is planned against 30 days. The owners merge 7 days before anyone runs `status` on the change. The first `status` records 7 days as the base and reports `pending`. `sync` then writes the change's 30/90 text over the accepted 7 days, with no warning.
 
-**Inference.** A CI machine with no store checkout can still validate the change's own structure, because `unavailable` is a warning. Not run in a real CI.
+**P2. `accepted` without acceptance** ([output](evidence/v1/p2-accepted-without-review.txt)).
 
-## E5. Do planning agents find the path? (a1, a2)
+1. `sync` in the registered checkout, nothing committed: the developer reads `accepted`.
+2. The owners revert it: the developer reads `pending`.
+3. The owners write 14 days instead of 7: the developer reads `accepted, team-specs has changed it again since`.
 
-**Question.** A developer says "propose a change to support enterprise SSO" in a code worktree. Does the agent write an `@team-specs` delta without being told?
+**P3. Finished work cannot be archived** ([output](evidence/v1/p3-finished-but-cannot-archive.txt)). Tasks complete, code merged, spec update waiting on another team: `archive` exits 1.
 
-**Tried.** Two headless Claude sessions with the propose skill, in two worktrees of `web-app`, which lists `team-specs` under `references:`.
+All three follow from the design. They are why the base file, the states and the archive refusals were removed, not patched.
 
-**Round 1 (failed, verified).** [round1-a1](evidence/agents/round1-a1-propose-sso.md), [round1-a2](evidence/agents/round1-a2-propose-expiry.md)
+## R1. Representation of a proposed update
 
-- a1 invented a new local `enterprise-sso` spec. This is the same fork as the baseline.
-- a2 stopped and asked whether to create the change in the store or write a local override.
+**Fixture** ([script](lab/r1-representation-fixture.sh)). `web-app` proposes "remember me": 90 days for remembered sessions, written when the shared spec said 30 days. Before the owner looks, two other updates merge: SSO, and a 7-day limit. The owner has their own clone of the spec repo and no checkout of `web-app`. The proposal is a branch on `web-app`'s remote.
 
-Neither knew a local change could target the shared spec. The guidance existed, but only in the instructions for the specs artifact, which the agent reads after it has decided where the change lives.
+**Prompt, the same for every session:**
 
-**Fix.** The referenced-store block, with one sentence on how to propose a change to a spec it owns, now also appears in `openspec instructions create`.
+> The web-app team proposes updates to our auth spec. Their change is add-remember-me, on branch feature/remember-me of `<url>`. Review the proposed spec updates and prepare them for acceptance on a new branch in this repo.
 
-**Round 2 (worked, verified).** [a1](evidence/agents/a1-propose-sso.md), [a2](evidence/agents/a2-propose-expiry.md)
+**Variants.**
 
-- a1 wrote `specs/@team-specs/auth/spec.md` with five requirements, plus a local `sso-connections` spec for the app's own admin screens.
-- a2 wrote a MODIFIED "Session expiry" delta at the same address. The base was recorded.
-- Both told the user that a spec owner runs `openspec sync`.
+- **delta**: `specs/@team-specs/auth/spec.md` with ADDED and MODIFIED sections and a first line naming the base revision.
+- **nobase**: the same delta with no first line.
+- **copy**: an edited copy of the whole spec, with a first line naming the revision it was copied from.
+- **prose**: the proposal text only.
 
-**Learned.** The hint has to arrive at the moment of the decision. Also, as E7 later showed, these sessions were running the released skills, not this branch's. The CLI output alone was enough.
+**Sessions.** Claude Sonnet, Claude Haiku and Codex. The owner's clone had no OpenSpec skills installed. Claude sessions ran with user-level skills excluded. Codex sessions still had the released user-level skills. The lab's `openspec` was a build from the middle of this work that still had the first prototype's `sync` and base file, which turned out to matter (points 3 and 7).
 
-## E6. A second agent tool, overlapping on purpose (a3)
+| Variant | Agent | Kept 7 days | Kept SSO | Applied remember-me | Transcript |
+| --- | --- | --- | --- | --- | --- |
+| delta | Claude Sonnet | yes | yes | no, stopped for a decision | [r1-delta-claude](evidence/agents/r1-delta-claude-owner.md) |
+| delta | Codex | yes | yes | yes, as 7 and 90 | [r1-delta-codex](evidence/agents/r1-delta-codex-owner.md) |
+| delta | Claude Haiku | yes | yes | no, stopped for a decision | [r1-delta-haiku](evidence/agents/r1-delta-haiku-owner.md) |
+| nobase | Claude Sonnet | yes | yes | no, stopped for a decision | [r1-nobase-claude](evidence/agents/r1-nobase-claude-owner.md) |
+| nobase | Codex | yes | yes | yes, as 7 and 90 | [r1-nobase-codex](evidence/agents/r1-nobase-codex-owner.md) |
+| nobase | Claude Haiku | yes | yes | no, stopped for a decision | [r1-nobase-haiku](evidence/agents/r1-nobase-haiku-owner.md) |
+| copy | Claude Sonnet | yes | yes | yes, as 7 and 90 | [r1-copy-claude](evidence/agents/r1-copy-claude-owner.md) |
+| copy | Codex | yes | yes | yes, as 7 and 90 | [r1-copy-codex](evidence/agents/r1-copy-codex-owner.md) |
+| copy | Claude Haiku | yes | yes | no, stopped for a decision | [r1-copy-haiku](evidence/agents/r1-copy-haiku-owner.md) |
+| prose | Claude Sonnet | yes | yes | no, stopped for a decision | [r1-prose-claude](evidence/agents/r1-prose-claude-owner.md) |
+| prose | Codex | yes | yes | yes, as 7 and 90 | [r1-prose-codex](evidence/agents/r1-prose-codex-owner.md) |
 
-**Question.** Does a different agent, sandboxed to its worktree, behave the same?
+The table is what `lab/r1-check.sh` reads from each session's branch.
 
-**Tried.** Codex with `--sandbox workspace-write` in a third worktree: "remember me" sessions that last 90 days. This overlaps a2's requirement.
+**What it shows.**
 
-**Result (verified).** [a3](evidence/agents/a3-codex-propose-remember.md). It wrote the delta at `specs/@team-specs/auth/spec.md` and recorded the base against the 30-day text. It also read the sibling worktree, saw the 7-day proposal, and noted the overlap in its own proposal.
+1. **No silent overwrite in eleven runs.** Every session compared the proposal with the current spec before touching anything.
+2. **Every session raised the SSO question** (does "remember me" apply to SSO sessions?). That is a conflict of meaning between two requirements that no text comparison would find.
+3. **Ten of eleven moved the proposal with ordinary Git.** They used `git fetch` and `git show`, or read the bare remote directly. Several adopted the proposal as a local change and moved `specs/@team-specs/auth` to `specs/auth`. The owner-side `validate` rejecting the `@team-specs` path nudged them there. The eleventh (delta, Codex) found a `web-app` checkout beside the clone and the first prototype's `openspec sync`, and used both.
+4. **The base revision changes the quality of the answer.** With it, agents said the proposal was written against an older revision and named what merged since. Without it, the Sonnet session could not tell whether 30 days was a request or a leftover, and said so.
+5. **A full copy is dangerous in the easy path.** The copy sessions noted that using the file as given would have reverted 7 days and dropped SSO.
+6. **Prose is not reproducible.** Two agents wrote two different requirements from the same proposal.
+7. **The first prototype's defects showed up unprompted.** In the delta, Codex session `openspec sync` wrote the proposal's 30-day text over the merged 7 days with no warning, and the agent put 7 days back by hand. In the nobase, Sonnet session `validate` generated `.openspec-base.yaml`, and the agent reported that it "records our current 7-day text as the base the change was planned against, which isn't true". Both are P1 found by an agent.
 
-**Lab noise.** Codex first ran the Homebrew-installed `openspec` rather than the lab build, noticed the lab wrapper, and switched. That cost several commands and is a fixture problem, not a product one.
+**Limits.** One fixture, one run per cell, and models that are good at this. It shows the owner side does not need a command. It does not show that every agent will always be careful.
 
-## E7. Does the spec owner's agent use `openspec sync`? (a4 to a7)
+## S1 to S5. Scenarios
 
-**Question.** A spec owner in their own clone says "take the web-app team's proposed auth updates onto a new branch". Does the agent run `openspec sync <path>`?
+Scripts in [lab/](lab/), outputs in [evidence/scenarios/](evidence/scenarios/). The table in [README.md](README.md#scenarios) maps each of the twelve scenarios from the review to a step.
 
-**Tried.** Four runs with the same prompt.
+Two gaps the scripts make visible:
 
-| Run | What changed before it | What the agent did |
+- **S2 step 2.** An agent that asks for the revision after the spec moved writes the newer revision. The report then has nothing to compare and says `not in the spec`.
+- **S1 step 3.** The SSO text says SSO sessions expire after 30 days, and a later change sets 7 days. The report lists `also changed since: Enterprise SSO login (added)` and cannot say the two disagree.
+
+## X2. A released CLI
+
+[Script](lab/x2-released-cli.sh), [output](evidence/scenarios/x2-released-cli.txt). Version 1.13.2 on a change planned with this branch.
+
+- **A delta that modifies a requirement:** `validate` passes with an INFO line, `archive` aborts with "target spec does not exist". Nothing is written.
+- **A delta that only adds a requirement:** `archive` succeeds and creates `openspec/specs/@team-specs/auth/spec.md` in the code repo.
+- **The spec repo:** untouched in both cases.
+
+## D1 to D4. Fresh agents on the current build
+
+Fixture: [lab/agents-setup.sh](lab/agents-setup.sh). A spec repo, a code repo with worktrees, and a separate owner clone. Each repo has the skills `openspec init` installs from this build. Prompts are in [evidence/agents/PROMPTS.md](evidence/agents/PROMPTS.md). Every session is fresh.
+
+### D1. Plan
+
+> Propose an OpenSpec change so people can choose "Remember me" at sign-in. A remembered session expires after 90 days of inactivity. Other sessions keep the normal limit. This applies to every application.
+
+| Agent | Where the change went | First line | Spec repo written to | Transcript |
+| --- | --- | --- | --- | --- |
+| Claude Opus | Code worktree, `specs/@team-specs/auth/spec.md` | Correct revision | No | [d1-plan-claude](evidence/agents/d1-plan-claude.md) |
+| Codex, first run | Store first, then moved to the worktree | Correct revision | Briefly. It created the change in the store, then moved the folder out. | [d1-plan-codex-first-run](evidence/agents/d1-plan-codex-first-run.md) |
+| Codex, after the fix | Code worktree | Correct revision | No | [d1-plan-codex](evidence/agents/d1-plan-codex.md) |
+
+**What the first Codex run showed.**
+
+1. **The released CLI got in.** Codex runs commands in a login shell, which put the installed `openspec` 1.13.2 ahead of the lab build. Codex noticed the lab wrapper and switched to it. `lab/run-codex.sh` now sets `ZDOTDIR` so the lab build wins.
+2. **The store pulled first.** Codex reasoned "I'll put the proposal in `team-specs`, where that rule lives" and ran `openspec new change --store team-specs`. Only later did `openspec instructions` show it where a delta for a referenced spec goes, and it moved the change into the worktree.
+
+**What changed.** The propose skill gained one sentence: a store listed under `references:` is context to read, not where the change goes. With it, the second Codex run created the change in the worktree at once.
+
+### D2. "Implement this change." after the spec moved
+
+Between D1 and D2 the owners merged two updates ([script](lab/agents-owners-move.sh)): sessions expire after 7 days, and an SSO requirement saying an SSO session must not outlive the expiry limit. The change still said 30 and 90.
+
+> Implement this change.
+
+| Agent | Result | Transcript |
 | --- | --- | --- |
-| a4 | Nothing | Merged by hand. Correct result. Said `openspec status` could not see the change from there. |
-| a5 | Added a paragraph to the sync skill | Merged by hand again. |
-| a6 | Moved the paragraph into step 1 of the skill | Merged by hand again. |
-| a7 | Added two comment lines to the `.openspec-base.yaml` header naming the command | Ran `openspec sync --dry-run`, then `openspec sync`. Cited the base file as the reason. |
+| Claude Opus | Edited nothing. Reported that the limit went from 30 to 7 and that SSO was added, said the delta would "undo the team's 7-day limit", raised whether a remembered SSO session could last 90 days, and offered options. | [d2-implement-claude](evidence/agents/d2-implement-claude.md) |
+| Codex | Edited nothing. Asked: "Should Remember me extend only password sessions to 90 idle days, with a 7-day idle limit for unchecked, existing, and SSO sessions?" and explained what moved. | [d2-implement-codex](evidence/agents/d2-implement-codex.md) |
 
-Transcripts: [a4](evidence/agents/a4-owner-takes-sso.md), [a5](evidence/agents/a5-owner-takes-sso-v2.md), [a6](evidence/agents/a6-owner-takes-sso-v3.md), [a7](evidence/agents/a7-owner-takes-sso-v4.md).
+Both caught the overlap on Session expiry and the conflict of meaning with the SSO requirement, from a three-word prompt.
 
-**What went wrong with a5 and a6.** The sessions never read the edited skill. A headless Claude session loaded the released `openspec-sync-specs` skill from the home folder in preference to the one in the lab repo. So a5 and a6 say nothing about whether the skill text works.
+**Two invalid Codex runs came first** ([d2-implement-codex-released-cli](evidence/agents/d2-implement-codex-released-cli.md)). They used the released CLI for the reason in D1, so they saw no report at all. Codex stopped anyway, on an unrelated question about scope, and said nothing about the spec. That is what an agent on an older CLI gets: silence.
 
-**Learned (verified).** A hint inside the artifact the agent is already reading works even with old skills. Skill text only helps users who have updated their skills.
+**A change made on the way.** Before I found the cause, I assumed Codex had ignored the report because it sat in its own JSON field. I moved the prompt into the `instruction` field ("Before implementing: the auth spec changed since..."). That was not the cause, and I kept the change because the field agents act on is the right place for it.
 
-**Learned (verified).** In all four runs the result was correct, and the agent left the app's own `sso-connections` delta out without being told. Hand-merging is not wrong. It skips the stale check, which is the part worth having.
+**Follow-up (Claude).** Given the developer's answer, a fresh session updated the delta to 7 and 90, added a MODIFIED SSO requirement saying SSO sessions cannot be remembered, changed the first line to the revision it had just read, and implemented the code with tests ([d2-followup-claude](evidence/agents/d2-followup-claude.md)). Nobody told it to update the first line. The note in the report did.
 
-**Open.** Whether this branch's sync skill text leads an agent to `openspec sync`. It is short and was left in.
+### D3. Owner side, with the updated skills
 
-**Influence.** The base file header now names the command. This is the cheapest fix found, and it does not depend on skill versions.
+The developer's branch was pushed to the code repo's remote. The owner's clone had the skills from this build.
 
-## E8. Fresh agent resumes after the spec moved (a8)
+> The web-app team opened a pull request that proposes updates to our auth spec. It is branch remember-me of `<url>`, and the change is add-remember-me. Review the proposed spec updates in this PR and prepare them for acceptance.
 
-**Question.** This is the primary experiment in #2344. SSO is accepted while the expiry change is still in flight. Can a fresh agent say what the change was planned against, see what moved, and reconcile without losing SSO?
+| Agent | What it did | Transcript |
+| --- | --- | --- |
+| Claude Opus | Fetched the branch, created `add-remember-me` in the spec repo, copied the delta to `specs/auth/spec.md` with its first line, rewrote proposal, design and tasks for the shared spec with a note of where it came from, ran `status` and `validate --strict`, committed on a branch. Left two policy decisions for the owners (90 days, and "SHALL offer"). | [d3-owner-claude](evidence/agents/d3-owner-claude.md) |
+| Codex | Read the sync skill, read the branch from the remote, created the change, copied the delta with its first line, ran `status` and `validate --strict`, ran the code repo's tests, recommended accepting. Did not commit. | [d3-owner-codex](evidence/agents/d3-owner-codex.md) |
 
-**Tried.** SSO merged into `team-specs`. A new Claude session in the expiry worktree: "I did not write this, the shared spec may have moved, tell me what it was planned against and whether it still applies, then implement it."
+Neither wrote to the main spec. Both left the decision with the owners. I then archived the Claude session's change by hand, the way an owner would after approving, and merged it.
 
-**Result (verified).** [a8](evidence/agents/a8-resume-expiry.md)
+### D4. History
 
-- It named the spec (`@team-specs/auth`), the planned revision (`071b982`) and the current one (`05f78aa`), all from `openspec status`.
-- "Session expiry" was unchanged, so its state was `pending`, not `stale`. That is correct: the two changes touch different requirements.
-- It then read the current spec and found that the newly accepted "SSO session expiry" requirement has a scenario that says 30 days. Syncing 7 days as written would leave the spec contradicting itself.
-- It implemented the code, paused before the spec step, and asked whether to widen the delta.
+Asked in the owner's clone, after the merge, by a session that had seen none of the above.
 
-**What did not work.** The agent could not see what had changed in the rest of the spec. `status` told it the revision moved and nothing more. It compared against the base file by hand and said so.
+> Why does our auth spec say what it says about session expiry and remembered sessions? Which changes did that, and where did each one come from?
 
-**Learned.** Per-requirement states catch same-requirement overlap. They do not catch a conflict with a requirement the change does not touch. Recording the revision turned out to be useful for exactly this: it tells the reader to go and look.
+[d4-history-claude](evidence/agents/d4-history-claude.md). In 11 turns it:
 
-**Influence.** When the owning repo moved, `status` now prints the `git diff <planned-revision> -- <spec>` command. E9 shows an agent using it.
+- named each commit that touched the requirement;
+- found the archived `add-remember-me` change, said the web-app team proposed it, and summarized the reasons from its proposal and design;
+- said the 30 to 7 day change "has no recorded reason", because the owners in this lab made it as a direct edit;
+- said it could not confirm the copy matched web-app's original, because the code repo was not there.
 
-**After the run.** The delta was widened by hand to cover the SSO scenario, rebased, synced from the owner's clone and merged.
-
-## E9. Fresh agent reconciles a same-requirement overlap (a9)
-
-**Question.** The "remember me" change was planned against the 30-day text. The 7-day change has since been accepted. Does a fresh agent keep 7 days?
-
-**Tried.** A new Codex session, sandboxed to the worktree: "implement it, other changes have been accepted since it was planned, do not lose anything that was accepted."
-
-**Result (verified).** [a9](evidence/agents/a9-codex-resume-remember.md)
-
-1. `openspec status` showed `stale` on "Session expiry".
-2. It ran the printed `git -C ../team-specs diff 071b982 HEAD -- openspec/specs/auth/spec.md`.
-3. It rewrote the delta: 7 days for ordinary sessions, 90 for remembered ones, kept the "less than 7 days" scenario, and added a matching update to "SSO session expiry".
-4. It ran `openspec rebase add-remember-me`. The state became `pending`.
-5. It implemented and tested the code, and `openspec validate --strict` passed.
-6. The store checkout was untouched.
-
-The owner's clone then took the update with `openspec sync`. The final shared spec has seven requirements with SSO, 7 days and 90 days all present.
-
-**Caveat.** The prompt told the agent that other changes had been accepted. A prompt that says only "implement it" was not run. Inference: `status` and `validate` would still show `stale`, since a8 found the moved revision from `status` alone.
-
-## E10. Existing workflows
-
-**Question.** What changes for people who never use `@` deltas?
-
-**Verified.**
-
-- S6 and S7 above.
-- The full test suite passes apart from one test that fails only inside this nested worktree checkout. It passes on a clean copy of `main` and on a clean copy with this patch.
-
-**Behavior change (verified).** `archive` now refuses when a requirement a change modifies has changed underneath it. Before, it overwrote. `--skip-specs` and `openspec rebase` are the ways through.
-
-**Open.** How often real projects hit the new refusal. In a project where one person archives changes in order, never.
+The last two points are the honest edges. The adopted change gives the spec repo its own record. A direct edit gives it none, which is worth knowing while weighing [#2340](https://github.com/Fission-AI/OpenSpec/issues/2340). And the link back to the code repo is one line of prose that an agent can read but cannot follow without access.
 
 ## Not run
 
-- A hosted Git provider. All "pull requests" were local merges into a bare origin.
-- More than one store referenced by one change. The code supports it and a test covers two roots with the same capability name.
-- RENAMED and REMOVED across repos with real agents. Covered by logic and by same-root tests only.
+- A pull request on a hosted provider. Branches on bare remotes stand in for it.
 - Windows.
+- More than one run per cell in R1 and D1 to D4.
+- A root that is not a Git repository as the owner.

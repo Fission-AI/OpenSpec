@@ -64,13 +64,18 @@ A store id used as the OpenSpec root, consulted only when this openspec/ directo
 
 ### references
 
-Store ids whose specs this project's work draws on. An index of each store's specs (id, summary, fetch command) is added to instructions output. Spec content is never inlined, and root resolution is never affected. An entry is a store id or a map with `id` and an optional `remote` clone source:
+Store ids whose specs this project's work draws on. An index of each store's specs (id, summary, fetch command) is added to instructions output. Spec content is never inlined, and root resolution is never affected. An entry is a store id, or a map with `id` and one of two optional keys:
+
+- **`remote`**: the store's clone source, for machines that don't have it yet.
+- **`path`** (experimental): another `openspec/` folder's parent, relative to the folder that contains this `openspec/` folder. A path entry needs no registered store.
 
 ```yaml
 references:
   - platform-specs
   - id: billing-specs
     remote: git@github.com:acme/billing-specs.git
+  - id: platform
+    path: ../../packages/platform
 ```
 
 ### skillsScope

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Scenario 5: the code repo has its own `auth` spec AND the shared store has
 # one. A change touches both. Which spec each delta is aimed at is in its path.
-. "$(dirname "$0")/lib.sh"
+. "$(dirname "$0")/../lib.sh"
 make_store; make_app
 mkdir -p "$LAB/web-app/openspec/specs/auth"
 cat > "$LAB/web-app/openspec/specs/auth/spec.md" <<'SPEC'

@@ -23,8 +23,6 @@
 | [`openspec view`](#openspec-view) | One-screen dashboard of specs and changes. |
 | [`openspec validate`](#openspec-validate) | Check changes and specs for structural issues. |
 | [`openspec archive`](#openspec-archive) | Move a completed change to the archive and update the main specs. |
-| [`openspec sync`](#openspec-sync) | Write a change's proposed spec updates into the specs of the root you're in (experimental). |
-| [`openspec rebase`](#openspec-rebase) | Record the current specs as a change's planning base (experimental). |
 
 **Workflows and schemas**
 
@@ -1063,12 +1061,9 @@ With no name, archive prompts you to pick a change. Outside an interactive termi
 | `--json` | Print a structured result instead of text. Needs `--yes` to confirm spec updates. |
 | `--store <id>` | Use a registered store as the OpenSpec root instead of the current project. |
 
-**Spec updates it won't apply (experimental)**
+**Deltas for another root (experimental)**
 
-Archive exits 1 and changes nothing in two cases. `--skip-specs` bypasses both.
-
-- **A requirement changed after the change was planned**: the delta would overwrite it. Update the delta, then run [`openspec rebase`](#openspec-rebase).
-- **A delta under `specs/@<store>/` isn't accepted yet**: archive never applies it. The store takes it with [`openspec sync`](#openspec-sync).
+Archive never applies a delta under `specs/@<name>/`. After archiving, it lists the proposed updates the owning spec doesn't contain yet and the archived folder that keeps them. [Propose an update to a spec another repo owns](../multi-repo/stores.md#propose-an-update-to-a-spec-another-repo-owns) covers the flow.
 
 **Output**
 
@@ -1132,75 +1127,6 @@ Warning: 1 incomplete task(s) found. Continuing due to --yes flag.
 
 - `0`: the change was archived, with or without spec updates.
 - `1`: validation failed, the change name is unknown, or a confirmation was needed and no answer could be read.
-
-## openspec sync
-
-> Experimental. The name, flags, and output can change.
-
-Writes a change's proposed spec updates into the specs of the root you run it in. Nothing is committed, and the change is not archived.
-
-```bash
-openspec sync add-rate-limit                               # a change in this root
-openspec sync ../web-app/openspec/changes/add-sso          # a change in another repo
-openspec sync ../web-app/openspec/changes/add-sso --dry-run
-```
-
-Sync uses the same merge rules as [`openspec archive`](#openspec-archive).
-
-**Arguments**
-
-| Argument | What it is |
-|---|---|
-| `change` | A change folder name in this root, or the path to a change folder anywhere on disk. |
-
-**Options**
-
-| Flag | Effect |
-|---|---|
-| `--dry-run` | Report what would change without writing. |
-| `--json` | Print a structured report instead of text. |
-
-**Which deltas it takes**
-
-| Where the change lives | Deltas sync applies |
-|---|---|
-| In this root | `specs/<capability>/spec.md` |
-| In another repo | `specs/@<id>/<capability>/spec.md`, where `<id>` is this root's store id |
-
-**When it refuses**
-
-Sync exits 1 and writes nothing in each of these cases:
-
-- **A requirement is `stale` or `conflict`**: the spec changed after the change was planned. Reconcile the delta in the change, run [`openspec rebase`](#openspec-rebase) there, then sync again.
-- **The change has no delta for this root**: the error names the folder the deltas would be in.
-- **This root has no store id and the change lives elsewhere**: only a [store](../multi-repo/stores.md) can take updates from another repo's change.
-- **The update would leave a spec with no requirements**: retire the spec by hand.
-
-Requirements the spec already matches are skipped, so running sync twice is safe.
-
-## openspec rebase
-
-> Experimental. The name, flags, and output can change.
-
-Records what the specs say now as the planning base of a change. Run it after you update the change's deltas to keep what was accepted since the change was planned.
-
-```bash
-openspec rebase add-sso
-```
-
-Rebase rewrites `.openspec-base.yaml` in the change folder and prints the change's spec updates. It doesn't edit any delta or spec.
-
-**Arguments**
-
-| Argument | What it is |
-|---|---|
-| `change` | The change folder name in this root. |
-
-**Options**
-
-| Flag | Effect |
-|---|---|
-| `--json` | Print a structured report instead of text. |
 
 ## openspec new
 
@@ -1308,11 +1234,7 @@ When active changes exist, use exactly one of `--change` or `--all`. Without eit
 
 When the project has no active changes, status prints `No active changes. Create one with: openspec new change <name>` and exits 0 even without either flag. With `--all --json`, the same empty state is `{ "changes": [], "message": "No active changes.", "root": ... }`.
 
-When the change has spec deltas, status adds a `Spec updates` section (`specUpdates` in JSON, experimental). It lists each delta, the root that owns the spec, and whether that spec has taken the update. [Propose a change to a store's spec from your repo](../multi-repo/stores.md#propose-a-change-to-a-stores-spec-from-your-repo) explains the states.
-
-The first `status` or `validate` that sees a delta writes `.openspec-base.yaml` in the change folder. The file holds the text of each requirement the delta modifies, removes, or renames.
-
-A requirement that no longer matches the spec still counts as accepted when the owning repo's Git history contains the proposed text. A shallow clone that lacks that history reads the requirement as `stale`.
+When the change has deltas under `specs/@<name>/`, status adds a `Proposed updates to specs another root owns` section (`proposedUpdates` in JSON, experimental). It compares each requirement in the delta with the owning spec as checked out on this machine, and names that checkout's revision and branch. Status writes nothing. [Compare it with the spec](../multi-repo/stores.md#compare-it-with-the-spec) explains each result.
 
 **Options**
 

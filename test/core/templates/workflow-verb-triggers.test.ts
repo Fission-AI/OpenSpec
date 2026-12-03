@@ -50,8 +50,6 @@ const DELIBERATE_CLI_PHRASE_CLAIMS: Record<string, string> = {
   'openspec archive these changes': 'same, for several changes at once (bulk-archive)',
   'openspec new change':
     'the new-change workflow runs this exact CLI command as its first step, then continues with the artifacts',
-  'openspec sync':
-    'the same operation: both write a change\'s deltas into the main specs. An agent asked to sync should take the workflow, which runs the command for a change that lives in another repo and reviews the result',
   'openspec update change':
     'distinct from `openspec update`, which the update-change description redirects to the CLI command',
 };

@@ -68,7 +68,7 @@ describe('store references in instructions (3.1)', { timeout: 30_000 }, () => {
         fetch: 'openspec show <spec-id> --type spec --store team-context',
         propose:
           'keep the change in this repo and write its delta at specs/@team-context/<spec-id>/spec.md. ' +
-          "Do not create the change in this store, restate the spec locally, or edit this store's files.",
+          "Do not create the change in team-context, restate the spec locally, or edit files in team-context.",
         status: [],
       },
     ]);

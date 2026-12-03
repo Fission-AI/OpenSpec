@@ -100,6 +100,11 @@ export interface DeclarationEntry {
   id: string;
   /** Clone source rendered into onboarding fixes. */
   remote?: string;
+  /**
+   * Where the root is, relative to this project root. With a path the id is
+   * only this project's name for the root: no store registry is consulted.
+   */
+  path?: string;
 }
 
 export type ProjectConfig = z.infer<typeof ProjectConfigSchema> & {
@@ -225,6 +230,9 @@ function parseDeclarationList(raw: unknown): DeclarationEntry[] | undefined {
           declaration.remote = candidate.remote;
         } else if (candidate.remote !== undefined) {
           droppedRemotes = true; // remote dropped, id kept
+        }
+        if (typeof candidate.path === 'string' && candidate.path.length > 0) {
+          declaration.path = candidate.path;
         }
       }
     }
