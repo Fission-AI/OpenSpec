@@ -5,7 +5,7 @@ import { SpecSchema, ChangeSchema, Spec, Change } from '../schemas/index.js';
 import { MarkdownParser } from '../parsers/markdown-parser.js';
 import { ChangeParser } from '../parsers/change-parser.js';
 import { ValidationReport, ValidationIssue, ValidationLevel } from './types.js';
-import { findSpecUpdates, buildUpdatedSpec } from '../specs-apply.js';
+import { findSpecUpdates, buildUpdatedSpec, parseDeltaTarget } from '../specs-apply.js';
 import {
   MIN_PURPOSE_LENGTH,
   MAX_REQUIREMENT_TEXT_LENGTH,
@@ -174,7 +174,15 @@ export class Validator {
    */
   async validateChangeDeltaSpecs(
     changeDir: string,
-    options: { mainSpecsDir?: string; projectRoot?: string } = {}
+    options: {
+      mainSpecsDir?: string;
+      projectRoot?: string;
+      /**
+       * Specs directories of referenced roots, by reference id. Deltas under
+       * `specs/@<id>/` are checked against the spec that root owns.
+       */
+      referencedSpecsDirs?: ReadonlyMap<string, string>;
+    } = {}
   ): Promise<ValidationReport> {
     const issues: ValidationIssue[] = [];
     const specsDir = path.join(changeDir, 'specs');
@@ -384,10 +392,15 @@ export class Validator {
         // Run archive's scenario-loss check (#1477) and MODIFIED length-growth
         // check (#2216) here too, so issues surface at validation time rather
         // than only after archive.
-        if (options.mainSpecsDir && plan.modified.length > 0) {
+        // A delta under specs/@<reference>/ is checked against the spec the
+        // referenced root owns, never against a same-named local spec.
+        const target = parseDeltaTarget(specId);
+        const owningSpecsDir =
+          target.ref === null ? options.mainSpecsDir : options.referencedSpecsDirs?.get(target.ref);
+        if (owningSpecsDir && target.capability !== '' && plan.modified.length > 0) {
           const mainSpecFile = path.join(
-            options.mainSpecsDir,
-            ...specId.split('/'),
+            owningSpecsDir,
+            ...target.capability.split('/'),
             'spec.md'
           );
           issues.push(
@@ -396,7 +409,7 @@ export class Validator {
               plan.renamed,
               mainSpecFile,
               entryPath,
-              options.mainSpecsDir
+              owningSpecsDir
             ))
           );
         }
@@ -473,7 +486,7 @@ export class Validator {
       // Keep structural errors and scenario loss in their existing diagnostics.
       if (options.mainSpecsDir) {
         issues.push(
-          ...(await this.findArchiveBlockers(changeDir, options.mainSpecsDir, [
+          ...(await this.findArchiveBlockers(changeDir, options.mainSpecsDir, options.referencedSpecsDirs, [
             ...issues.filter((issue) => issue.level === 'ERROR').map((issue) => issue.path),
             // Collected in the loop above but not turned into issues until
             // after this try block, so they are invisible to the filter. A
@@ -1000,6 +1013,7 @@ export class Validator {
   private async findArchiveBlockers(
     changeDir: string,
     mainSpecsDir: string,
+    referencedSpecsDirs: ReadonlyMap<string, string> | undefined,
     alreadyReportedPaths: string[]
   ): Promise<ValidationIssue[]> {
     const alreadyReported = new Set(alreadyReportedPaths);
@@ -1010,7 +1024,7 @@ export class Validator {
 
     let updates: Awaited<ReturnType<typeof findSpecUpdates>>;
     try {
-      updates = await findSpecUpdates(changeDir, mainSpecsDir);
+      updates = await findSpecUpdates(changeDir, mainSpecsDir, { referencedSpecsDirs });
     } catch (error) {
       // An incomplete advisory check must not discard the validation report.
       // Source discovery already ran above; archive retains its own path guards.

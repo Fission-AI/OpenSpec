@@ -1,0 +1,40 @@
+$ openspec status --change shorter-sessions
+- Loading change status...
+Change: shorter-sessions
+Schema: spec-driven
+Change root: <lab>/app/openspec/changes/shorter-sessions
+Progress: 3/4 artifacts complete
+
+[x] proposal
+[x] specs
+[ ] design
+[x] tasks
+
+Next: openspec instructions design --change "shorter-sessions" --json
+
+Spec updates:
+  auth: pending, planned against 43b13dd
+    ~ Session expiry: pending
+$ openspec validate shorter-sessions
+Change 'shorter-sessions' is valid
+$ openspec archive shorter-sessions --yes
+Task status: ✓ Complete
+
+Specs to update:
+  auth: update
+Applying changes to openspec/specs/auth/spec.md:
+  ~ 1 modified
+Totals: + 0, ~ 1, - 0, → 0
+Specs updated successfully.
+Change 'shorter-sessions' archived as '2026-12-03-shorter-sessions'.
+
+=== One PR carries code, spec and the archived change
+$ git diff --stat main..HEAD
+ .../2026-12-03-shorter-sessions/.openspec-base.yaml   | 19 +++++++++++++++++++
+ .../2026-12-03-shorter-sessions/.openspec.yaml        |  2 ++
+ .../archive/2026-12-03-shorter-sessions/proposal.md   |  5 +++++
+ .../2026-12-03-shorter-sessions/specs/auth/spec.md    |  8 ++++++++
+ .../archive/2026-12-03-shorter-sessions/tasks.md      |  2 ++
+ openspec/specs/auth/spec.md                           |  4 ++--
+ src/session.js                                        |  2 +-
+ 7 files changed, 39 insertions(+), 3 deletions(-)

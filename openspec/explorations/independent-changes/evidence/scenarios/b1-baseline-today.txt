@@ -1,0 +1,64 @@
+
+=== B1a. Change beside the code, delta names the shared spec: ADDED forks a local copy
+$ openspec validate add-sso
+Change 'add-sso' is valid
+$ openspec archive add-sso --yes
+Task status: ✓ Complete
+
+Specs to update:
+  auth: create
+Applying changes to openspec/specs/auth/spec.md:
+  + 1 added
+Totals: + 1, ~ 0, - 0, → 0
+Specs updated successfully.
+Change 'add-sso' archived as '2026-12-03-add-sso'.
+$ find openspec/specs -name spec.md
+openspec/specs/auth/spec.md
+$ git -C <lab>/team-specs status --short
+
+=== B1b. Same, with MODIFIED: nowhere to apply it
+$ openspec archive shorter-sessions --yes
+Task status: ✓ Complete
+
+Specs to update:
+  auth: create
+auth: target spec does not exist; only ADDED requirements are allowed for new specs. MODIFIED and RENAMED operations require an existing spec.
+Aborted. No files were changed.
+
+=== B2. Today's documented answer: both changes live in the one shared store checkout
+Planning two changes wrote into the shared checkout:
+$ git -C <lab>/team-specs status --short
+?? openspec/changes/remember-me/
+?? openspec/changes/shorter-sessions/
+Neither code worktree carries its plan:
+$ git -C <lab>/wt-a status --short
+$ openspec archive shorter-sessions --yes --store team-specs
+Using OpenSpec root: team-specs (<lab>/team-specs)
+Task status: ✓ Complete
+
+Specs to update:
+  auth: update
+Applying changes to <lab>/team-specs/openspec/specs/auth/spec.md:
+  ~ 1 modified
+Totals: + 0, ~ 1, - 0, → 0
+Specs updated successfully.
+Change 'shorter-sessions' archived as '2026-12-03-shorter-sessions'.
+$ openspec validate remember-me --store team-specs
+Using OpenSpec root: team-specs (<lab>/team-specs)
+Change 'remember-me' is valid
+$ openspec archive remember-me --yes --store team-specs
+Using OpenSpec root: team-specs (<lab>/team-specs)
+Task status: ✓ Complete
+
+Specs to update:
+  auth: update
+Applying changes to <lab>/team-specs/openspec/specs/auth/spec.md:
+  ~ 1 modified
+Totals: + 0, ~ 1, - 0, → 0
+Specs updated successfully.
+Change 'remember-me' archived as '2026-12-03-remember-me'.
+Accepted 7 day expiry after the second archive:
+$ grep -n days <lab>/team-specs/openspec/specs/auth/spec.md
+16:The system SHALL expire a session after 30 days of inactivity, or after 90 days when the user chose "remember me".
+19:- **WHEN** a session has been idle for 30 days
+23:- **WHEN** a remembered session has been idle for 90 days

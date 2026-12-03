@@ -190,6 +190,7 @@ Create one spec file per capability listed in the proposal's Capabilities sectio
 `user-auth` or `identity/user-auth`). Preserve the full path:
 - New capabilities: use the exact path from the proposal at `specs/<capability-path>/spec.md`. Any path segment newly introduced in the proposal must be kebab-case. Follow the project's existing organization; do not add a new domain level when the project uses a flat layout.
 - Modified capabilities: use the exact existing path from `openspec/specs/<capability-path>/` when creating the delta at `specs/<capability-path>/spec.md`. Run `openspec list --specs` to confirm that path before writing the delta, appending `--store "<id>"` only for a registered standalone store - a mistyped or invented path targets a capability that does not exist rather than the one you meant. Do not move or rename the capability.
+- Capabilities a referenced store owns (listed under `<referenced_stores>`, when that block is present): write the delta at `specs/@<store-id>/<capability-path>/spec.md` and read the existing spec with that block's Fetch command. The change proposes the update; never edit the store's files.
 
 Write the spec files one at a time, so the user sees progress and an
 interrupted run keeps the files it already wrote:

@@ -24,6 +24,8 @@ Otherwise, with no root, what happens next depends on how this workflow was reac
 
 In both branches, never create the root as a side effect: do not run `openspec init` until the user asks for it, do not hand-create `openspec/` files, and do not let a command create it.
 
+**Deltas for specs another repo owns:** A delta under `specs/@<store-id>/` proposes an update to a spec that store owns. Never merge it into this root's specs, and never edit the store's files from here. `openspec status --change "<name>"` lists it under "Spec updates" with its state and the next step. If the state is `stale` or `conflict`, the owning spec changed after this change was planned: read the current spec, update the delta so it keeps what was accepted since, then run `openspec rebase "<name>"`. The store takes the update from its own checkout with `openspec sync <path-to-change>`.
+
 **Input**: Optionally specify a change name (e.g., `openspec-apply-change add-auth`). If omitted, check if it can be inferred from conversation context. If vague or ambiguous you MUST prompt for available changes.
 
 **Steps**

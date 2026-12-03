@@ -232,6 +232,30 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
     ],
   },
   {
+    name: 'sync',
+    description:
+      "Write a change's proposed spec updates into the specs of the root you are in (experimental)",
+    acceptsPositional: true,
+    positionalType: 'change-id',
+    positionals: [{ name: 'change', type: 'change-id' }],
+    flags: [
+      {
+        name: 'dry-run',
+        description: 'Show what would change without writing',
+      },
+      COMMON_FLAGS.json,
+    ],
+  },
+  {
+    name: 'rebase',
+    description:
+      'Record the current specs as the planning base of a change, after reconciling its deltas (experimental)',
+    acceptsPositional: true,
+    positionalType: 'change-id',
+    positionals: [{ name: 'change', type: 'change-id' }],
+    flags: [COMMON_FLAGS.json],
+  },
+  {
     name: 'status',
     description: 'Display artifact completion status for a change',
     flags: [

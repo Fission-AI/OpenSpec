@@ -1,0 +1,44 @@
+
+=== A (7 days) is accepted
+$ openspec status --change shorter-sessions
+- Loading change status...
+Change: shorter-sessions
+Schema: spec-driven
+Change root: <lab>/wt-a/openspec/changes/shorter-sessions
+Progress: 3/4 artifacts complete
+
+[x] proposal
+[x] specs
+[ ] design
+[x] tasks
+
+Next: openspec instructions design --change "shorter-sessions" --json
+
+Spec updates:
+  auth (in team-specs): accepted, planned against 597532a, team-specs is now at 992d29d
+    ~ Session expiry: accepted
+
+=== Later the owners move the same requirement to 14 days
+
+=== A still reads as accepted (the owning repo's history has its text) and archives
+$ openspec status --change shorter-sessions
+- Loading change status...
+Change: shorter-sessions
+Schema: spec-driven
+Change root: <lab>/wt-a/openspec/changes/shorter-sessions
+Progress: 3/4 artifacts complete
+
+[x] proposal
+[x] specs
+[ ] design
+[x] tasks
+
+Next: openspec instructions design --change "shorter-sessions" --json
+
+Spec updates:
+  auth (in team-specs): accepted, planned against 597532a, team-specs is now at ba88a1a
+    ~ Session expiry: accepted, team-specs has changed it again since
+$ openspec archive shorter-sessions --yes
+Task status: ✓ Complete
+Change 'shorter-sessions' archived as '2026-12-03-shorter-sessions'.
+$ git -C <lab>/team-specs status --short

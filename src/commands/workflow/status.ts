@@ -27,6 +27,8 @@ import {
   findNestedChanges,
 } from '../../utils/nested-change.js';
 import type { StoreDiagnostic } from '../../core/store/errors.js';
+import { assessSpecUpdates, type SpecUpdateStatus } from '../../core/spec-updates.js';
+import { printSpecUpdates, specUpdateNextSteps } from '../spec-updates-output.js';
 import {
   validateChangeExists,
   validateSchemaExists,
@@ -54,7 +56,9 @@ export interface StatusOptions {
 
 // A batch entry is either a fully loaded status or, for a change that failed
 // to load, the change name plus the diagnostic — the sweep never aborts.
-type BatchStatusEntry = ChangeStatus | { changeName: string; status: StoreDiagnostic[] };
+type BatchStatusEntry =
+  | (ChangeStatus & { specUpdates?: SpecUpdateStatus[] })
+  | { changeName: string; status: StoreDiagnostic[] };
 
 // The --all --json failure null-shape. Root-selection failures (handled in
 // resolveRootForCommand) and thrown errors (caught by the CLI wrapper) must
@@ -116,6 +120,19 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
         statusOptions
       );
 
+    // Where each delta is aimed and whether the owning spec has taken it.
+    // Recording the planning base here means it is captured in the session
+    // that wrote the deltas: every workflow asks for status after writing.
+    const loadStatusWithSpecUpdates = async (
+      changeName: string
+    ): Promise<ChangeStatus & { specUpdates?: SpecUpdateStatus[] }> => {
+      const status = loadStatus(changeName);
+      const specUpdates = await assessSpecUpdates(getChangeDir(planningHome, changeName), root, {
+        recordBase: true,
+      });
+      return specUpdates.length > 0 ? { ...status, specUpdates } : status;
+    };
+
     // Handle no-changes case gracefully — status is informational,
     // so "no changes" is a valid state, not an error.
     if (!options.change) {
@@ -167,7 +184,7 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
             continue;
           }
           try {
-            entries.push(loadStatus(changeName));
+            entries.push(await loadStatusWithSpecUpdates(changeName));
           } catch (error) {
             // One malformed change must not blank the sweep; carry its
             // diagnostic in place and keep going.
@@ -192,6 +209,10 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
           }
           if ('artifacts' in entry) {
             printStatusText(entry, storeOptions);
+            printSpecUpdateText(entry.specUpdates ?? [], {
+              name: entry.changeName,
+              dir: getChangeDir(planningHome, entry.changeName),
+            });
           } else {
             console.log(chalk.red(`✗ ${entry.changeName}: ${entry.status[0]?.message}`));
           }
@@ -227,7 +248,7 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
     }
 
     // loadChangeContext will auto-detect schema from metadata if not provided
-    const status = loadStatus(changeName);
+    const status = await loadStatusWithSpecUpdates(changeName);
 
     spinner?.stop();
 
@@ -237,9 +258,25 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
     }
 
     printStatusText(status, storeOptions);
+    printSpecUpdateText(status.specUpdates ?? [], {
+      name: changeName,
+      dir: getChangeDir(planningHome, changeName),
+    });
   } catch (error) {
     spinner?.stop();
     throw error;
+  }
+}
+
+function printSpecUpdateText(
+  specUpdates: SpecUpdateStatus[],
+  change: { name: string; dir: string }
+): void {
+  if (specUpdates.length === 0) return;
+  console.log();
+  printSpecUpdates(specUpdates);
+  for (const step of specUpdateNextSteps(specUpdates, change)) {
+    console.log(`Next: ${step}`);
   }
 }
 

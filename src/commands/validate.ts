@@ -25,6 +25,12 @@ import { FileSystemUtils } from '../utils/file-system.js';
 import { folderStyleNameProblem } from '../core/id.js';
 import { readConfigParseError } from '../core/project-config.js';
 import { readLifecycleConfigForRoot } from '../core/lifecycle.js';
+import type { ValidationReport } from '../core/validation/types.js';
+import {
+  assessSpecUpdates,
+  findReferencedOwners,
+  resolveOwningRoots,
+} from '../core/spec-updates.js';
 
 type ItemType = 'change' | 'spec';
 /** Bulk results also carry project config checks (`validate --all` only). */
@@ -361,10 +367,7 @@ export class ValidateCommand {
         process.exitCode = 1;
         return;
       }
-      const report = await validator.validateChangeDeltaSpecs(changeDir, {
-        mainSpecsDir: root.specsDir,
-        projectRoot: root.path,
-      });
+      const report = await validateChangeAgainstOwners(validator, changeDir, root);
       const durationMs = Date.now() - start;
       this.printReport('change', id, report, durationMs, opts.json, root);
       // Non-zero exit if invalid (keeps enriched output test semantics)
@@ -500,10 +503,7 @@ export class ValidateCommand {
             durationMs: Date.now() - start,
           };
         }
-        const report = await validator.validateChangeDeltaSpecs(changeDir, {
-          mainSpecsDir: root.specsDir,
-          projectRoot: root.path,
-        });
+        const report = await validateChangeAgainstOwners(validator, changeDir, root);
         const durationMs = Date.now() - start;
         return { id, type: 'change' as const, valid: report.valid, issues: report.issues, durationMs };
       });
@@ -759,6 +759,63 @@ export class ValidateCommand {
     console.log(`Totals: ${summary.totals.passed} passed, ${summary.totals.failed} failed (${summary.totals.items} items)`);
     process.exitCode = failed > 0 ? 1 : 0;
   }
+}
+
+/**
+ * Validate a change against the specs its deltas are aimed at: this root's own
+ * specs, and the specs of any referenced root a delta names with `@<reference>`.
+ * A referenced root this machine cannot reach is a warning, not a failure, so
+ * a code repo's CI does not need a checkout of every spec repo.
+ */
+async function validateChangeAgainstOwners(
+  validator: Validator,
+  changeDir: string,
+  root: ResolvedOpenSpecRoot
+): Promise<ValidationReport> {
+  const owning = await resolveOwningRoots(root, await findReferencedOwners(changeDir));
+  const report = await validator.validateChangeDeltaSpecs(changeDir, {
+    mainSpecsDir: root.specsDir,
+    projectRoot: root.path,
+    referencedSpecsDirs: new Map(
+      [...owning.available].map(([id, owner]) => [id, owner.specsDir] as const)
+    ),
+  });
+
+  const issues: ValidationIssue[] = [];
+  for (const [owner, problem] of owning.problems) {
+    issues.push({
+      level: problem.kind === 'invalid' ? 'ERROR' : 'WARNING',
+      path: `specs/@${owner}`,
+      message:
+        problem.kind === 'invalid'
+          ? problem.message
+          : `Not checked against ${owner}: ${problem.message}`,
+    });
+  }
+  for (const update of await assessSpecUpdates(changeDir, root, { recordBase: true })) {
+    for (const requirement of update.requirements) {
+      if (requirement.state !== 'stale' && requirement.state !== 'conflict') continue;
+      issues.push({
+        level: 'WARNING',
+        path: `${update.delta}/spec.md`,
+        message:
+          `"${requirement.name}" ${requirement.detail ?? 'cannot be applied as written'}. ` +
+          `Reconcile the delta with the current spec, then run: openspec rebase ${path.basename(changeDir)}`,
+      });
+    }
+  }
+  if (issues.length === 0) return report;
+
+  const errors = issues.filter((issue) => issue.level === 'ERROR').length;
+  return {
+    valid: report.valid && errors === 0,
+    issues: [...report.issues, ...issues],
+    summary: {
+      errors: report.summary.errors + errors,
+      warnings: report.summary.warnings + issues.length - errors,
+      info: report.summary.info,
+    },
+  };
 }
 
 function summarizeType(results: BulkItemResult[], type: BulkItemType) {

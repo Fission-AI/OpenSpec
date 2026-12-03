@@ -353,6 +353,105 @@ References
          openspec store register '/Users/you/openspec/design-system' --id design-system
 ```
 
+## Propose a change to a store's spec from your repo
+
+> Experimental. Command names and file formats can change.
+
+Your change can stay in your repo, next to the code, and still propose an update to a spec the store owns. You don't need write access to the store, or a second checkout of it, to plan or implement.
+
+The store must be listed under `references:` in your repo's `openspec/config.yaml`, as in [Read specs from another store](#read-specs-from-another-store).
+
+```
+web-app  (code repo, your feature branch)
+└── openspec/changes/add-sso/
+    ├── proposal.md
+    ├── tasks.md
+    └── specs/
+        ├── login-page/spec.md           a delta for web-app's own spec
+        └── @team-plans/auth/spec.md     a delta for the store's auth spec
+```
+
+A delta in a folder named `@<store>` is aimed at that store's spec. Your agent writes it there when the behavior you're changing is described by a store spec. The store's files don't change while you plan or implement.
+
+### See where a proposed update stands
+
+```bash
+# inside web-app
+openspec status --change add-sso
+```
+
+```yaml
+Spec updates:
+  auth (in team-plans): pending, planned against 6683cb5
+    + Enterprise SSO login: pending
+Next: Propose the pending updates to team-plans: in a team-plans checkout on its own branch,
+      run: openspec sync /Users/you/src/web-app/openspec/changes/add-sso
+```
+
+OpenSpec reads the state from the store's spec each time. Nothing records it.
+
+- **`pending`**: the store's spec hasn't taken the update yet.
+- **`accepted`**: the store's spec already says what the delta proposes. It stays `accepted` when a later change rewrites the requirement, as long as the store's Git history is available.
+- **`stale`**: the requirement changed in the store after your change was planned. [Reconcile it](#when-the-stores-spec-changed-under-you).
+- **`conflict`**: the delta can't apply as written. For example, the store already has a different requirement with that name.
+- **`unavailable`**: this machine can't reach the store. The line below it says why.
+
+OpenSpec never pulls. The state is as fresh as your checkout of the store.
+
+### Get the update accepted
+
+Someone who can open a pull request on the store does this. It can be you, a spec owner, or their agent.
+
+1. **Open a checkout of the store on a new branch.**
+
+   ```bash
+   cd ~/openspec/team-plans
+   git switch -c spec/add-sso
+   ```
+
+2. **Pull the proposed update in.** Pass the path to the change folder:
+
+   ```bash
+   openspec sync ~/src/web-app/openspec/changes/add-sso
+   ```
+
+   ```yaml
+   Updated from 'add-sso':
+     openspec/specs/auth/spec.md: +1 added
+
+   Nothing is committed. Review with `git diff`, then commit and open a pull request the usual way.
+   ```
+
+3. **Commit and open a pull request on the store.** The update is accepted when that pull request merges.
+
+`openspec sync` writes only to the checkout you run it in. It refuses when the change has no delta for that store.
+
+If you can't write to the store, your part ends at your own pull request. The change folder in it is the proposed update, and a spec owner runs `openspec sync` against your branch.
+
+### When the store's spec changed under you
+
+Another change can be accepted into the same requirement while yours is in flight. `openspec status` then shows `stale`, and `openspec sync` refuses to overwrite the accepted text.
+
+1. **Read the current requirement** in the store's spec. `openspec status` prints a `git diff` command that shows what changed since your change was planned.
+2. **Update your delta** so it keeps what was accepted since.
+3. **Record the new starting point**:
+
+   ```bash
+   # inside web-app
+   openspec rebase add-sso
+   ```
+
+The text your change was planned against is in `.openspec-base.yaml` inside the change folder. OpenSpec writes that file the first time `status` or `validate` sees the delta. Commit it with the change.
+
+Two changes that touch different requirements of the same spec don't need any of this. Each applies on top of the other.
+
+### Archive
+
+`openspec archive` applies your repo's own deltas and never the store's.
+
+- **While a store update is not accepted**: archive stops and names it.
+- **To drop the proposed update**: archive with `--skip-specs`, or delete the change folder. The store's spec stays as it is.
+
 ## Beta limits
 
 - **The shape may change**: command names, flags, and file formats can change between releases. Re-read this page after upgrading.

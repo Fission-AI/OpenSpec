@@ -1,0 +1,65 @@
+
+=== A (7 days) is accepted first
+
+=== B resumes: status names the requirement that moved
+$ openspec status --change remember-me
+- Loading change status...
+Change: remember-me
+Schema: spec-driven
+Change root: <lab>/wt-b/openspec/changes/remember-me
+Progress: 3/4 artifacts complete
+
+[x] proposal
+[x] specs
+[ ] design
+[x] tasks
+
+Next: openspec instructions design --change "remember-me" --json
+
+Spec updates:
+  auth (in team-specs): stale, planned against a57f775, team-specs is now at 2f5f074
+    ~ Session expiry: stale, changed in team-specs after this change was planned
+Next: Reconcile @team-specs/auth: read the current spec, update the delta so it keeps what was accepted since, then run: openspec rebase remember-me
+Next: team-specs changed since @team-specs/auth was planned. Check the rest of the spec still agrees with this change: git -C <lab>/team-specs diff a57f775 -- openspec/specs/auth/spec.md
+$ openspec validate remember-me
+Change 'remember-me' is valid
+⚠ [WARNING] @team-specs/auth/spec.md: "Session expiry" changed in team-specs after this change was planned. Reconcile the delta with the current spec, then run: openspec rebase remember-me
+
+=== An owner who tries to take B as written is refused, and nothing is written
+$ openspec sync <lab>/wt-b/openspec/changes/remember-me
+Spec updates:
+  auth (in team-specs): stale, planned against a57f775, team-specs is now at 2f5f074
+    ~ Session expiry: stale, changed in team-specs after this change was planned
+
+Nothing was written. auth (in team-specs) moved after this change was planned.
+Reconcile in the change: update its deltas so they keep what was accepted since, run `openspec rebase remember-me` there, then sync again.
+$ git status --short
+
+=== B reconciles: keeps A's 7 days, adds its 90 day case, then rebases
+$ openspec rebase remember-me
+Recorded the current specs as the planning base of 'remember-me'.
+
+Spec updates:
+  auth (in team-specs): pending, planned against 2f5f074
+    ~ Session expiry: pending
+Next: Propose the pending updates to team-specs: in a team-specs checkout on its own branch, run: openspec sync <lab>/wt-b/openspec/changes/remember-me
+
+=== Now the owner can take it
+$ openspec sync <lab>/wt-b/openspec/changes/remember-me
+Updated from 'remember-me':
+  openspec/specs/auth/spec.md: ~1 modified
+
+Nothing is committed. Review with `git diff`, then commit and open a pull request the usual way.
+$ git diff -U0
+diff --git a/openspec/specs/auth/spec.md b/openspec/specs/auth/spec.md
+index fab02a9..ee9d87b 100644
+--- a/openspec/specs/auth/spec.md
++++ b/openspec/specs/auth/spec.md
+@@ -16 +16 @@ The system SHALL let a user sign in with an email address and password.
+-The system SHALL expire a session after 7 days of inactivity.
++The system SHALL expire a session after 7 days of inactivity, or after 90 days when the user chose "remember me".
+@@ -20,0 +21,4 @@ The system SHALL expire a session after 7 days of inactivity.
++
++#### Scenario: Remembered session
++- **WHEN** a remembered session has been idle for 90 days
++- **THEN** the system requires the user to sign in again

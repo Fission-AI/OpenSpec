@@ -928,9 +928,14 @@ export async function createInstructionsCommand(
   }
 
   // Create has no operation guidance; it shares only the project context.
-  const context = readProjectConfig(root.path)?.context;
+  // The referenced stores ride along because this is where a workflow decides
+  // where the change lives: it has to know, before it creates anything, that a
+  // change here can propose an update to a spec a referenced store owns.
+  const { projectConfig, references } = await loadRootConfigContext(root);
+  const context = projectConfig?.context;
   const instructions: CreateInstructions = {
     ...(context !== undefined && context.trim().length > 0 ? { context } : {}),
+    ...(references ? { references } : {}),
     ...loadOperationLifecycle(root, 'create'),
   };
 
@@ -941,6 +946,10 @@ export async function createInstructionsCommand(
 
   console.log('## Create Inputs');
   console.log();
+  if (references) {
+    console.log(renderReferencedStoresSection(references));
+    console.log();
+  }
   printOperationInputsText(instructions);
   printLifecycleText(instructions);
 }

@@ -1,0 +1,85 @@
+$ find openspec/changes/add-sso/specs -name spec.md
+openspec/changes/add-sso/specs/@team-specs/auth/spec.md
+openspec/changes/add-sso/specs/auth/spec.md
+$ openspec status --change add-sso
+- Loading change status...
+Change: add-sso
+Schema: spec-driven
+Change root: <lab>/web-app/openspec/changes/add-sso
+Progress: 3/4 artifacts complete
+
+[x] proposal
+[x] specs
+[ ] design
+[x] tasks
+
+Next: openspec instructions design --change "add-sso" --json
+
+Spec updates:
+  auth (in team-specs): pending, planned against 1b8ba3d
+    + Enterprise SSO login: pending
+  auth: pending, planned against 57774d7
+    + SSO button: pending
+Next: Propose the pending updates to team-specs: in a team-specs checkout on its own branch, run: openspec sync <lab>/web-app/openspec/changes/add-sso
+$ openspec validate add-sso
+Change 'add-sso' is valid
+
+=== The owner takes only what is aimed at team-specs
+$ openspec sync <lab>/web-app/openspec/changes/add-sso
+Updated from 'add-sso':
+  openspec/specs/auth/spec.md: +1 added
+
+Nothing is committed. Review with `git diff`, then commit and open a pull request the usual way.
+$ git status --short
+ M openspec/specs/auth/spec.md
+
+=== Archive in the code repo applies only the local delta
+$ openspec archive add-sso --yes
+Task status: ✓ Complete
+
+Specs to update:
+  auth: update
+Applying changes to openspec/specs/auth/spec.md:
+  + 1 added
+Totals: + 1, ~ 0, - 0, → 0
+Specs updated successfully.
+Change 'add-sso' archived as '2026-12-03-add-sso'.
+$ git status --short
+ M openspec/specs/auth/spec.md
+?? openspec/changes/archive/2026-12-03-add-sso/
+
+=== A delta may only name a root the repo declares
+$ openspec validate billing-tweak
+Change 'billing-tweak' has issues
+✗ [ERROR] specs/@billing-specs: 'billing-specs' is not listed under references: in openspec/config.yaml, so this change cannot propose updates to its specs.
+Next steps:
+  - Ensure change has deltas in specs/: use headers ## ADDED/MODIFIED/REMOVED/RENAMED Requirements
+  - Each requirement MUST include at least one #### Scenario: block
+  - Debug parsed deltas: openspec show billing-tweak --json --deltas-only
+
+=== A new shared capability is created in the store, not in the code repo
+$ openspec status --change add-audit
+- Loading change status...
+Change: add-audit
+Schema: spec-driven
+Change root: <lab>/web-app/openspec/changes/add-audit
+Progress: 3/4 artifacts complete
+
+[x] proposal
+[x] specs
+[ ] design
+[x] tasks
+
+Next: openspec instructions design --change "add-audit" --json
+
+Spec updates:
+  audit (in team-specs): pending, planned against cc8e093
+    + Sign-in audit trail: pending
+Next: Propose the pending updates to team-specs: in a team-specs checkout on its own branch, run: openspec sync <lab>/web-app/openspec/changes/add-audit
+$ openspec sync <lab>/web-app/openspec/changes/add-audit
+Updated from 'add-audit':
+  openspec/specs/audit/spec.md (new): +1 added
+
+Nothing is committed. Review with `git diff`, then commit and open a pull request the usual way.
+$ git status --short
+?? openspec/specs/audit/

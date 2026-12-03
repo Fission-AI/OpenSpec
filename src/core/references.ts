@@ -34,6 +34,8 @@ export interface ReferenceIndexEntry {
   root?: string;
   specs?: ReferenceSpecEntry[];
   fetch?: string;
+  /** Where a change writes a delta that proposes an update to one of this store's specs. */
+  propose?: string;
   status: StoreDiagnostic[];
 }
 
@@ -191,6 +193,18 @@ export function fetchRecipe(storeId: string): string {
   return `openspec show <spec-id> --type spec --store ${storeId}`;
 }
 
+/**
+ * A change never edits a referenced store. It proposes: the delta sits in
+ * the change, under a folder that names the store, and the store's own
+ * checkout takes it later with `openspec sync`.
+ */
+export function proposeRecipe(storeId: string): string {
+  return (
+    `keep the change in this repo and write its delta at specs/@${storeId}/<spec-id>/spec.md. ` +
+    `Do not create the change in this store, restate the spec locally, or edit this store's files.`
+  );
+}
+
 function specLine(spec: ReferenceSpecEntry): string {
   // Ids are raw directory names from cloned content; summaries are
   // sanitized at index time (collectSpecEntries).
@@ -322,6 +336,9 @@ function renderEntryLines(entry: ReferenceIndexEntry): string[] {
     }
     if (entry.fetch) {
       lines.push(`  Fetch: ${entry.fetch}`);
+    }
+    if (entry.propose) {
+      lines.push(`  To change behavior one of these specs describes: ${entry.propose}`);
     }
     // Diagnostics on a resolved entry (e.g. truncation) render message
     // AND fix — an orphan fix line would hide that the list is partial.
@@ -488,6 +505,7 @@ export async function assembleReferenceIndex(
       root: inspection.canonicalRoot,
       specs,
       fetch: fetchRecipe(id),
+      propose: proposeRecipe(id),
       status: [],
     };
 

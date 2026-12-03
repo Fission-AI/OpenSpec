@@ -341,3 +341,26 @@ export async function gitDirectoryHasTrackedFiles(
   const stdout = await gitProbe(storeRoot, ['ls-files', '--', relativeDir]);
   return stdout === null ? null : stdout.trim().length > 0;
 }
+
+/** The commit a checkout has out, or null when the directory is not a Git checkout with commits. */
+export async function gitHeadRevision(root: string): Promise<string | null> {
+  const stdout = await gitProbe(root, ['rev-parse', '--verify', '--quiet', 'HEAD']);
+  const revision = stdout?.trim();
+  return revision ? revision : null;
+}
+
+/**
+ * Whether a commit after `since` added or removed `text` in `file`. Null means
+ * Git could not say (not a checkout, `since` is not in its history, or the
+ * probe failed), which callers treat as "not known to be".
+ */
+export async function gitHistoryHasText(
+  root: string,
+  file: string,
+  text: string,
+  since?: string
+): Promise<boolean | null> {
+  const range = since ? [`${since}..HEAD`] : [];
+  const stdout = await gitProbe(root, ['log', '-1', '--format=%H', `-S${text}`, ...range, '--', file]);
+  return stdout === null ? null : stdout.trim() !== '';
+}
