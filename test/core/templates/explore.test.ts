@@ -1,605 +1,310 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  getSkillReferenceTransformer,
-  transformCommandInvocations,
-  transformToCodexCompatibleSkillReferences,
-  transformToSkillReferences,
-} from '../../../src/utils/command-references.js';
-import { CommandAdapterRegistry } from '../../../src/core/command-generation/registry.js';
-import {
-  formatCommandInvocation,
-  getInvocationForAdapter,
-} from '../../../src/core/command-generation/invocation.js';
-import { AI_TOOLS } from '../../../src/core/config.js';
-import {
-  generateSkillContent,
-  getCommandContents,
+  generateSkillFiles,
   getCommandTemplates,
   getSkillTemplates,
 } from '../../../src/core/shared/skill-generation.js';
-import { generateCommands } from '../../../src/core/command-generation/generator.js';
-import { getProfileWorkflows } from '../../../src/core/profiles.js';
+import { skillText } from '../../helpers/skill-text.js';
 
-// Bodies as generated. The text is the same for every profile; the handoffs'
-// "if installed" wording is covered separately below.
-const skill = getSkillTemplates().find(e => e.workflowId === 'explore')!.template;
-const command = getCommandTemplates().find(e => e.id === 'explore')!.template;
+// Explore is a short SKILL.md plus three reference files the agent reads only
+// when the conversation calls for them. These tests pin what each file must
+// keep saying. The issue numbers name the regression each rule came from.
+const skill = getSkillTemplates().find((entry) => entry.workflowId === 'explore')!.template;
+const main = skill.instructions;
+const references = skill.references!;
+const recovery = references['project-recovery.md'];
+const createChange = references['create-change.md'];
+const captureDecisions = references['capture-decisions.md'];
+const everything = skillText(skill);
 
-// Both delivery surfaces must carry the same contract; every behavioral
-// assertion below runs against each body.
-const bodies: Array<[string, string]> = [
-  ['skill', skill.instructions],
-  ['command', command.content],
-];
-
-function newChangeTransition(body: string, label: string): string {
-  const start = body.indexOf('### When no change exists');
-  const end = body.indexOf('### When a change exists');
-
-  expect(start, label).toBeGreaterThanOrEqual(0);
-  expect(end, label).toBeGreaterThan(start);
-
-  return body.slice(start, end);
-}
-
-function occurrenceCount(body: string, value: string): number {
-  return body.split(value).length - 1;
-}
-
-const NON_ASCII = /[^\x00-\x7F]/;
-
-function fencedBlockLines(body: string): Array<[number, string]> {
-  const lines: Array<[number, string]> = [];
-  let inFence = false;
-
-  body.split('\n').forEach((line, index) => {
-    if (line.trimStart().startsWith('```')) {
-      inFence = !inFence;
-      return;
-    }
-    if (inFence) {
-      lines.push([index + 1, line]);
-    }
-  });
-
-  return lines;
-}
-
-describe('explore templates', () => {
-  it('guides planning without forcing an interview on open-ended exploration (#1017)', () => {
-    for (const [label, body] of bodies) {
-      expect(body, label).toContain('When the user is planning a change');
-      expect(body, label).toContain('For open-ended discussion, follow the conversation');
-      expect(body, label).toContain('Stop asking when the user has enough clarity');
-      expect(body, label).toContain('Let them pause, pivot, or defer a decision');
-      expect(body, label).not.toContain('Relentless Interview Mode');
-    }
-  });
-
-  it('investigates repository facts before asking while acknowledging missing evidence (#1017)', () => {
-    for (const [label, body] of bodies) {
-      expect(body, label).toContain('Before asking a factual question, follow the context discovery below');
-      expect(body, label).toContain('relevant OpenSpec artifacts, source, tests, docs, and configuration');
-      expect(body, label).toContain('Do not ask the user to repeat facts you can verify');
-      expect(body, label).toContain('If evidence is missing, conflicting, or inaccessible');
-      expect(body, label).toContain('ask only for the clarification needed to proceed');
-    }
-  });
-
-  it('resolves blocking decisions first and revisits dependent assumptions (#1017)', () => {
-    for (const [label, body] of bodies) {
-      expect(body, label).toContain('Resolve the next blocking decision before its dependent details');
-      expect(body, label).toContain('Revisit downstream assumptions when an earlier answer changes');
-      expect(body, label).toContain('Skip branches that do not matter to this goal');
-    }
-  });
-
-  it('asks one focused question and recommends only when evidence supports a choice (#1017)', () => {
-    for (const [label, body] of bodies) {
-      expect(body, label).toContain('Ask one focused question at a time');
-      expect(body, label).toContain('Batch questions only if the user asks for a batch');
-      expect(body, label).toContain('explain why it matters and which decision it unlocks');
-      expect(body, label).toContain('When evidence supports a recommendation');
-      expect(body, label).toContain('Do not invent intent, priorities, or external constraints');
-    }
-  });
-
-  it('keeps decisions in the conversation without accepting defaults or authorizing writes (#1017)', () => {
-    for (const [label, body] of bodies) {
-      expect(body, label).toContain('Track decisions in the conversation');
-      expect(body, label).toContain('Separate confirmed decisions from proposed defaults and unresolved questions');
-      expect(body, label).toContain('Silence is not acceptance');
-      expect(body, label).toContain('Accepting an answer or a batch of recommendations is not permission to write');
-      expect(body, label).toContain('Keep file-write confirmation separate from discovery questions');
-    }
-  });
-
-  it('delivers the same planning guidance exactly once in both templates (#1017)', () => {
-    const sections = bodies.map(([label, body]) => {
-      const heading = '## Planning a Change';
-      expect(occurrenceCount(body, heading), label).toBe(1);
-      const start = body.indexOf(heading);
-      const end = body.indexOf('\n---', start);
-      expect(end, label).toBeGreaterThan(start);
-      return body.slice(start, end);
-    });
-
-    expect(sections[0]).toBe(sections[1]);
-  });
-
-  // Regression for #696: explore never loaded the project's declared
-  // context, so it reasoned without the tech stack, conventions, and
-  // rules every artifact-creating workflow already receives.
-  it('loads project context from the OpenSpec config at startup (#696)', () => {
-    for (const [label, body] of bodies) {
-      expect(body, label).toContain('openspec/config.yaml');
-      expect(body, label).toContain('`context`: project background');
-      expect(body, label).toContain('`rules`: keyed by artifact id');
-    }
-  });
-
-  it('resolves the config through the reported root rather than assuming a repo-local path (#696)', () => {
-    for (const [label, body] of bodies) {
-      expect(body, label).toContain('openspec list --json');
-      expect(body, label).toContain('<root.path>/openspec/config.yaml');
-      expect(body, label).toContain('root.path');
-    }
-  });
-
-  // resolveConfigFilePath() probes config.yaml then config.yml, and
-  // `openspec init` leaves a .yml project on .yml forever - naming only
-  // .yaml would silently skip context for those projects.
-  it('accepts config.yml as well as config.yaml (#696)', () => {
-    for (const [label, body] of bodies) {
-      expect(body, label).toContain('config.yml');
-      expect(body, label).toContain('skip this if neither file exists');
-    }
-  });
-
-  // `rules` is Record<artifactId, string[]>; explore holds no artifact at
-  // startup, so the guidance must not invite blanket application.
-  it('scopes rules to the artifact they are keyed to (#696)', () => {
-    for (const [label, body] of bodies) {
-      expect(body, label).toContain(
-        'the entries for an artifact apply only when you write that artifact'
-      );
-    }
-  });
-
-  // House style across instructions.ts and the sibling workflow templates
-  // forbids leaking context/rules into the artifact, not just the chat.
-  it('treats project context as constraints that must not leak into output (#696)', () => {
-    for (const [label, body] of bodies) {
-      expect(body, label).toContain('constraints for you to follow');
-      expect(body, label).toContain(
-        'do NOT copy them into the conversation or into any artifact you create'
-      );
-    }
-  });
-
-  it('requires separate confirmation before writing a capture the agent offered (#1715)', () => {
-    for (const [label, body] of bodies) {
-      expect(body, label).toContain(
-        'When you offer to capture work'
-      );
-      expect(body, label).toContain('name the artifacts or files you would change');
-      expect(body, label).toContain('ask a direct yes/no question');
-      expect(body, label).toContain("wait for the user's confirmation in a separate message");
-      expect(body, label).toContain(
-        'Answering design or clarifying questions is never consent to write'
-      );
-      expect(body, label).toContain('run read-only commands or tools without confirmation');
-      expect(body, label).toContain(
-        'Ask before expanding the capture scope'
-      );
-    }
-  });
-
-  it('treats workflow configuration and write-capable commands as changes (#1715)', () => {
-    for (const [label, body] of bodies) {
-      expect(body, label).toContain(
-        'Never write application code or change workflow configuration (schemas, templates, or `openspec/config.yaml`), including through a Create action'
-      );
-      expect(body, label).toContain(
-        "wait for the user's answer before running `openspec new change` or writing any files"
-      );
-      expect(body, label).toContain(
-        'Outside those actions, write only the confirmed change artifacts'
-      );
-    }
-  });
-
-  // Regression for #1828: the #1715 write-confirmation rule named
-  // `openspec new change` as something that needs a separate yes/no, while
-  // the capture branch told the agent to transition "seamlessly" into
-  // running it. Both readings were defensible, so the same request either
-  // wrote files immediately or stopped and asked. The rule now resolves the
-  // conflict in one direction: an explicit capture request IS the
-  // confirmation, for the scope that request names.
-  it('treats an explicit capture request as the write confirmation (#1828)', () => {
-    for (const [label, body] of bodies) {
-      expect(body, label).toContain(
-        'An explicit request to capture a new change confirms creation and the artifacts the user named'
-      );
-      expect(body, label).toContain(
-        'Never implement code in Explore, even through a lifecycle action'
-      );
-    }
-  });
-
-  it('keeps the strict rule for a capture the agent proposed itself (#1828)', () => {
-    for (const [label, body] of bodies) {
-      expect(body, label).toContain(
-        "If you offer to capture, wait for the user's answer before running `openspec new change`"
-      );
-      // The guardrail points at the capture transition rather than restating
-      // the contract a third time, so the three sites cannot drift apart.
-      expect(body, label).toContain(
-        "For the user's own capture request, follow the capture rules above"
-      );
-    }
-  });
-
-  it('states the carve-out at the head of the capture branch, before the scaffold step (#1828)', () => {
-    for (const [label, body] of bodies) {
-      const transition = newChangeTransition(body, label);
-      const carveOut = transition.indexOf(
-        "A user's request to capture a new change confirms creation and the artifacts they requested"
-      );
-      const scaffold = transition.indexOf('1. Run `openspec new change "<name>"`');
-
-      expect(carveOut, label).toBeGreaterThanOrEqual(0);
-      expect(scaffold, label).toBeGreaterThan(carveOut);
-      expect(transition, label).toContain(
-        'Outside those actions, write only the confirmed change artifacts'
-      );
-    }
-  });
-
-  // A yes to an offer the agent made looks identical to a user-initiated
-  // capture request at the point the decision is made, so the discriminator
-  // has to live in the branch, not only in the guardrail 190 lines below it.
-  it('carries the agent-proposed discriminator in the branch itself (#1828)', () => {
-    for (const [label, body] of bodies) {
-      const transition = newChangeTransition(body, label);
-
-      expect(transition, label).toContain(
-        "A user's request to capture a new change confirms creation"
-      );
-      expect(transition, label).toContain(
-        'An accepted offer confirms only what you offered'
-      );
-    }
-  });
-
-  // "Do not ask for a second confirmation" would have contradicted step 2,
-  // nine lines below it, which requires asking before expanding the capture.
-  // Narrow the licence to re-asking for what was already asked for.
-  it('does not license skipping the asks the capture steps still require (#1828)', () => {
-    for (const [label, body] of bodies) {
-      const transition = newChangeTransition(body, label);
-
-      expect(transition, label).toContain(
-        'Run `auto` actions without asking again and ask before running `suggest` actions'
-      );
-      expect(transition, label).not.toContain('Do not ask for a second confirmation');
-      expect(transition, label).toContain('ask before expanding the capture');
-      expect(transition, label).toContain(
-        'Do not create an unrequested prerequisite unless the user approves'
-      );
-    }
-  });
-
-  // The carve-out must not become a blanket write permit: #1715's guarantee
-  // survives only if everything outside the requested scope still stops.
-  it('keeps the carve-out scoped to what the request named (#1828, #1715)', () => {
-    for (const [label, body] of bodies) {
-      expect(body, label).toContain(
-        'Ask before expanding the capture scope'
-      );
-      expect(body, label).toContain(
-        'Answering design or clarifying questions is never consent to write'
-      );
-      expect(body, label).toContain(
-        'Accepting an answer or a batch of recommendations is not permission to write'
-      );
-      expect(body, label).toContain(
-        'Never write application code or change workflow configuration (schemas, templates, or `openspec/config.yaml`), including through a Create action'
-      );
-    }
-  });
-
-  // #1828 was not a missing sentence. It was a second, contradictory sentence
-  // elsewhere in the same body, and no `toContain` assertion can see one of
-  // those: every pinned string stays present while the new sentence reverses
-  // it. So invert the check. Collect EVERY sentence that couples consent
-  // language to the capture topic and require each to be one the resolution
-  // sanctions, which surfaces a gate added anywhere in the body - Guardrails,
-  // "Planning a Change", either capture branch.
-  //
-  // Limits worth knowing: this is lexical. A sentence that reverses the
-  // resolution without using any consent word - redefining what counts as
-  // "requested", or suspending the carve-out on a condition - is invisible
-  // here and stays a review responsibility.
-  const CONSENT_WORDS =
-    /\b(confirm(?:ation|s|ed)?|yes\/no|approv(?:al|es|ed)|permission|consent)\b/i;
-  const CAPTURE_WORDS = /(openspec new change|scaffold|captur|write-capable|first write)/i;
-
-  const SANCTIONED_CONSENT = [
-    /When you offer to capture work, name the artifacts or files you would change/,
-    /An explicit request to capture a new change confirms creation and the artifacts the user named/,
-    /A user's request to capture a new change confirms creation and the artifacts they requested/,
-    /An accepted offer confirms only what you offered/,
-    /Once creation is confirmed, follow the configured Create actions within normal tool permissions/,
-    /Outside those actions, write only the confirmed change artifacts/,
-    /Do not create an unrequested prerequisite unless the user approves/,
-  ];
-
-  // The `--store` reminder repeats on five steps and says "confirmed" only to
-  // mean "the store id you already resolved", which is not a consent rule.
-  const STORE_REMINDER =
-    /\(append the confirmed `--store "<id>"` only for a registered standalone store\)/g;
-
-  function consentSentences(body: string, requireCaptureTopic: boolean): string[] {
-    return body
-      .replace(STORE_REMINDER, '')
-      .split(/(?<=[.:;])\s+/)
-      .map((sentence) => sentence.replace(/\s+/g, ' ').trim())
-      .filter(
-        (sentence) =>
-          CONSENT_WORDS.test(sentence) &&
-          (!requireCaptureTopic || CAPTURE_WORDS.test(sentence))
-      );
+function expectInOrder(text: string, ...parts: string[]): void {
+  let from = 0;
+  for (const part of parts) {
+    const at = text.indexOf(part, from);
+    expect(at, `"${part}" is missing or out of order`).toBeGreaterThanOrEqual(0);
+    from = at + part.length;
   }
+}
 
-  it('couples consent to capture only where the resolution sanctions it (#1828)', () => {
-    for (const [label, body] of bodies) {
-      const unsanctioned = consentSentences(body, true).filter(
-        (sentence) => !SANCTIONED_CONSENT.some((allowed) => allowed.test(sentence))
-      );
+describe('explore SKILL.md', () => {
+  it('holds only what every conversation needs', () => {
+    // Creating a change and writing artifacts are conditional, so their steps
+    // stay out of the text every conversation loads.
+    for (const conditional of ['openspec new change', 'openspec instructions', 'lifecycle.', 'resolvedOutputPath']) {
+      expect(main, conditional).not.toContain(conditional);
+    }
+    // No scripted dialogue or diagram examples for the agent to copy.
+    expect(main).not.toContain('```');
+  });
 
-      expect(unsanctioned, `${label} must add no unsanctioned consent rule`).toEqual([]);
+  it('says when to read each reference', () => {
+    expect(Object.keys(references).sort()).toEqual([
+      'capture-decisions.md',
+      'create-change.md',
+      'project-recovery.md',
+    ]);
+    expectInOrder(main, 'If `root` is `null`, read `references/project-recovery.md`');
+    expectInOrder(main, 'asks to capture this as a new change, or accepts your offer', 'read `references/create-change.md`');
+    expectInOrder(main, 'belongs in a change that already exists', 'read `references/capture-decisions.md`');
+  });
+
+  it('is a conversation with no required steps or ending (#1017)', () => {
+    expect(main).toContain('Explore is a conversation, not a workflow');
+    expect(main).toContain('There are no steps to finish and nothing you have to produce');
+    expect(main).toContain('there is no required ending');
+  });
+
+  it('looks things up before asking, and asks what only the user knows (#1017)', () => {
+    expect(main).toContain('Do not ask the user for facts you can find in the code, the specs, or a change');
+    expect(main).toContain('Ask them what only they know');
+    expect(main).toContain(
+      'ask that one question, say what it decides, and give your recommendation if the evidence supports one'
+    );
+  });
+
+  it('reads the root first and the project context through it (#696)', () => {
+    expectInOrder(
+      main,
+      'Start with `openspec list --json`',
+      '`root` says where the project\'s OpenSpec files live',
+      '`<root.path>/openspec/config.yaml` (or `config.yml`), if it exists'
+    );
+    expect(main).toContain('Each rule applies only when you write the artifact it is keyed to');
+    expect(main).toContain('do not copy them into the conversation or into an artifact');
+  });
+
+  it('keeps a selected store on every command', () => {
+    expect(main).toContain('`openspec store list --json` lists the registered store ids');
+    expect(main).toContain(
+      'Add `--store <id>` to every command above and keep it on every later command that reads or writes specs or changes'
+    );
+    for (const [file, text] of [['create-change.md', createChange], ['capture-decisions.md', captureDecisions]]) {
+      expect(text, file).toContain('If the user named a store, add `--store <id>` to every command below.');
     }
   });
 
-  // Inside the capture branch, drop the topic filter entirely: a gate written
-  // there is about the capture whether or not it says so. Without this, a bare
-  // "get a fresh yes/no before running anything" inserted above step 1 reads as
-  // off-topic and reinstates #1828 with the suite green.
-  it('adds no confirmation gate of its own inside the capture branch (#1828)', () => {
-    for (const [label, body] of bodies) {
-      const unsanctioned = consentSentences(
-        newChangeTransition(body, label),
-        false
-      ).filter((sentence) => !SANCTIONED_CONSENT.some((allowed) => allowed.test(sentence)));
-
-      expect(unsanctioned, `${label} capture branch must carry no gate`).toEqual([]);
-    }
-  });
-
-  it('scaffolds a new change before capturing exploration artifacts (#668, #720)', () => {
-    for (const [label, body] of bodies) {
-      const transition = newChangeTransition(body, label);
-
-      expect(transition, label).toContain('openspec new change "<name>"');
-      expect(transition, label).toContain(
-        'Never create a new change directory under `openspec/changes/` by hand'
-      );
-      expect(transition, label).toContain('`.openspec.yaml`');
-      expect(transition, label).not.toContain(
-        'Never create files or directories directly under `openspec/changes/`'
-      );
-    }
-  });
-
-  it('retains the selected store throughout the capture transition (#668, #720)', () => {
-    for (const [label, body] of bodies) {
-      const transition = newChangeTransition(body, label);
-      const scaffold = transition.indexOf('1. Run `openspec new change "<name>"`');
-      const retainStore = transition.indexOf(
-        'Keep the selected `--store <id>` on every applicable follow-up `status` and `instructions` command'
-      );
-      const initialStatus = transition.indexOf(
-        '2. Run `openspec status --change "<name>" --json`'
-      );
-
-      expect(retainStore, label).toBeGreaterThan(scaffold);
-      expect(initialStatus, label).toBeGreaterThan(retainStore);
-      expect(
-        occurrenceCount(
-          transition,
-          '(append the confirmed `--store "<id>"` only for a registered standalone store)'
-        ),
-        label
-      ).toBe(5);
-    }
-  });
-
-  it('continues an accepted transition through the requested artifact (#668)', () => {
-    for (const [label, body] of bodies) {
-      const transition = newChangeTransition(body, label);
-
-      expect(transition, label).toContain('openspec status --change "<name>" --json');
-      expect(transition, label).toContain(
-        'openspec instructions "<artifact-id>" --change "<name>" --json'
-      );
-      expect(transition, label).toContain('Capture the artifact(s) the user requested');
-      expect(transition, label).toContain(
-        'without asking them to invoke another workflow.'
-      );
-      expect(transition, label).toContain(
-        'process the requested artifacts in dependency order'
-      );
-      expect(transition, label).toContain(
-        'After creating each artifact, re-run `openspec status --change "<name>" --json`'
-      );
-      expect(transition, label).toContain(
-        'If the instruction delegates creation to a specific skill or command'
-      );
-      expect(transition, label).toContain(
-        'Verify that the selected concrete output exists'
-      );
-    }
-  });
-
-  it('keeps the seamless capture steps ordered (#668, #720)', () => {
-    for (const [label, body] of bodies) {
-      const transition = newChangeTransition(body, label);
-      const scaffold = transition.indexOf('1. Run `openspec new change "<name>"`');
-      const initialStatus = transition.indexOf(
-        '2. Run `openspec status --change "<name>" --json`'
-      );
-      const readyInstructions = transition.indexOf(
-        'For each requested artifact that is `ready`, run `openspec instructions'
-      );
-      const verifyOutput = transition.indexOf(
-        'Verify that the selected concrete output exists'
-      );
-      const refreshStatus = transition.indexOf(
-        'After creating each artifact, re-run `openspec status'
-      );
-
-      expect(scaffold, label).toBeGreaterThanOrEqual(0);
-      expect(initialStatus, label).toBeGreaterThan(scaffold);
-      expect(readyInstructions, label).toBeGreaterThan(initialStatus);
-      expect(verifyOutput, label).toBeGreaterThan(readyInstructions);
-      expect(refreshStatus, label).toBeGreaterThan(verifyOutput);
-      expect(occurrenceCount(transition, 'openspec new change "<name>"'), label).toBe(1);
-      expect(
-        occurrenceCount(transition, 'openspec status --change "<name>" --json'),
-        label
-      ).toBe(2);
-      expect(
-        occurrenceCount(transition, 'openspec instructions "<artifact-id>"'),
-        label
-      ).toBe(2);
-      expect(
-        occurrenceCount(transition, 'openspec instructions "<prerequisite-id>"'),
-        label
-      ).toBe(1);
-      expect(
-        occurrenceCount(transition, 'Verify that the selected concrete output exists'),
-        label
-      ).toBe(1);
-      expect(
-        occurrenceCount(transition, 'After creating each artifact, re-run `openspec status'),
-        label
-      ).toBe(1);
-    }
-  });
-
-  // Regression for #983: the worked examples drew boxes and tables with
-  // Unicode box-drawing, arrow, and marker glyphs. Agents copy those
-  // examples verbatim, and on terminals that render the glyphs
-  // double-width the right border of every padded box drifted loose.
-  it('draws every fenced example with plain ASCII only (#983)', () => {
-    for (const [label, body] of bodies) {
-      const offenders = fencedBlockLines(body)
-        .filter(([, line]) => NON_ASCII.test(line))
-        .map(([lineNumber, line]) => `${lineNumber}: ${line}`);
-
-      expect(offenders, `${label} fenced examples must be pure ASCII`).toEqual([]);
-    }
-  });
-
-  it('tells the agent to draw with ASCII and says why (#983)', () => {
-    for (const [label, body] of bodies) {
-      expect(body, label).toContain('**Draw with plain ASCII only**');
-      expect(body, label).toContain('render at different widths');
-      expect(body, label).toContain('Keep every diagram character ASCII');
-    }
-  });
-
-  it('stops after scaffolding when the user requests only a new change (#668)', () => {
-    for (const [label, body] of bodies) {
-      const transition = newChangeTransition(body, label);
-      expect(transition, label).toContain(
-        'If they asked only to start a change, stop after scaffolding and show its status'
-      );
-    }
-  });
-
-  it('uses dependency context and artifact constraints during capture (#668)', () => {
-    for (const [label, body] of bodies) {
-      const transition = newChangeTransition(body, label);
-
-      expect(transition, label).toContain(
-        'Read completed dependency files listed in `dependencies`'
-      );
-      expect(transition, label).toContain('apply `context` and `rules` as constraints');
-      expect(transition, label).toContain('without copying them into the artifact');
-    }
-  });
-
-  it('handles conditional prerequisites without deadlocking capture (#668)', () => {
-    for (const [label, body] of bodies) {
-      const transition = newChangeTransition(body, label);
-      const requestedInstructions = transition.indexOf(
-        'For each requested artifact that is `ready`, run `openspec instructions'
-      );
-      const evaluateRequestedCondition = transition.indexOf(
-        'Before creating a requested artifact, evaluate any condition in its own `instruction`'
-      );
-      const inspectPrerequisite = transition.indexOf(
-        'run `openspec instructions "<prerequisite-id>"'
-      );
-      const evaluateCondition = transition.indexOf(
-        'evaluate that condition against the explored change'
-      );
-      const recordSkip = transition.indexOf(
-        'record a deliberate skip only when the condition does not apply'
-      );
-      const requireExpansion = transition.indexOf(
-        'If the condition applies, or the prerequisite is not conditional'
-      );
-      const approvalGuard = transition.indexOf(
-        'Do not create an unrequested prerequisite unless the user approves'
-      );
-
-      expect(transition, label).toContain(
-        'run `openspec instructions "<prerequisite-id>" --change "<name>" --json` (append the confirmed `--store "<id>"` only for a registered standalone store) for that prerequisite whether it is `ready` or `blocked`'
-      );
-      expect(transition, label).toContain(
-        'record a deliberate skip instead when the condition does not apply'
-      );
-      expect(transition, label).toContain(
-        'record a deliberate skip only when the condition does not apply'
-      );
-      expect(transition, label).toContain(
-        'If the condition applies, or the prerequisite is not conditional, treat it as a normal prerequisite'
-      );
-      expect(transition, label).toContain('Do not create an unrequested prerequisite');
-      expect(transition, label).toContain(
-        'deliberately skipped because its own `instruction` stated a condition that did not apply'
-      );
-      expect(transition, label).toContain('remember it, and do not reconsider it');
-      expect(transition, label).toContain('Dependencies are enablers, not gates');
-      expect(transition, label).toContain(
-        'run `openspec instructions "<artifact-id>" --change "<name>" --json` (append the confirmed `--store "<id>"` only for a registered standalone store) despite the blocked status'
-      );
-      expect(transition, label).toContain(
-        'only when those recorded conditional skips are its sole missing dependencies'
-      );
-      expect(transition, label).toContain('cannot be conditionally skipped');
-      expect(requestedInstructions, label).toBeGreaterThanOrEqual(0);
-      expect(evaluateRequestedCondition, label).toBeGreaterThan(requestedInstructions);
-      expect(inspectPrerequisite, label).toBeGreaterThan(evaluateRequestedCondition);
-      expect(evaluateCondition, label).toBeGreaterThan(inspectPrerequisite);
-      expect(recordSkip, label).toBeGreaterThan(evaluateCondition);
-      expect(requireExpansion, label).toBeGreaterThan(recordSkip);
-      expect(approvalGuard, label).toBeGreaterThan(requireExpansion);
-    }
+  it('draws diagrams in plain ASCII and says why (#983)', () => {
+    expect(main).toContain('Draw diagrams in plain ASCII');
+    expect(main).toContain('render at different widths');
   });
 });
 
-// Regression for #869: explore refused to implement and told the agent to
-describe('leaving explore mode', () => {
-  it('offers to capture a change and waits for a new request before implementation', () => {
-    for (const [label, body] of bodies) {
-      expect(body, label).toContain('offer to capture the discussion as a change');
-      expect(body, label).toContain('Capturing artifacts never starts implementing them');
-      expect(body, label).toContain('To implement, start from the tasks after leaving explore mode');
+describe('what explore may change', () => {
+  it('reads freely and never implements, even through a lifecycle action (#1715, #1828)', () => {
+    expect(main).toContain('run read-only commands or tools without confirmation');
+    expect(main).toContain(
+      'Do not write application code or change workflow configuration (schemas, templates, or `openspec/config.yaml`) in Explore, even when a lifecycle action says to'
+    );
+    expect(createChange).toContain('Never implement code in Explore, even when a lifecycle action says to');
+  });
+
+  it('writes planning artifacts only on a request or an accepted offer (#1715)', () => {
+    expect(main).toContain('Write planning artifacts only when the user asks you to, or says yes to an offer you made');
+    expect(main).toContain('name the files you would write, ask a direct yes/no question, and wait for the reply');
+    expect(main).toContain('Answering a design question is never consent to write');
+    expect(main).toContain('Write only what was asked for or agreed to, and ask before going further');
+  });
+
+  // #1828: one rule said `openspec new change` needs a separate yes/no and
+  // another said to run it straight away. The request is the confirmation,
+  // for the scope it names. An offer the agent made confirms only that offer.
+  it('treats an explicit capture request as the confirmation, scoped to what it names (#1828)', () => {
+    expectInOrder(
+      createChange,
+      "A user's request to capture a new change confirms creation and the artifacts they requested",
+      'An accepted offer confirms only what you offered',
+      'Once creation is confirmed, follow the configured Create actions within normal tool permissions',
+      'Outside those actions, write only the confirmed change artifacts',
+      'Ask before expanding the capture scope',
+      '1. Run `openspec instructions create --json`'
+    );
+    expect(createChange).not.toContain('Do not ask for a second confirmation');
+  });
+
+  // No `toContain` can see a second, contradictory rule added elsewhere, which
+  // is what #1828 was. So collect every sentence that couples consent language
+  // to capturing and require each one to be a rule listed here. This is
+  // lexical: a rule that reverses these without a consent word is review's job.
+  const CONSENT = /\b(confirm(?:ation|s|ed)?|yes\/no|approv(?:al|es|ed)|permission|consent)\b/i;
+  const CAPTURE = /(openspec new change|captur|record)/i;
+  const SANCTIONED = [
+    /^A user's request to capture a new change confirms creation and the artifacts they requested\.$/,
+    /^An accepted offer confirms only what you offered\.$/,
+    /^Once creation is confirmed, follow the configured Create actions within normal tool permissions\.$/,
+    /^Outside those actions, write only the confirmed change artifacts\.$/,
+    /^Do not create an unrequested prerequisite unless the user approves\.$/,
+    /^If the user asked you to record it, that is your confirmation for what they named\.$/,
+  ];
+
+  it('adds no other rule coupling consent to capture (#1828)', () => {
+    const unsanctioned = everything
+      .split(/(?<=[.:])\s+/)
+      .map((sentence) => sentence.replace(/\s+/g, ' ').replace(/^\d+\. /, '').trim())
+      .filter((sentence) => CONSENT.test(sentence) && CAPTURE.test(sentence))
+      .filter((sentence) => !SANCTIONED.some((allowed) => allowed.test(sentence)));
+
+    expect(unsanctioned).toEqual([]);
+  });
+
+  it('offers a change instead of implementing, and stops after capturing (#869)', () => {
+    expect(main).toContain('Explore does not implement. Offer to capture the discussion as a change');
+    expect(main).toContain("Implementation starts from that change's tasks, after the user leaves Explore");
+    expect(createChange).toContain('Capturing artifacts never starts implementing them');
+    expect(captureDecisions).toContain('Recording a decision never starts implementing it');
+  });
+});
+
+describe('references/project-recovery.md', () => {
+  it('reads the non-zero exit as the answer (#1645)', () => {
+    expect(recovery).toContain('reports `"root": null`');
+    expect(recovery).toContain('That is the answer, not a broken CLI');
+  });
+
+  it('does not mistake an unresolved declared store for an uninitialized project', () => {
+    expectInOrder(
+      recovery,
+      'starts with `Declared in` or `Invalid store declaration in`',
+      'Do not treat it as uninitialized',
+      "Show the user that entry's `message` and `fix`",
+      'You picked Explore yourself'
+    );
+  });
+
+  it('gets out of the way when it selected itself, and asks when the user named OpenSpec (#1645)', () => {
+    const [autoSelected, explicit] = recovery
+      .split('\n')
+      .filter((line) => line.startsWith('- '));
+
+    expect(autoSelected).toContain('the user did not name OpenSpec or this skill');
+    expect(autoSelected).toContain('Do not ask them to set anything up');
+    expect(autoSelected).not.toContain('openspec init');
+
+    expect(explicit).toContain('named OpenSpec, named this skill, or invoked it by name');
+    expect(explicit).toContain('Before anything would be written, stop and ask how to proceed');
+    expect(explicit).toContain('`openspec init`');
+    expect(explicit).toContain('`--store <id>`');
+    expect(explicit).toContain('continue without OpenSpec');
+    expect(explicit).toContain('Wait for their answer');
+  });
+
+  it('never creates the root as a side effect (#1645)', () => {
+    expect(recovery).toContain('never create the root as a side effect');
+    expect(recovery).toContain('Do not run `openspec init` until the user asks for it');
+    expect(recovery).toContain('do not create `openspec/` files by hand');
+  });
+});
+
+describe('references/create-change.md', () => {
+  it('checks the project, then scaffolds with the CLI before any artifact (#668, #720, #1503)', () => {
+    expectInOrder(
+      createChange,
+      '1. Run `openspec instructions create --json` and read `root`',
+      'If it is `null`, stop and read `references/project-recovery.md`',
+      'If `lifecycleError` is present',
+      'If `lifecycle.before` is present',
+      '2. Run `openspec new change "<name>"`',
+      'Never create a new change directory under `openspec/changes/` by hand',
+      '`.openspec.yaml`',
+      'handle `lifecycle.completed` once',
+      '3. If the user asked only to start a change, show `openspec status --change "<name>"` and stop',
+      '4. Write each requested artifact',
+      'openspec instructions "<artifact-id>" --change "<name>" --json'
+    );
+  });
+
+  it('still works with a CLI that predates the create read', () => {
+    expect(createChange).toContain(
+      'If an older CLI returns JSON without a `root` field, use `openspec list --json` for the check and continue without lifecycle actions'
+    );
+  });
+
+  it('writes from the schema instructions without copying context or rules (#668)', () => {
+    expect(createChange).toContain('follow its `template` and `instruction`');
+    expect(createChange).toContain('Read the finished files listed in `dependencies`');
+    expect(createChange).toContain('Apply `context` and `rules` as constraints without copying them into the artifact');
+    expect(createChange).toContain('Verify the file exists at that output path');
+  });
+
+  it('skips a conditional prerequisite instead of deadlocking, and asks about any other (#668)', () => {
+    expectInOrder(
+      createChange,
+      'If the `instruction` makes the artifact conditional and the condition does not apply to this change, skip it and tell the user',
+      'may be `blocked` by a prerequisite the user did not ask for',
+      'Run `openspec instructions "<prerequisite-id>" --change "<name>" --json` for it',
+      'If its `instruction` makes it conditional and the condition does not apply to this change, skip it and tell the user',
+      'run `openspec instructions` for the requested artifact despite the blocked status',
+      'In every other case, explain the dependency and ask before expanding the capture',
+      'Do not create an unrequested prerequisite unless the user approves'
+    );
+  });
+
+  it('says where the work continues and stops', () => {
+    expect(createChange).toContain('Stop when what was asked for is written');
+    expect(createChange).toContain("implementation starts from the change's tasks after they leave Explore");
+  });
+});
+
+describe('references/capture-decisions.md', () => {
+  it('resolves the change and its schema before choosing a file (#2084)', () => {
+    expectInOrder(
+      captureDecisions,
+      '1. Run `openspec status --change "<name>" --json`',
+      "The files below are the default spec-driven schema's",
+      'Never create an artifact the schema does not define'
+    );
+  });
+
+  it('waits for a reply when recording is its own idea (#1715)', () => {
+    expect(captureDecisions).toContain(
+      'If it is your idea, name the file and what you would change, ask a direct yes/no question, and wait for the reply'
+    );
+    expect(captureDecisions).toContain('If they decline, move on');
+  });
+
+  it('changes only what was decided, and uses the schema instructions for a new file', () => {
+    expect(captureDecisions).toContain('Make that edit and leave the rest of the file as it is');
+    expect(captureDecisions).toContain(
+      'If the artifact has no file yet, run `openspec instructions "<artifact-id>" --change "<name>" --json`'
+    );
+  });
+});
+
+describe('explore reference files', () => {
+  it('open by saying when to use them', () => {
+    for (const [file, text] of Object.entries(references)) {
+      expect(text.split('\n')[2], file).toMatch(/^Use this when /);
     }
+  });
+
+  // A skill ships its own references. Pointing at a file installed with
+  // another skill would break whenever that skill is not in the profile.
+  it('point only at files this skill ships', () => {
+    const named = [...everything.matchAll(/references\/([a-z-]+\.md)/g)].map((match) => match[1]);
+    expect(named.length).toBeGreaterThan(0);
+    for (const file of named) expect(Object.keys(references), file).toContain(file);
+    expect(everything).not.toContain('/opsx:');
+  });
+
+  it('are generated beside SKILL.md, which records their digest', () => {
+    const files = generateSkillFiles(skill, 'TEST');
+    expect([...files.keys()].sort()).toEqual([
+      'SKILL.md',
+      'references/capture-decisions.md',
+      'references/create-change.md',
+      'references/project-recovery.md',
+    ]);
+    expect(files.get('SKILL.md')).toMatch(/^ {2}references: "[0-9a-f]{12}"$/m);
+  });
+});
+
+describe('the retired explore command text', () => {
+  // Command files are no longer installed. The text is only compared with
+  // files on disk during cleanup, so it is the skill in one file, plus the
+  // line the command adapters use to place invocation arguments.
+  it('is the skill and its references in a single file', () => {
+    const command = getCommandTemplates().find((entry) => entry.id === 'explore')!.template;
+    expect(command.content.replace(/\n\n\*\*Input\*\*:[^\n]*/, '')).toBe(everything);
+    expect(command.content).toMatch(/^\*\*Input\*\*:/m);
   });
 });

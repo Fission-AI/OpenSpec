@@ -517,7 +517,12 @@ describe('InitCommand', () => {
         generatedFiles.map((file) => fs.readFile(file, 'utf-8'))
       );
 
-      for (const content of generatedContents) {
+      for (const [index, content] of generatedContents.entries()) {
+        // Explore states its own store rule, in one line for all its commands.
+        if (generatedFiles[index].includes('openspec-explore')) {
+          expect(content).toContain('Add `--store <id>` to every command above and keep it on every later command');
+          continue;
+        }
         expect(content).toContain(
           'treat `--store <id>` as sticky for the rest of the workflow'
         );
@@ -1576,8 +1581,9 @@ describe('InitCommand', () => {
       const skillFile = path.join(testDir, '.claude', 'skills', 'openspec-explore', 'SKILL.md');
       const content = await fs.readFile(skillFile, 'utf-8');
 
-      expect(content).toContain('Enter explore mode');
+      expect(content).toContain('Explore is a conversation, not a workflow');
       expect(content).toContain('thinking partner');
+      expect(content).toContain('`references/create-change.md`');
     });
 
     it('should include propose skill instructions', async () => {

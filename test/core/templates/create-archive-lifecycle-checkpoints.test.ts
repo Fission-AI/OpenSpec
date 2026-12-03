@@ -1,3 +1,4 @@
+import { skillText } from '../../helpers/skill-text.js';
 import { describe, it, expect } from 'vitest';
 import {
   getOpsxProposeCommandTemplate,
@@ -40,7 +41,7 @@ const ffBodies: Array<[string, string]> = [
   ['fast-forward command', getOpsxFfCommandTemplate().content],
 ];
 const exploreBodies: Array<[string, string]> = [
-  ['explore skill', getExploreSkillTemplate().instructions],
+  ['explore skill', skillText(getExploreSkillTemplate())],
   ['explore command', getOpsxExploreCommandTemplate().content],
 ];
 const onboardBodies: Array<[string, string]> = [
@@ -116,7 +117,7 @@ describe('Create checkpoints in every built-in creator', () => {
     const read = body.indexOf(CREATE_READ);
     const error = body.indexOf('If `lifecycleError` is present');
     const before = body.indexOf('If `lifecycle.before` is present');
-    const scaffolds = [...body.matchAll(/^(?: *|1\. Run `)openspec new change "<name>"/gm)];
+    const scaffolds = [...body.matchAll(/^(?: *|\d\. Run `)openspec new change "<name>"/gm)];
     const firstScaffold = scaffolds[0]?.index ?? -1;
     const lastScaffold = scaffolds.at(-1)?.index ?? -1;
     const failure = body.indexOf('If `openspec new change` fails');
@@ -136,11 +137,18 @@ describe('Create checkpoints in every built-in creator', () => {
 
   it.each(exploreBodies)('%s handles Create only within confirmed new-change capture', (_label, body) => {
     const gate = body.indexOf('Once creation is confirmed');
-    const existing = body.indexOf('### When a change exists');
     expect(gate).toBeGreaterThan(-1);
     expect(body.indexOf(CREATE_READ)).toBeGreaterThan(gate);
-    expect(body.lastIndexOf('lifecycle.completed')).toBeLessThan(existing);
-    expect(body.slice(existing)).not.toContain(CREATE_READ);
+  });
+
+  // Create actions belong to creating a change. An ordinary conversation, or a
+  // decision recorded in an existing change, must not read or run them.
+  it('explore reads Create actions only in its create-change reference', () => {
+    const { instructions, references } = getExploreSkillTemplate();
+    for (const [file, text] of Object.entries({ 'SKILL.md': instructions, ...references })) {
+      const reads = text.includes(CREATE_READ) || text.includes('lifecycle.completed');
+      expect(reads, file).toBe(file === 'create-change.md');
+    }
   });
 
   it.each(onboardBodies)('%s handles Create only for the real change and uses the Apply workflow', (_label, body) => {

@@ -268,8 +268,8 @@ describe('OpenSpec 2.0 skills: hardening', () => {
     await new InitCommand({ tools: 'claude', force: true }).execute(project);
     const spot = p('.claude', 'skills', 'openspec-explore');
     await fs.rm(spot, { recursive: true });
+    await fs.cp(p('.agents', 'skills', 'openspec-explore'), spot, { recursive: true });
     await fs.mkdir(path.join(spot, 'scripts'), { recursive: true });
-    await fs.copyFile(p('.agents', 'skills', 'openspec-explore', 'SKILL.md'), path.join(spot, 'SKILL.md'));
 
     const plan = await new UpdateCommand({ force: true, dryRun: true }).plan(project);
     await new UpdateCommand({ force: true }).execute(project);
@@ -329,8 +329,7 @@ describe('OpenSpec 2.0 skills: hardening', () => {
     await new InitCommand({ tools: 'claude', force: true }).execute(project);
     const spot = p('.claude', 'skills', 'openspec-explore');
     await fs.rm(spot, { recursive: true });
-    await fs.mkdir(spot);
-    await fs.copyFile(p('.agents', 'skills', 'openspec-explore', 'SKILL.md'), path.join(spot, 'SKILL.md'));
+    await fs.cp(p('.agents', 'skills', 'openspec-explore'), spot, { recursive: true });
 
     const plan = await new UpdateCommand({ force: true, dryRun: true }).plan(project);
     await new UpdateCommand({ force: true }).execute(project);

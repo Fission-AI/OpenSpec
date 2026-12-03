@@ -4,6 +4,7 @@
 // capability path such as `../../x`, or a symlinked directory under `specs/`,
 // would be written outside the change.
 
+import { skillText } from '../../helpers/skill-text.js';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -49,7 +50,7 @@ const SURFACES: Array<[label: string, body: string]> = [
   ['continue-change command', getOpsxContinueCommandTemplate().content],
   ['update-change skill', getUpdateChangeSkillTemplate().instructions],
   ['update-change command', getOpsxUpdateCommandTemplate().content],
-  ['explore skill', getExploreSkillTemplate().instructions],
+  ['explore skill', skillText(getExploreSkillTemplate())],
   ['explore command', getOpsxExploreCommandTemplate().content],
 ];
 
@@ -93,8 +94,10 @@ describe('glob output paths stay inside changeRoot (#2099)', () => {
   it.each(SURFACES)('%s bounds every concrete-path choice', (label, body) => {
     const choices = body.split('\n').filter((line) => PATH_CHOICE.test(line));
 
-    expect(choices, `${label}: no concrete-path line found`).toHaveLength(1);
-    expectBoundBeforeWrite(label, choices[0]);
+    // Explore chooses a path in two self-contained references: a new change,
+    // and a new artifact in an existing change.
+    expect(choices, `${label}: no concrete-path line found`).toHaveLength(label.startsWith('explore') ? 2 : 1);
+    for (const choice of choices) expectBoundBeforeWrite(label, choice);
   });
 
   it.each(SURFACES)('%s chooses and checks the path before any delegated writer runs', (label, body) => {

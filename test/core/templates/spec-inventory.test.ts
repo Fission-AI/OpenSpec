@@ -1,3 +1,4 @@
+import { skillText } from '../../helpers/skill-text.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { describe, expect, it } from 'vitest';
@@ -39,7 +40,7 @@ function instructionFor(artifactId: string): string {
 }
 
 const exploreBodies: Array<[string, string]> = [
-  ['explore skill', getExploreSkillTemplate().instructions],
+  ['explore skill', skillText(getExploreSkillTemplate())],
   ['explore command', getOpsxExploreCommandTemplate().content],
 ];
 
@@ -68,7 +69,7 @@ describe('spec inventory vocabulary (#1689)', () => {
     // changes, so the two enumerations have to be told apart explicitly.
     for (const [label, body] of exploreBodies) {
       expect(body, label).toContain('openspec list --json');
-      expect(body, label).toContain('`openspec list` on its own never shows it');
+      expect(body, label).toContain('`openspec list` on its own shows only changes');
     }
   });
 
@@ -88,7 +89,6 @@ describe('spec inventory vocabulary (#1689)', () => {
   // Every site that names the command must carry the store qualifier with it.
   it('carries the store qualifier everywhere it names the command', () => {
     const sites: Array<[string, string]> = [
-      ...exploreBodies,
       ['proposal instruction', instructionFor('proposal')],
       ['specs instruction', instructionFor('specs')],
     ];
@@ -114,10 +114,7 @@ describe('spec inventory vocabulary (#1689)', () => {
   // same-named local capability - the wrong-object failure #1689 is about.
   // `openspec show` resolves against the same root the listing came from.
   it('reads a listed capability with the store-aware command', () => {
-    const sites: Array<[string, string]> = [
-      ...exploreBodies,
-      ['proposal instruction', instructionFor('proposal')],
-    ];
+    const sites: Array<[string, string]> = [['proposal instruction', instructionFor('proposal')]];
 
     for (const [label, body] of sites) {
       const start = body.indexOf(SPEC_INVENTORY);
@@ -141,16 +138,29 @@ describe('spec inventory vocabulary (#1689)', () => {
   });
 
   it('reads full relevant specs before deciding coverage or changes', () => {
-    const sites: Array<[string, string]> = [
-      ...exploreBodies,
-      ['proposal instruction', instructionFor('proposal')],
-    ];
+    const sites: Array<[string, string]> = [['proposal instruction', instructionFor('proposal')]];
 
     for (const [label, body] of sites) {
       const normalized = body.replace(/\s+/g, ' ');
       expect(normalized, label).toContain('The filtered read is only an overview.');
       expect(normalized, label).toContain(
         'Before deciding what is already covered or what should change, read each relevant spec in full, including scenarios, with `openspec show "<spec-id>" --type spec` (same `--store` rule).'
+      );
+    }
+  });
+
+  // Explore lists its read commands once and states one store rule for all of
+  // them, so the same guarantees are pinned against that shape.
+  it('gives explore the store-aware overview and full read under one store rule', () => {
+    for (const [label, body] of exploreBodies) {
+      const inventory = body.indexOf(SPEC_INVENTORY);
+      const read = body.indexOf(SPEC_READ);
+      const storeRule = body.indexOf('Add `--store <id>` to every command above');
+
+      expect(read, label).toBeGreaterThan(inventory);
+      expect(storeRule, `${label} states no store rule for its read commands`).toBeGreaterThan(read);
+      expect(body, label).toContain(
+        'Drop `--json --no-scenarios` to read it in full, and do that before you say what is already covered or what should change.'
       );
     }
   });
