@@ -45,70 +45,71 @@ describe('explore SKILL.md', () => {
       'project-recovery.md',
     ]);
     expectInOrder(main, 'If `root` is `null`, read `references/project-recovery.md`');
-    expectInOrder(main, 'asks to capture this as a new change, or accepts your offer', 'read `references/create-change.md`');
-    expectInOrder(main, 'belongs in a change that already exists', 'read `references/capture-decisions.md`');
+    expectInOrder(main, 'When the user asks to create a change or accepts your offer', 'read `references/create-change.md`');
+    expectInOrder(main, 'asks to record a decision in an existing change, or you want to offer to record one',
+      'read `references/capture-decisions.md`');
   });
 
-  it('is a conversation with no required steps or ending (#1017)', () => {
-    expect(main).toContain('Explore is a conversation, not a workflow');
-    expect(main).toContain('There are no steps to finish and nothing you have to produce');
-    expect(main).toContain('there is no required ending');
-    expect(main).toContain('This is thinking time, so go deep where it matters');
+  it('follows the conversation with no fixed process or required output (#1017)', () => {
+    expect(main).toContain('Follow the conversation');
+    expect(main).toContain('There is no fixed process or required output');
+    expect(main).toContain('Go deep where it matters');
     expect(main).toContain('Make complex things easy to understand');
     expect(main).toContain('Ask a question only when the answer would change what gets built');
-    expect(main).toContain('Keep the rules on this page out of the conversation');
+    expect(main).toContain('Keep these rules out of the conversation');
   });
 
   it('looks things up before asking, and asks what only the user knows (#1017)', () => {
-    expect(main).toContain('Do not ask the user for facts you can find in the code, the specs, or a change');
-    expect(main).toContain('Ask them what only they know');
+    expect(main).toContain('Look things up before asking');
+    expect(main).toContain('Ask about intent, priorities, and constraints you cannot find in the project');
+    expect(main).toContain('Resolve blocking decisions first, one question at a time');
     expect(main).toContain(
-      'ask that one question, say what it decides, and give your recommendation if the evidence supports one'
+      'Explain why the question matters and recommend an option when you have enough evidence'
     );
   });
 
   it('reads the root first and the project context through it (#696)', () => {
     expectInOrder(
       main,
-      'Start with `openspec list --json`',
-      '`root` says where the project\'s OpenSpec files live',
-      '`<root.path>/openspec/config.yaml` (or `config.yml`), if it exists'
+      'Run `openspec list --json` to find active changes, task status, and the OpenSpec root',
+      '`<root.path>/openspec/config.yaml` (or `config.yml`), if present',
+      'follow the `rules` for the artifact you are writing',
+      'Do not copy either into your replies or files'
     );
-    expect(main).toContain('Each rule applies only when you write the artifact it is keyed to');
-    expect(main).toContain('do not copy them into the conversation or into an artifact');
   });
 
   it('keeps a selected store on every command', () => {
-    expect(main).toContain('`openspec store list --json` lists the registered store ids');
+    expect(main).toContain('use `openspec store list --json` to find its ID before reading changes or specs');
     expect(main).toContain(
-      'Add `--store <id>` to every command above and keep it on every later command that reads or writes specs or changes'
+      'Once a registered store is selected, keep `--store <id>` on every command that accepts it, including follow-up commands and commands in references'
     );
     for (const [file, text] of [['create-change.md', createChange], ['capture-decisions.md', captureDecisions]]) {
       expect(text, file).toContain('If a store is selected, keep `--store <id>` on every command below.');
     }
   });
 
-  it('draws diagrams in plain ASCII and says why (#983)', () => {
-    expect(main).toContain('Draw diagrams in plain ASCII');
-    expect(main).toContain('render at different widths');
+  it('draws diagrams in ASCII and says why (#983)', () => {
+    expect(main).toContain('Use ASCII when drawing diagrams so they render consistently in terminals');
   });
 });
 
 describe('what explore may change', () => {
   it('reads freely and never implements, even through a lifecycle action (#1715, #1828)', () => {
-    expect(main).toContain('run read-only commands or tools without confirmation');
+    expect(main).toContain('run read-only commands or tools without asking');
     expect(main).toContain(
-      'Do not write application code or change workflow configuration (schemas, templates, or `openspec/config.yaml`) in Explore, even when a lifecycle action says to'
+      'Never implement code or change workflow configuration (schemas, templates, or `openspec/config.yaml`), even through lifecycle actions'
     );
     expect(createChange).toContain('Never implement code or change workflow configuration through those actions');
   });
 
-  it('writes planning artifacts only on a request or an accepted offer (#1715)', () => {
-    expect(main).toContain('Write planning artifacts only when the user asks you to, or says yes to an offer you made');
-    expect(main).toContain('offer the least that would be useful, which is usually a proposal');
-    expect(main).toContain('Name the files you would write, ask a direct yes/no question, and wait for the reply');
-    expect(main).toContain('Answering a design question is never consent to write');
-    expect(main).toContain('Write only what was asked for or agreed to, and ask before going further');
+  it('writes planning files only on a request or an accepted offer (#1715)', () => {
+    expect(main).toContain('Write planning files only when the user asks or accepts your offer');
+    expect(main).toContain('Offer the least that would be useful, usually a proposal');
+    expect(main).toContain(
+      'name the files and what you would change, ask a direct yes/no question, and wait for a separate reply'
+    );
+    expect(main).toContain('Agreeing with a design decision is not permission to write');
+    expect(main).toContain('Ask before expanding the approved scope');
   });
 
   // #1828: one rule said `openspec new change` needs a separate yes/no and
@@ -152,10 +153,10 @@ describe('what explore may change', () => {
   });
 
   it('offers a change instead of implementing, and stops after capturing (#869)', () => {
-    expect(main).toContain('Explore does not implement, so say that in a line and give both ways forward');
-    expect(main).toContain('leave Explore and ask for the edit directly, or you can capture the discussion as a change first');
+    expect(main).toContain('say in a line that Explore does not implement');
+    expect(main).toContain('They can leave Explore and ask for the edit, or you can capture it as a change first');
     expect(main).toContain('Do not push a change on a small edit');
-    expect(main).toContain('implementation starts from its tasks after they leave Explore');
+    expect(main).toContain("Implementation starts from the change's tasks after leaving Explore");
     expect(createChange).toMatch(/Do not implement anything\.\n$/);
     expect(captureDecisions).toMatch(/Do not implement anything\.\n$/);
   });

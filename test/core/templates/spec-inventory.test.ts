@@ -69,7 +69,7 @@ describe('spec inventory vocabulary (#1689)', () => {
     // changes, so the two enumerations have to be told apart explicitly.
     for (const [label, body] of exploreBodies) {
       expect(body, label).toContain('openspec list --json');
-      expect(body, label).toContain('`openspec list` on its own shows only changes');
+      expect(body, label).toContain('`openspec list` on its own lists changes, not specs');
     }
   });
 
@@ -149,18 +149,23 @@ describe('spec inventory vocabulary (#1689)', () => {
     }
   });
 
-  // Explore lists its read commands once and states one store rule for all of
-  // them, so the same guarantees are pinned against that shape.
+  // Explore states one store rule before its first read command, so the rule
+  // covers all of them. The same guarantees are pinned against that shape.
   it('gives explore the store-aware overview and full read under one store rule', () => {
     for (const [label, body] of exploreBodies) {
       const inventory = body.indexOf(SPEC_INVENTORY);
       const read = body.indexOf(SPEC_READ);
-      const storeRule = body.indexOf('Add `--store <id>` to every command above');
+      const storeRule = body.indexOf(
+        'Once a registered store is selected, keep `--store <id>` on every command that accepts it'
+      );
+      const firstRead = body.indexOf('openspec list --json');
 
       expect(read, label).toBeGreaterThan(inventory);
-      expect(storeRule, `${label} states no store rule for its read commands`).toBeGreaterThan(read);
+      expect(storeRule, `${label} states no store rule for its read commands`).toBeGreaterThanOrEqual(0);
+      expect(storeRule, `${label} states its store rule after a read command`).toBeLessThan(firstRead);
+      expect(firstRead, label).toBeLessThan(inventory);
       expect(body, label).toContain(
-        'Drop `--json --no-scenarios` to read it in full, and do that before you say what is already covered or what should change.'
+        'Before deciding what is covered or needs to change, read the full relevant spec, including scenarios, with `openspec show "<spec-id>" --type spec`.'
       );
     }
   });

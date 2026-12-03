@@ -699,7 +699,7 @@ metadata:
       // /opsx:* commands that were not generated.
       expect(sharedSkill).not.toContain('/opsx:');
       expect(sharedSkill).not.toContain('/opsx-');
-      expect(sharedSkill).toContain('capture the discussion as a change');
+      expect(sharedSkill).toContain('capture it as a change first');
 
       // Legacy managed skill is gone; user files stay where they were
       await expect(fs.access(legacySkillDir)).rejects.toThrow();

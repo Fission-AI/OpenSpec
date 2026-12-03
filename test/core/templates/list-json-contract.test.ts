@@ -62,7 +62,7 @@ describe('workflow list --json field usage', () => {
     ];
 
     for (const body of bodies) {
-      expect(body).toContain('It lists the changes in progress with their task status');
+      expect(body).toContain('Run `openspec list --json` to find active changes, task status, and the OpenSpec root');
       expect(body).not.toMatch(/`openspec list --json`[^.]*schema/i);
     }
   });
