@@ -1,0 +1,14 @@
+[
+  {"id":"archive-wrap","fix":"a1213fcd","issue":2211,"category":"bug fix","phase":1},
+  {"id":"cmd-shell","fix":"5cd4f7f2","issue":2226,"category":"domain knowledge (Windows)","phase":1},
+  {"id":"scenario-steps","fix":"dc376098","issue":2078,"category":"new capability","phase":1},
+  {"id":"closing-hashes","fix":"c887ab07","issue":2145,"category":"cross-cutting","phase":1},
+  {"id":"view-archived","fix":"2500d6da","issue":2030,"category":"ambiguous requirement","phase":1},
+  {"id":"modified-growth","fix":"499602e8","issue":2216,"category":"implementation conflicts with intent","phase":1},
+  {"id":"brew-nix","fix":"efdf5319","issue":2186,"category":"domain knowledge (packaging)","phase":2},
+  {"id":"lazy-ora","fix":"15b3b50f","issue":2026,"category":"architectural refactor","phase":2,"scope":"Scope for this task: only item 7 in the issue (the `ora` spinner import). Leave the other items alone."},
+  {"id":"version-command","fix":"56528ea4","issue":1988,"category":"new capability with a written proposal","phase":2},
+  {"id":"wrapped-tasks","fix":"a959be77","issue":2227,"category":"bug fix","phase":2},
+  {"id":"bad-config","fix":"ae7ad750","issue":1892,"category":"implementation conflicts with intent","phase":2},
+  {"id":"store-origin","fix":"18a75a5d","issue":2076,"category":"new capability, open design","phase":2}
+]
