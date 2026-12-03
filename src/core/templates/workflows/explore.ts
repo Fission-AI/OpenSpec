@@ -49,25 +49,25 @@ Otherwise there is no required ending. The user can stop, change direction, or c
 
 const PROJECT_RECOVERY = `# When there is no OpenSpec root
 
-Use this when \`openspec list --json\` reports \`"root": null\`. The command also exits non-zero. That is the answer, not a broken CLI, so read the JSON instead of retrying or working around it.
+Use this when \`openspec list --json\` or \`openspec instructions create --json\` reports \`"root": null\`. Read the JSON even if the command exits non-zero. Do not retry or work around a missing root.
 
-**A store this machine cannot resolve.** If a message in the JSON's \`status\` starts with \`Declared in\` or \`Invalid store declaration in\` and names this project's \`openspec/config.yaml\` (or \`config.yml\`), the project does use OpenSpec, through a store it declares. Do not treat it as uninitialized. Show the user that entry's \`message\` and \`fix\`, and write nothing until it is resolved.
+If a \`status\` message starts with \`Declared in\` or \`Invalid store declaration in\` and names the project's \`openspec/config.yaml\` (or \`config.yml\`), the project uses a store this machine cannot resolve. Show the user the \`message\` and \`fix\`. Stop before writing. Do not treat the project as uninitialized.
 
-**No OpenSpec here.** Otherwise the project is not set up, and what happens next depends on how you got here:
+If the project does not use OpenSpec:
 
-- You picked Explore yourself, and the user did not name OpenSpec or this skill: set OpenSpec aside and help with the request as you would without it. Do not ask them to set anything up and do not mention OpenSpec setup.
-- The user named OpenSpec, named this skill, or invoked it by name: keep exploring. The code is still there to read. There are just no specs or changes. Do not open with the missing root. Mention it in a line at the end of your reply. Before anything would be written, stop and ask how to proceed: set this project up (\`openspec init\`), use a store they already have (\`--store <id>\`), or continue without OpenSpec. Wait for their answer.
+- If you selected Explore automatically and the user did not ask for OpenSpec or this skill, help them normally. Do not mention OpenSpec setup.
+- If the user asked for OpenSpec or this skill, keep exploring the code. Mention the missing root in one line at the end of your reply, not at the start. Before writing anything, ask whether to initialize the project (\`openspec init\`), use an existing store (\`--store <id>\`), or continue without OpenSpec. Wait for their answer.
 
-Either way, never create the root as a side effect. Do not run \`openspec init\` until the user asks for it, do not create \`openspec/\` files by hand, and do not run \`openspec new change\`, which would create the root.
+Never create an OpenSpec root as a side effect. Run \`openspec init\` only when the user asks. Do not create \`openspec/\` files by hand or run \`openspec new change\` without a root. After setup or store selection, check the root again before writing.
 `;
 
 const CREATE_CHANGE = `# Capture the conversation as a new change
 
 Use this when the user asks to capture the discussion as a new change, or says yes to your offer to do that.
 
-A user's request to capture a new change confirms creation and the artifacts they requested. An accepted offer confirms only what you offered. Once creation is confirmed, follow the configured Create actions within normal tool permissions. Outside those actions, write only the confirmed change artifacts. Ask before expanding the capture scope. Never implement code in Explore, even when a lifecycle action says to.
+Create only the change and planning files the user requested or approved. Ask before expanding the scope. Follow the configured Create actions within normal tool permissions. Never implement code or change workflow configuration through those actions.
 
-If the user named a store, add \`--store <id>\` to every command below.
+If a store is selected, keep \`--store <id>\` on every command below.
 
 1. Run \`openspec instructions create --json\` and read \`root\`. If it is \`null\`, stop and read \`references/project-recovery.md\`. If an older CLI returns JSON without a \`root\` field, use \`openspec list --json\` for the check and continue without lifecycle actions.
 
@@ -79,44 +79,46 @@ If the user named a store, add \`--store <id>\` to every command below.
 
 3. If the user asked only to start a change, show \`openspec status --change "<name>"\` and stop.
 
-4. Write each requested artifact, in the dependency order \`openspec status --change "<name>" --json\` reports:
-   - Run \`openspec instructions "<artifact-id>" --change "<name>" --json\` and follow its \`template\` and \`instruction\`. Read the finished files listed in \`dependencies\`. Apply \`context\` and \`rules\` as constraints without copying them into the artifact.
-   - If the \`instruction\` makes the artifact conditional and the condition does not apply to this change, skip it and tell the user.
-   - The output path is \`resolvedOutputPath\`. When that is a glob, use the instruction to choose a concrete path inside \`changeRoot\` and verify it remains inside \`changeRoot\` after resolving symlinks, both in its parent directories and in the file itself if it already exists. If it does not, stop and tell the user.
-   - If the instruction delegates creation to a specific skill or command, invoke it only if it can write the artifact to that output path, and stop and tell the user if it cannot. Otherwise write the artifact to that output path.
-   - Verify the file exists at that output path, then check status again.
+4. Run \`openspec status --change "<name>" --json\`. Write the requested artifacts in dependency order. Leave artifacts that are already \`done\` or \`skipped\` alone.
+   - If an artifact is \`blocked\`, check every missing dependency. For each missing prerequisite, read \`openspec instructions "<prerequisite-id>" --change "<name>" --json\`. Skip it only if its own \`instruction\` makes it conditional and that condition does not apply. Tell the user and remember the skip.
+   - If a required dependency is still missing, do not write the blocked artifact. Ask before creating any required file the user did not request. Continue despite \`blocked\` only if all remaining missing dependencies were deliberately skipped.
+   - Run \`openspec instructions "<artifact-id>" --change "<name>" --json\` before writing. If it reports \`skipped: true\`, do not create the file. If its own instruction makes it conditional and the condition does not apply, skip it, tell the user, and remember the skip.
+   - Follow the \`template\` and \`instruction\`. Read completed files listed in \`dependencies\`. Follow \`context\` and \`rules\` without copying them into the file.
+   - The output path is \`resolvedOutputPath\`. If it is a glob, choose a concrete path that matches it inside \`changeRoot\`. Check that the path stays inside \`changeRoot\` after resolving symlinks in its parents and the file itself if it exists. If it does not, stop and tell the user.
+   - If the instruction delegates writing to a skill or command, use it only if it can write the artifact to that path within the approved scope and Explore's boundaries, and stop and tell the user if it cannot. Otherwise write the artifact to that output path.
+   - Verify the file exists and check status again.
 
-5. A requested artifact may be \`blocked\` by a prerequisite the user did not ask for. Run \`openspec instructions "<prerequisite-id>" --change "<name>" --json\` for it. If its \`instruction\` makes it conditional and the condition does not apply to this change, skip it and tell the user. Then, only if skipped conditional prerequisites are the requested artifact's sole missing dependencies, run \`openspec instructions\` for it despite the blocked status and write it. In every other case, explain the dependency and ask before expanding the capture. Do not create an unrequested prerequisite unless the user approves.
-
-Stop when what was asked for is written. Tell the user what is left: the remaining planning artifacts, and that implementation starts from the change's tasks after they leave Explore. Capturing artifacts never starts implementing them.
+Stop when the requested artifacts are written or skipped. Tell the user what is left to plan, and that implementation starts from the change's tasks after they leave Explore. Do not implement anything.
 `;
 
 const CAPTURE_DECISIONS = `# Record a decision in an existing change
 
-Use this when something from the conversation belongs in a change that already exists: the user asks you to record it, or a decision was made that changes the plan and you want to offer.
+Use this when the user asks to record a decision in an existing change, or you want to offer to record one.
 
-If the user named a store, add \`--store <id>\` to every command below.
+If a store is selected, keep \`--store <id>\` on every command below.
 
-1. Run \`openspec status --change "<name>" --json\`. \`artifactPaths\` lists the artifacts this change's schema defines and the files that exist for each.
+1. Run \`openspec status --change "<name>" --json\`. Use \`artifactPaths\` to find the schema's artifacts and their existing files. Respect \`changeRoot\` and \`actionContext\`.
 
-2. Pick the artifact the insight belongs in. The files below are the default spec-driven schema's. With another schema, capture each insight in whichever artifact from \`artifactPaths\` fits it, and name that artifact in your offer. Never create an artifact the schema does not define.
+2. Choose the file that fits the decision. These are examples for the default spec-driven schema. For other schemas, use the artifacts that schema defines.
 
-   A decision can make other artifacts in the change wrong. When the user asks you to record it in the change, update every artifact it contradicts, so the change agrees with itself.
-
-   | Insight | Where it goes |
+   | Decision | File |
    |---|---|
-   | A requirement is new or has changed | \`specs/<capability-path>/spec.md\` |
-   | A design decision was made | \`design.md\` |
-   | The scope changed | \`proposal.md\` |
-   | New work was identified | \`tasks.md\` |
+   | New or changed requirement | \`specs/<capability-path>/spec.md\` |
+   | Design decision | \`design.md\` |
+   | Scope change | \`proposal.md\` |
+   | New work | \`tasks.md\` |
 
-   \`<capability-path>\` is the spec directory relative to \`specs/\`, such as \`user-auth\` or \`identity/user-auth\`. Preserve an existing capability's full path and follow the project's established organization for new capabilities.
+   \`<capability-path>\` is relative to \`specs/\`, for example \`identity/user-auth\`. Keep the full path of an existing capability. Follow the project's organization for new capabilities.
 
-3. If the user asked you to record it, that is your confirmation for what they named. If it is your idea, name each file and what you would change, ask a direct yes/no question, and wait for the reply. If they decline, move on.
+   A decision can make other files in the change wrong. When the user asks you to record it in the change, update every file it contradicts, so the change agrees with itself.
 
-4. Make those edits and leave the rest of each file as it is. If the artifact has no file yet, run \`openspec instructions "<artifact-id>" --change "<name>" --json\` and follow its \`template\`, \`instruction\`, and \`rules\`. The output path is \`resolvedOutputPath\`. When that is a glob, choose a concrete path inside \`changeRoot\` and verify it remains inside \`changeRoot\` after resolving symlinks, both in its parent directories and in the file itself if it already exists. If it does not, stop and tell the user.
+3. If the user asked for the edit, proceed within that scope. Otherwise, name the file and the proposed edit, ask a direct yes/no question, and wait for a separate reply. If they decline, move on.
 
-Say what you changed. Recording a decision never starts implementing it.
+4. Edit the relevant files from \`artifactPaths.<artifact>.existingOutputPaths\`. Leave unrelated content alone. Do not write to an artifact that status marks \`skipped\`.
+   - If you need to create a file, run \`openspec instructions "<artifact-id>" --change "<name>" --json\`. If it reports \`skipped: true\`, stop and explain why you cannot create it.
+   - Follow the returned \`template\`, \`instruction\`, \`context\`, and \`rules\`. Use \`resolvedOutputPath\`. If it is a glob, choose a concrete path that matches it inside \`changeRoot\`. Check that the path stays inside \`changeRoot\` after resolving symlinks in its parents and the file itself if it exists. If it does not, stop and tell the user.
+
+Tell the user what changed. Do not implement anything.
 `;
 
 const REFERENCES = {
@@ -128,7 +130,7 @@ const REFERENCES = {
 export function getExploreSkillTemplate(): SkillTemplate {
   return {
     name: 'openspec-explore',
-    description: 'Enter OpenSpec explore mode - a thinking partner for exploring ideas, investigating problems, and clarifying requirements in a project that uses OpenSpec. Use when the user wants to think through something before or during an OpenSpec change. Also use when the user says "openspec explore" or "opsx explore".',
+    description: 'Explore ideas, investigate problems, and clarify requirements using OpenSpec. Use when the user wants to think through a change without implementing it, or says "openspec explore" or "opsx explore".',
     instructions: INSTRUCTIONS,
     references: REFERENCES,
     license: 'MIT',

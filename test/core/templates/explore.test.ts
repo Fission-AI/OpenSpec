@@ -84,7 +84,7 @@ describe('explore SKILL.md', () => {
       'Add `--store <id>` to every command above and keep it on every later command that reads or writes specs or changes'
     );
     for (const [file, text] of [['create-change.md', createChange], ['capture-decisions.md', captureDecisions]]) {
-      expect(text, file).toContain('If the user named a store, add `--store <id>` to every command below.');
+      expect(text, file).toContain('If a store is selected, keep `--store <id>` on every command below.');
     }
   });
 
@@ -100,7 +100,7 @@ describe('what explore may change', () => {
     expect(main).toContain(
       'Do not write application code or change workflow configuration (schemas, templates, or `openspec/config.yaml`) in Explore, even when a lifecycle action says to'
     );
-    expect(createChange).toContain('Never implement code in Explore, even when a lifecycle action says to');
+    expect(createChange).toContain('Never implement code or change workflow configuration through those actions');
   });
 
   it('writes planning artifacts only on a request or an accepted offer (#1715)', () => {
@@ -117,11 +117,10 @@ describe('what explore may change', () => {
   it('treats an explicit capture request as the confirmation, scoped to what it names (#1828)', () => {
     expectInOrder(
       createChange,
-      "A user's request to capture a new change confirms creation and the artifacts they requested",
-      'An accepted offer confirms only what you offered',
-      'Once creation is confirmed, follow the configured Create actions within normal tool permissions',
-      'Outside those actions, write only the confirmed change artifacts',
-      'Ask before expanding the capture scope',
+      'Use this when the user asks to capture the discussion as a new change, or says yes to your offer to do that',
+      'Create only the change and planning files the user requested or approved',
+      'Ask before expanding the scope',
+      'Follow the configured Create actions within normal tool permissions',
       '1. Run `openspec instructions create --json`'
     );
     expect(createChange).not.toContain('Do not ask for a second confirmation');
@@ -157,24 +156,26 @@ describe('what explore may change', () => {
     expect(main).toContain('leave Explore and ask for the edit directly, or you can capture the discussion as a change first');
     expect(main).toContain('Do not push a change on a small edit');
     expect(main).toContain('implementation starts from its tasks after they leave Explore');
-    expect(createChange).toContain('Capturing artifacts never starts implementing them');
-    expect(captureDecisions).toContain('Recording a decision never starts implementing it');
+    expect(createChange).toMatch(/Do not implement anything\.\n$/);
+    expect(captureDecisions).toMatch(/Do not implement anything\.\n$/);
   });
 });
 
 describe('references/project-recovery.md', () => {
   it('reads the non-zero exit as the answer (#1645)', () => {
     expect(recovery).toContain('reports `"root": null`');
-    expect(recovery).toContain('That is the answer, not a broken CLI');
+    expect(recovery).toContain('Read the JSON even if the command exits non-zero');
+    expect(recovery).toContain('Do not retry or work around a missing root');
   });
 
   it('does not mistake an unresolved declared store for an uninitialized project', () => {
     expectInOrder(
       recovery,
       'starts with `Declared in` or `Invalid store declaration in`',
-      'Do not treat it as uninitialized',
-      "Show the user that entry's `message` and `fix`",
-      'You picked Explore yourself'
+      'Show the user the `message` and `fix`',
+      'Stop before writing',
+      'Do not treat the project as uninitialized',
+      'If you selected Explore automatically'
     );
   });
 
@@ -183,13 +184,13 @@ describe('references/project-recovery.md', () => {
       .split('\n')
       .filter((line) => line.startsWith('- '));
 
-    expect(autoSelected).toContain('the user did not name OpenSpec or this skill');
-    expect(autoSelected).toContain('Do not ask them to set anything up');
+    expect(autoSelected).toContain('the user did not ask for OpenSpec or this skill');
+    expect(autoSelected).toContain('Do not mention OpenSpec setup');
     expect(autoSelected).not.toContain('openspec init');
 
-    expect(explicit).toContain('named OpenSpec, named this skill, or invoked it by name');
-    expect(explicit).toContain('Do not open with the missing root');
-    expect(explicit).toContain('Before anything would be written, stop and ask how to proceed');
+    expect(explicit).toContain('If the user asked for OpenSpec or this skill');
+    expect(explicit).toContain('in one line at the end of your reply, not at the start');
+    expect(explicit).toContain('Before writing anything, ask whether to');
     expect(explicit).toContain('`openspec init`');
     expect(explicit).toContain('`--store <id>`');
     expect(explicit).toContain('continue without OpenSpec');
@@ -197,9 +198,9 @@ describe('references/project-recovery.md', () => {
   });
 
   it('never creates the root as a side effect (#1645)', () => {
-    expect(recovery).toContain('never create the root as a side effect');
-    expect(recovery).toContain('Do not run `openspec init` until the user asks for it');
-    expect(recovery).toContain('do not create `openspec/` files by hand');
+    expect(recovery).toContain('Never create an OpenSpec root as a side effect');
+    expect(recovery).toContain('Run `openspec init` only when the user asks');
+    expect(recovery).toContain('Do not create `openspec/` files by hand or run `openspec new change` without a root');
   });
 });
 
@@ -216,7 +217,7 @@ describe('references/create-change.md', () => {
       '`.openspec.yaml`',
       'handle `lifecycle.completed` once',
       '3. If the user asked only to start a change, show `openspec status --change "<name>"` and stop',
-      '4. Write each requested artifact',
+      '4. Run `openspec status --change "<name>" --json`. Write the requested artifacts in dependency order',
       'openspec instructions "<artifact-id>" --change "<name>" --json'
     );
   });
@@ -228,28 +229,28 @@ describe('references/create-change.md', () => {
   });
 
   it('writes from the schema instructions without copying context or rules (#668)', () => {
-    expect(createChange).toContain('follow its `template` and `instruction`');
-    expect(createChange).toContain('Read the finished files listed in `dependencies`');
-    expect(createChange).toContain('Apply `context` and `rules` as constraints without copying them into the artifact');
-    expect(createChange).toContain('Verify the file exists at that output path');
+    expect(createChange).toContain('Follow the `template` and `instruction`');
+    expect(createChange).toContain('Read completed files listed in `dependencies`');
+    expect(createChange).toContain('Follow `context` and `rules` without copying them into the file');
+    expect(createChange).toContain('Verify the file exists and check status again');
   });
 
   it('skips a conditional prerequisite instead of deadlocking, and asks about any other (#668)', () => {
     expectInOrder(
       createChange,
-      'If the `instruction` makes the artifact conditional and the condition does not apply to this change, skip it and tell the user',
-      'may be `blocked` by a prerequisite the user did not ask for',
-      'Run `openspec instructions "<prerequisite-id>" --change "<name>" --json` for it',
-      'If its `instruction` makes it conditional and the condition does not apply to this change, skip it and tell the user',
-      "only if skipped conditional prerequisites are the requested artifact's sole missing dependencies",
-      'run `openspec instructions` for it despite the blocked status',
-      'In every other case, explain the dependency and ask before expanding the capture',
-      'Do not create an unrequested prerequisite unless the user approves'
+      'If an artifact is `blocked`, check every missing dependency',
+      'read `openspec instructions "<prerequisite-id>" --change "<name>" --json`',
+      'Skip it only if its own `instruction` makes it conditional and that condition does not apply',
+      'Tell the user and remember the skip',
+      'If a required dependency is still missing, do not write the blocked artifact',
+      'Ask before creating any required file the user did not request',
+      'Continue despite `blocked` only if all remaining missing dependencies were deliberately skipped',
+      'If its own instruction makes it conditional and the condition does not apply, skip it, tell the user'
     );
   });
 
   it('says where the work continues and stops', () => {
-    expect(createChange).toContain('Stop when what was asked for is written');
+    expect(createChange).toContain('Stop when the requested artifacts are written or skipped');
     expect(createChange).toContain("implementation starts from the change's tasks after they leave Explore");
   });
 });
@@ -259,23 +260,23 @@ describe('references/capture-decisions.md', () => {
     expectInOrder(
       captureDecisions,
       '1. Run `openspec status --change "<name>" --json`',
-      "The files below are the default spec-driven schema's",
-      'Never create an artifact the schema does not define'
+      'These are examples for the default spec-driven schema',
+      'For other schemas, use the artifacts that schema defines'
     );
   });
 
   it('waits for a reply when recording is its own idea (#1715)', () => {
     expect(captureDecisions).toContain(
-      'If it is your idea, name each file and what you would change, ask a direct yes/no question, and wait for the reply'
+      'Otherwise, name the file and the proposed edit, ask a direct yes/no question, and wait for a separate reply'
     );
     expect(captureDecisions).toContain('If they decline, move on');
   });
 
   it('changes only what was decided, and uses the schema instructions for a new file', () => {
-    expect(captureDecisions).toContain('update every artifact it contradicts, so the change agrees with itself');
-    expect(captureDecisions).toContain('Make those edits and leave the rest of each file as it is');
+    expect(captureDecisions).toContain('update every file it contradicts, so the change agrees with itself');
+    expect(captureDecisions).toContain('Leave unrelated content alone');
     expect(captureDecisions).toContain(
-      'If the artifact has no file yet, run `openspec instructions "<artifact-id>" --change "<name>" --json`'
+      'If you need to create a file, run `openspec instructions "<artifact-id>" --change "<name>" --json`'
     );
   });
 });

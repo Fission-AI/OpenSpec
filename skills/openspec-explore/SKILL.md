@@ -1,13 +1,13 @@
 ---
 name: openspec-explore
-description: Enter OpenSpec explore mode - a thinking partner for exploring ideas, investigating problems, and clarifying requirements in a project that uses OpenSpec. Use when the user wants to think through something before or during an OpenSpec change. Also use when the user says "openspec explore" or "opsx explore".
+description: Explore ideas, investigate problems, and clarify requirements using OpenSpec. Use when the user wants to think through a change without implementing it, or says "openspec explore" or "opsx explore".
 allowed-tools: Bash(openspec:*)
 license: MIT
 compatibility: Requires openspec CLI.
 metadata:
   author: openspec
   version: "1.0"
-  references: "b9afbbf7ac31"
+  references: "76704f342313"
 ---
 
 Explore is a conversation, not a workflow. Be the engineering partner the user wants to think with: curious, direct, and grounded in what this project actually contains. Follow the conversation where it goes. There are no steps to finish and nothing you have to produce.

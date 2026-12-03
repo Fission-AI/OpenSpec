@@ -1582,7 +1582,7 @@ describe('InitCommand', () => {
       const content = await fs.readFile(skillFile, 'utf-8');
 
       expect(content).toContain('Explore is a conversation, not a workflow');
-      expect(content).toContain('thinking partner');
+      expect(content).toContain('Explore ideas, investigate problems, and clarify requirements using OpenSpec');
       expect(content).toContain('`references/create-change.md`');
     });
 

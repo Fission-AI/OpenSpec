@@ -136,17 +136,19 @@ describe('Create checkpoints in every built-in creator', () => {
   });
 
   it.each(exploreBodies)('%s handles Create only within confirmed new-change capture', (_label, body) => {
-    const gate = body.indexOf('Once creation is confirmed');
+    const gate = body.indexOf('Use this when the user asks to capture the discussion as a new change, or says yes to your offer');
     expect(gate).toBeGreaterThan(-1);
     expect(body.indexOf(CREATE_READ)).toBeGreaterThan(gate);
   });
 
   // Create actions belong to creating a change. An ordinary conversation, or a
   // decision recorded in an existing change, must not read or run them.
+  // Project recovery names the create read as a source of a null root. It
+  // does not tell the agent to run it.
   it('explore reads Create actions only in its create-change reference', () => {
     const { instructions, references } = getExploreSkillTemplate();
     for (const [file, text] of Object.entries({ 'SKILL.md': instructions, ...references })) {
-      const reads = text.includes(CREATE_READ) || text.includes('lifecycle.completed');
+      const reads = text.includes(`Run \`${CREATE_READ}\``) || text.includes('lifecycle.completed');
       expect(reads, file).toBe(file === 'create-change.md');
     }
   });

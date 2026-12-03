@@ -1,26 +1,28 @@
 # Record a decision in an existing change
 
-Use this when something from the conversation belongs in a change that already exists: the user asks you to record it, or a decision was made that changes the plan and you want to offer.
+Use this when the user asks to record a decision in an existing change, or you want to offer to record one.
 
-If the user named a store, add `--store <id>` to every command below.
+If a store is selected, keep `--store <id>` on every command below.
 
-1. Run `openspec status --change "<name>" --json`. `artifactPaths` lists the artifacts this change's schema defines and the files that exist for each.
+1. Run `openspec status --change "<name>" --json`. Use `artifactPaths` to find the schema's artifacts and their existing files. Respect `changeRoot` and `actionContext`.
 
-2. Pick the artifact the insight belongs in. The files below are the default spec-driven schema's. With another schema, capture each insight in whichever artifact from `artifactPaths` fits it, and name that artifact in your offer. Never create an artifact the schema does not define.
+2. Choose the file that fits the decision. These are examples for the default spec-driven schema. For other schemas, use the artifacts that schema defines.
 
-   A decision can make other artifacts in the change wrong. When the user asks you to record it in the change, update every artifact it contradicts, so the change agrees with itself.
-
-   | Insight | Where it goes |
+   | Decision | File |
    |---|---|
-   | A requirement is new or has changed | `specs/<capability-path>/spec.md` |
-   | A design decision was made | `design.md` |
-   | The scope changed | `proposal.md` |
-   | New work was identified | `tasks.md` |
+   | New or changed requirement | `specs/<capability-path>/spec.md` |
+   | Design decision | `design.md` |
+   | Scope change | `proposal.md` |
+   | New work | `tasks.md` |
 
-   `<capability-path>` is the spec directory relative to `specs/`, such as `user-auth` or `identity/user-auth`. Preserve an existing capability's full path and follow the project's established organization for new capabilities.
+   `<capability-path>` is relative to `specs/`, for example `identity/user-auth`. Keep the full path of an existing capability. Follow the project's organization for new capabilities.
 
-3. If the user asked you to record it, that is your confirmation for what they named. If it is your idea, name each file and what you would change, ask a direct yes/no question, and wait for the reply. If they decline, move on.
+   A decision can make other files in the change wrong. When the user asks you to record it in the change, update every file it contradicts, so the change agrees with itself.
 
-4. Make those edits and leave the rest of each file as it is. If the artifact has no file yet, run `openspec instructions "<artifact-id>" --change "<name>" --json` and follow its `template`, `instruction`, and `rules`. The output path is `resolvedOutputPath`. When that is a glob, choose a concrete path inside `changeRoot` and verify it remains inside `changeRoot` after resolving symlinks, both in its parent directories and in the file itself if it already exists. If it does not, stop and tell the user.
+3. If the user asked for the edit, proceed within that scope. Otherwise, name the file and the proposed edit, ask a direct yes/no question, and wait for a separate reply. If they decline, move on.
 
-Say what you changed. Recording a decision never starts implementing it.
+4. Edit the relevant files from `artifactPaths.<artifact>.existingOutputPaths`. Leave unrelated content alone. Do not write to an artifact that status marks `skipped`.
+   - If you need to create a file, run `openspec instructions "<artifact-id>" --change "<name>" --json`. If it reports `skipped: true`, stop and explain why you cannot create it.
+   - Follow the returned `template`, `instruction`, `context`, and `rules`. Use `resolvedOutputPath`. If it is a glob, choose a concrete path that matches it inside `changeRoot`. Check that the path stays inside `changeRoot` after resolving symlinks in its parents and the file itself if it exists. If it does not, stop and tell the user.
+
+Tell the user what changed. Do not implement anything.

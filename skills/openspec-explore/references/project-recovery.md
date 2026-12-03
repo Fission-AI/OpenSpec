@@ -1,12 +1,12 @@
 # When there is no OpenSpec root
 
-Use this when `openspec list --json` reports `"root": null`. The command also exits non-zero. That is the answer, not a broken CLI, so read the JSON instead of retrying or working around it.
+Use this when `openspec list --json` or `openspec instructions create --json` reports `"root": null`. Read the JSON even if the command exits non-zero. Do not retry or work around a missing root.
 
-**A store this machine cannot resolve.** If a message in the JSON's `status` starts with `Declared in` or `Invalid store declaration in` and names this project's `openspec/config.yaml` (or `config.yml`), the project does use OpenSpec, through a store it declares. Do not treat it as uninitialized. Show the user that entry's `message` and `fix`, and write nothing until it is resolved.
+If a `status` message starts with `Declared in` or `Invalid store declaration in` and names the project's `openspec/config.yaml` (or `config.yml`), the project uses a store this machine cannot resolve. Show the user the `message` and `fix`. Stop before writing. Do not treat the project as uninitialized.
 
-**No OpenSpec here.** Otherwise the project is not set up, and what happens next depends on how you got here:
+If the project does not use OpenSpec:
 
-- You picked Explore yourself, and the user did not name OpenSpec or this skill: set OpenSpec aside and help with the request as you would without it. Do not ask them to set anything up and do not mention OpenSpec setup.
-- The user named OpenSpec, named this skill, or invoked it by name: keep exploring. The code is still there to read. There are just no specs or changes. Do not open with the missing root. Mention it in a line at the end of your reply. Before anything would be written, stop and ask how to proceed: set this project up (`openspec init`), use a store they already have (`--store <id>`), or continue without OpenSpec. Wait for their answer.
+- If you selected Explore automatically and the user did not ask for OpenSpec or this skill, help them normally. Do not mention OpenSpec setup.
+- If the user asked for OpenSpec or this skill, keep exploring the code. Mention the missing root in one line at the end of your reply, not at the start. Before writing anything, ask whether to initialize the project (`openspec init`), use an existing store (`--store <id>`), or continue without OpenSpec. Wait for their answer.
 
-Either way, never create the root as a side effect. Do not run `openspec init` until the user asks for it, do not create `openspec/` files by hand, and do not run `openspec new change`, which would create the root.
+Never create an OpenSpec root as a side effect. Run `openspec init` only when the user asks. Do not create `openspec/` files by hand or run `openspec new change` without a root. After setup or store selection, check the root again before writing.

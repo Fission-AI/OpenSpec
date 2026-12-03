@@ -38,7 +38,14 @@ const BOUND =
 const CREATE_ONLY_BOUND =
   'remains inside `changeRoot` after resolving any symlinked parent directories';
 
-const boundFor = (label: string) => (label.startsWith('update-change') ? CREATE_ONLY_BOUND : BOUND);
+/** Explore states the same rule as BOUND in its own words. */
+const EXPLORE_BOUND =
+  'stays inside `changeRoot` after resolving symlinks in its parents and the file itself if it exists';
+
+function boundFor(label: string): string {
+  if (label.startsWith('update-change')) return CREATE_ONLY_BOUND;
+  return label.startsWith('explore') ? EXPLORE_BOUND : BOUND;
+}
 
 /** Every surface that writes glob artifacts, skill and slash-command alike. */
 const SURFACES: Array<[label: string, body: string]> = [
@@ -75,18 +82,20 @@ function expectBoundBeforeWrite(label: string, line: string): void {
 }
 
 /** Every place a body hands artifact creation to another skill or command. */
-const DELEGATION = /delegates creation/g;
+const DELEGATION = /delegates (?:creation|writing)/g;
 
 /**
  * A delegated writer is a write too. It may run only after the path it writes
  * to has been chosen and checked, and only if it can write exactly there.
- * Returns each delegation as [offset, the sentence that states it].
+ * Returns each delegation as [offset, the sentence that states it]. A
+ * following "Otherwise" sentence is the other half of the same rule.
  */
 function delegations(body: string): Array<[number, string]> {
   return [...body.matchAll(DELEGATION)].map((match) => {
     const start = match.index ?? 0;
-    const end = body.slice(start).search(/[.\n]/);
-    return [start, body.slice(start, end === -1 ? undefined : start + end)];
+    const rest = body.slice(start);
+    const sentence = /^[^.\n]*(?:\. Otherwise [^.\n]*)?/.exec(rest)?.[0] ?? rest;
+    return [start, sentence];
   });
 }
 
