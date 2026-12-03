@@ -19,7 +19,8 @@ if [ "$AGENT" = claude ]; then
 else
   mkdir -p "$LAB/zdot"; printf 'export PATH="%s:$PATH"\n' "$BIN" > "$LAB/zdot/.zshenv"
   cp "$LAB/zdot/.zshenv" "$LAB/zdot/.zprofile"; cp "$LAB/zdot/.zshenv" "$LAB/zdot/.zlogin"
-  ZDOTDIR="$LAB/zdot" PATH="$BIN:$PATH" codex exec -C "$W" -m "${CODEX_MODEL:-gpt-6.2-sol}" \
+  # A clean HOME and CODEX_HOME (only the login) keep the user's own AGENTS.md, memories and skills out.
+  HOME="$LAB/home" CODEX_HOME="$LAB/codex-home" ZDOTDIR="$LAB/zdot" PATH="$BIN:$PATH" codex exec -C "$W" -m "${CODEX_MODEL:-gpt-6.2-sol}" \
      -c model_reasoning_effort=high --sandbox workspace-write --skip-git-repo-check --json "$PROMPT" \
      > "$OUT/transcript.jsonl" 2> "$OUT/stderr.txt" < /dev/null
 fi

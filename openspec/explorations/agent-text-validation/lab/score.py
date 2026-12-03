@@ -69,11 +69,13 @@ def main(run_id):
        env={**os.environ, "VITEST_MAX_WORKERS": os.environ.get("VITEST_MAX_WORKERS", "3")})
     got = tests(f"{work}/.suite.json") if os.path.exists(f"{work}/.suite.json") else {}
     ref = tests(f"{base}/suite-ref.json")
-    parent = tests(f"{base}/suite-A.json")
+    # The real fix's test files run against the unfixed parent (hidden-baseline.sh).
+    parent = tests(f"{base}/suite-hidden-on-parent.json")
 
     hid = {k: v for k, v in ref.items() if "test/" + k[0] in hidden and v}
     # Fail-to-pass: hidden tests the real fix passes and the parent commit does not.
     f2p = [k for k in hid if not parent.get(k, False)]
+    hidden_broken = [k for k in hid if parent.get(k, False) and not got.get(k, False)]
     f2p_pass = [k for k in f2p if got.get(k, False)]
     hid_pass = [k for k in hid if got.get(k, False)]
     regress = sorted(k for k, v in ref.items() if v and k not in hid and not got.get(k, False))
@@ -96,6 +98,7 @@ def main(run_id):
         "f2p_total": len(f2p), "f2p_pass": len(f2p_pass),
         "hidden_total": len(hid), "hidden_pass": len(hid_pass),
         "resolved": bool(f2p) and len(f2p_pass) == len(f2p) and build.returncode == 0,
+        "hidden_already_passing_broken": len(hidden_broken),
         "regressions": len(regress), "regression_names": [" > ".join(k) for k in regress][:15],
         "docs_only_regressions": sum("docs-claims" in k[0] or "parity" in k[0] for k in regress),
         "files_changed": len(files), "src_files": sum(p.startswith("src/") for p in files),

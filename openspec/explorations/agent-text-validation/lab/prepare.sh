@@ -14,7 +14,7 @@ commit() { (cd "$1" && git add -A >/dev/null && git -c user.name=lab -c user.ema
 
 # A: the parent commit, with no history.
 git -C "$REPO" archive "$PARENT" | tar -x -C "$B/A"
-(cd "$B/A" && pnpm install --frozen-lockfile --offline >/dev/null 2>&1 && git init -q)
+(cd "$B/A" && { pnpm install --frozen-lockfile --offline || pnpm install --frozen-lockfile; } >/dev/null 2>&1 && git init -q)
 commit "$B/A"
 git -C "$REPO" diff --name-only "$PARENT" "$FIX" -- test | grep '\.test\.ts$' > "$B/hidden-tests.txt"
 suite "$B/A" "$B/suite-A.json"
