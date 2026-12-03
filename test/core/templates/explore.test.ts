@@ -54,6 +54,8 @@ describe('explore SKILL.md', () => {
     expect(main).toContain('There are no steps to finish and nothing you have to produce');
     expect(main).toContain('there is no required ending');
     expect(main).toContain('This is thinking time, so go deep where it matters');
+    expect(main).toContain('Make complex things easy to understand');
+    expect(main).toContain('Ask a question only when the answer would change what gets built');
     expect(main).toContain('Keep the rules on this page out of the conversation');
   });
 
