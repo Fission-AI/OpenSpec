@@ -8,7 +8,12 @@ import {
   type ResolvedOpenSpecRoot,
 } from '../core/root-selection.js';
 import { readOptionalStoreMetadataState } from '../core/store/foundation.js';
-import { gitOriginUrl, gitTrackingDrift, isGitRepositoryAtRoot } from '../core/store/git.js';
+import {
+  gitOriginUrl,
+  gitPathIsIgnored,
+  gitTrackingDrift,
+  isGitRepositoryAtRoot,
+} from '../core/store/git.js';
 import {
   classifyOpenSpecDir,
   readProjectConfig,
@@ -101,6 +106,18 @@ async function gatherHealth(
     }
   }
 
+  // A checkout the project keeps inside its own repository must be ignored
+  // there. Git answers for the declared path, so a symlink is checked as the
+  // link the repository sees, not as its target.
+  const location = root.storeLocation;
+  if (location?.source === 'project' && location.definedIn && location.declaredPath) {
+    const repoDir = path.dirname(path.dirname(location.definedIn));
+    const inside = !path.relative(repoDir, location.declaredPath).startsWith('..');
+    if (inside && (await gitPathIsIgnored(repoDir, location.declaredPath)) === false) {
+      input.unignoredCheckout = { checkoutPath: location.declaredPath, repoDir };
+    }
+  }
+
   return {
     health: inspectRelationships(input),
     declaredReferenceCount: projectConfig?.references?.length ?? 0,
@@ -152,6 +169,14 @@ function printHumanHealth(health: RelationshipHealth, declaredReferenceCount: nu
   if (health.store) {
     const metadataNote = health.store.metadata.valid ? 'metadata ok' : 'metadata invalid';
     console.log(`  Store: ${health.store.id} (${metadataNote})`);
+    const location = health.root.store_location;
+    if (location) {
+      const found =
+        location.source === 'project'
+          ? `path declared in ${location.defined_in}`
+          : 'the store checkout this command ran in';
+      console.log(`  Found by: ${found}`);
+    }
   }
   printDiagnosticLines('  ', [...health.root.status, ...(health.store?.status ?? [])]);
 

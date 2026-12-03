@@ -100,6 +100,8 @@ export interface DeclarationEntry {
   id: string;
   /** Clone source rendered into onboarding fixes. */
   remote?: string;
+  /** Checkout location, relative to the directory holding this openspec/. */
+  path?: string;
 }
 
 export type ProjectConfig = z.infer<typeof ProjectConfigSchema> & {
@@ -225,6 +227,9 @@ function parseDeclarationList(raw: unknown): DeclarationEntry[] | undefined {
           declaration.remote = candidate.remote;
         } else if (candidate.remote !== undefined) {
           droppedRemotes = true; // remote dropped, id kept
+        }
+        if (typeof candidate.path === 'string' && candidate.path.length > 0) {
+          declaration.path = candidate.path;
         }
       }
     }
@@ -474,6 +479,12 @@ export function readProjectConfig(projectRoot: string): ProjectConfig | null {
     if (raw.store !== undefined) {
       if (typeof raw.store === 'string') {
         config.store = raw.store;
+      } else if (
+        raw.store &&
+        typeof raw.store === 'object' &&
+        typeof (raw.store as Record<string, unknown>).id === 'string'
+      ) {
+        config.store = (raw.store as Record<string, unknown>).id as string;
       } else {
         console.warn(
           `Warning: ignoring invalid store: field in ${configPathForWarnings(projectRoot)} (must be a single store id string).`
@@ -659,6 +670,11 @@ export function suggestSchemas(
 export interface StorePointerRead {
   /** The declared store id, when present and a string. */
   value?: string;
+  /** Checkout location declared with the pointer (`store: {id, path}`),
+   * relative to the directory holding this openspec/. */
+  path?: string;
+  /** Clone source declared with the pointer, used only in fix text. */
+  remote?: string;
   /** Set when the pointer cannot be trusted: the config file could not be
    * read as YAML, or the store key is present but not a string. An empty
    * or comments-only config is NOT malformed - it simply has no pointer. */
@@ -695,6 +711,25 @@ export function readStorePointer(projectRoot: string): StorePointerRead {
     if (typeof value === 'string') {
       return { value, filePath: configPath };
     }
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      const map = value as Record<string, unknown>;
+      const known = new Set(['id', 'path', 'remote']);
+      const validPath = map.path === undefined || (typeof map.path === 'string' && map.path.length > 0);
+      const validRemote = map.remote === undefined || typeof map.remote === 'string';
+      if (
+        typeof map.id === 'string' &&
+        validPath &&
+        validRemote &&
+        Object.keys(map).every((key) => known.has(key))
+      ) {
+        return {
+          value: map.id,
+          ...(typeof map.path === 'string' ? { path: map.path } : {}),
+          ...(typeof map.remote === 'string' ? { remote: map.remote } : {}),
+          filePath: configPath,
+        };
+      }
+    }
     return { malformed: 'non_string', filePath: configPath };
   } catch {
     return { malformed: 'unparseable', filePath: configPath };
@@ -715,7 +750,7 @@ export function resolveConfigFilePath(projectRoot: string): string | null {
 export function storePointerProblem(reason: 'unparseable' | 'non_string'): string {
   return reason === 'unparseable'
     ? 'the config file could not be read as YAML'
-    : 'the store key must be a single store id string';
+    : 'the store key must be a store id, or a mapping with id and an optional path and remote';
 }
 
 export interface OpenSpecDirClassification {
@@ -755,4 +790,61 @@ function isDirectorySync(candidatePath: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** A store whose checkout location this project declares. */
+export interface DeclaredStorePath {
+  id: string;
+  /** As written in the config. */
+  path: string;
+  remote?: string;
+  /** Config file that declares it. */
+  definedIn: string;
+}
+
+/**
+ * Warning-silent read of every `path` a config declares for a store:
+ * `references:` entries, plus the `store:` pointer when the directory is a
+ * pointer rather than a real root (a real root ignores its pointer). The
+ * pointer wins on a duplicate id. Unreadable configs declare nothing here;
+ * root selection reports them through the pointer read.
+ */
+export function readDeclaredStorePaths(
+  projectRoot: string,
+  options: { includePointer: boolean }
+): DeclaredStorePath[] {
+  const configPath = resolveConfigFilePath(projectRoot);
+  if (configPath === null) {
+    return [];
+  }
+  let raw: unknown;
+  try {
+    raw = parseConfigYaml(readFileSync(configPath, 'utf-8'));
+  } catch {
+    return [];
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return [];
+  }
+  const found: DeclaredStorePath[] = [];
+  const add = (entry: unknown) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return;
+    const map = entry as Record<string, unknown>;
+    if (typeof map.id !== 'string' || typeof map.path !== 'string' || map.path.length === 0) return;
+    if (found.some((existing) => existing.id === map.id)) return;
+    found.push({
+      id: map.id,
+      path: map.path,
+      ...(typeof map.remote === 'string' && map.remote.length > 0 ? { remote: map.remote } : {}),
+      definedIn: configPath,
+    });
+  };
+  const config = raw as Record<string, unknown>;
+  if (options.includePointer) {
+    add(config.store);
+  }
+  if (Array.isArray(config.references)) {
+    config.references.forEach(add);
+  }
+  return found;
 }

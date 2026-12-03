@@ -341,3 +341,54 @@ export async function gitDirectoryHasTrackedFiles(
   const stdout = await gitProbe(storeRoot, ['ls-files', '--', relativeDir]);
   return stdout === null ? null : stdout.trim().length > 0;
 }
+
+/** The checked-out branch of `dir`, or null when detached or not a repository. */
+export async function gitCurrentBranch(dir: string): Promise<string | null> {
+  const stdout = await gitProbe(dir, ['symbolic-ref', '--short', '-q', 'HEAD'], {
+    env: envWithoutGitRepoLocation(),
+  });
+  const branch = stdout?.trim();
+  return branch ? branch : null;
+}
+
+export async function gitLocalBranchExists(repoDir: string, branch: string): Promise<boolean> {
+  const stdout = await gitProbe(
+    repoDir,
+    ['show-ref', '--verify', '--quiet', `refs/heads/${branch}`],
+    { env: envWithoutGitRepoLocation() }
+  );
+  return stdout !== null;
+}
+
+/** Branches checked out in any worktree of `repoDir`. Git refuses to check one out twice. */
+export async function gitCheckedOutBranches(repoDir: string): Promise<Set<string>> {
+  const stdout = await gitProbe(repoDir, ['worktree', 'list', '--porcelain'], {
+    env: envWithoutGitRepoLocation(),
+  });
+  const prefix = 'branch refs/heads/';
+  return new Set(
+    (stdout ?? '')
+      .split('\n')
+      .filter((line) => line.startsWith(prefix))
+      .map((line) => line.slice(prefix.length).trim())
+  );
+}
+
+/**
+ * Whether `repoDir`'s ignore rules cover `targetPath`. Null when the answer
+ * is unknown: no repository, no Git, or a path outside the work tree.
+ */
+export async function gitPathIsIgnored(
+  repoDir: string,
+  targetPath: string
+): Promise<boolean | null> {
+  try {
+    await execFileAsync('git', ['-C', repoDir, 'check-ignore', '-q', '--', targetPath], {
+      env: envWithoutGitRepoLocation(),
+    });
+    return true;
+  } catch (error) {
+    // check-ignore exits 1 for "not ignored"; anything else is no answer.
+    return (error as { code?: unknown }).code === 1 ? false : null;
+  }
+}

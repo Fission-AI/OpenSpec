@@ -1,0 +1,6 @@
+code repo status lines with nested ignored checkout: 0
+after git clean -fdx, nested checkout still there: a.md uncommitted.md 
+git worktree remove with UNCOMMITTED plan files: exit=0 (no warning; drafts are gone)
+plan repo branches kept:   feat-a* main
+warning: adding embedded git repository: not-ignored
+remove with nested CLONE holding an unpushed commit: exit=0 (commit is gone)

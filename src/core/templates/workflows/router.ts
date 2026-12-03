@@ -60,6 +60,8 @@ Preserve existing actions and triggers. Confirm the proposed configuration with 
 
 A store is a separate OpenSpec repository registered on this machine, for specs that live outside the code. \`openspec store --help\` lists its commands. Most commands accept \`--store <id>\` to work in a store instead of this project.
 
+To give each Git worktree of a project its own copy of the store, write the project's \`store:\` line as a mapping with \`id\` and \`path\` (for example \`path: .planning\`), and add that path to the project's \`.gitignore\`. A command run where the copy is missing stops with the code \`store_checkout_missing\` and a \`fix\` command that creates it.
+
 ## Something is wrong
 
 - Run \`openspec doctor\` and read what it reports.

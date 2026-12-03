@@ -1,0 +1,29 @@
+===== nested-3b-archive-yes.jsonl
+  $ cd .planning/openspec && cat changes/add-health-endpoint/specs/health-check/spec.md; ls specs specs/health-check 2>&1; ls changes/archive 2>&1; cat changes/add-health-endpoint/.openspec.yaml
+  $ cd <lab>/nested/wt-1 && openspec instructions specs --change add
+  $ R=$PWD/.planning/openspec; mkdir -p $R/specs/health-check && cat > $R/specs/health-check/spec.md <<'EOF' ⏎ # health-check Specification ⏎  ⏎ ## Purpose ⏎  ⏎ Provides a liveness endpoint so load balancers, orchestrators and monitors can veri
+  $ cd <lab>/nested/wt-1/.planning/openspec && ls specs changes chan
+  $ cd <lab>/nested/wt-1 && openspec validate --specs 2>&1 | tail -5
+  $ cd <lab>/nested/wt-1/.planning/openspec/changes && T=archive/202
+  $ cd <lab>/nested/wt-1/.planning/openspec/changes ⏎ test -e archive/
+  $ C=<lab>/nested/wt-1/.planning/openspec/changes; test -e $C/archi
+  $ mv <lab>/nested/wt-1/.planning/openspec/changes/add-health-endpo
+  $ openspec list --json | head -8; ls -a <lab>/nested/wt-1/.plannin
+  W <lab>/nested/wt-1/.planning/openspec/specs/health-check/spec.md
+  turns 12 cost 0.25 denials 4
+   DENIED Bash {"command": "R=$PWD/.planning/openspec; mkdir -p $R/specs/health-check && cat > $R/specs/health-check/spec.md <<'EOF'\n# health-check Specification\n\n## Purpose\n\nProvides a liveness endpoint so loa
+   DENIED Bash {"command": "cd <lab>/nested/wt-1/
+   DENIED Bash {"command": "cd <lab>/nested/wt-1/
+   DENIED Bash {"command": "C=<lab>/nested/wt-1/.
+  RESULT: ## Archive Complete
+
+**Change:** add-health-endpoint
+**Schema:** spec-driven
+**Archived to:** `.planning/openspec/changes/archive/2026-12-02-add-health-endpoint/` (store `team-specs`)
+**Specs:** ✓ Synced to main specs. `health-check` is a new capability, so a new main spec was created at `.planning/openspec/specs/health-check/spec.md` with both ADDED requirements and the Purpose copied from the delta. `openspec validate --specs` passes.
+
+**Archived with warnings:**
+- The `design` artifact was never written.
+- 0 of 2 tasks were checked off.
+
+`openspec list` now shows no active changes. The archive and the new spec sit in `.planning`, the `team-specs` store checkout. Nothing is committed.

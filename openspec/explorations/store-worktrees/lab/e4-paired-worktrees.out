@@ -1,0 +1,96 @@
+
+=== 1. Store with a global registration (the third checkout)
+
+=== 2. Code repo declares where its checkout of the store lives
+store:
+  id: team-specs
+  path: .planning
+
+=== 3. New worktree, nothing set up: fails closed with the fix (text, then JSON)
+✖ Error: Declared in <lab>/wt-a/openspec/config.yaml: <lab>/wt-a/openspec/config.yaml places store 'team-specs' at <lab>/wt-a/.planning, but nothing is there. Create the checkout: git -C <lab>/global/team-specs worktree add <lab>/wt-a/.planning -b feat-a
+Fix: git -C <lab>/global/team-specs worktree add <lab>/wt-a/.planning -b feat-a
+{
+  "changes": [],
+  "root": null,
+  "status": [
+    {
+      "severity": "error",
+      "code": "store_checkout_missing",
+      "message": "Declared in <lab>/wt-a/openspec/config.yaml: <lab>/wt-a/openspec/config.yaml places store 'team-specs' at <lab>/wt-a/.planning, but nothing is there. Create the checkout: git -C <lab>/global/team-specs worktree add <lab>/wt-a/.planning -b feat-a",
+      "target": "store.path",
+      "fix": "git -C <lab>/global/team-specs worktree add <lab>/wt-a/.planning -b feat-a"
+    }
+  ]
+}
+
+=== 4. Run the printed fix in each worktree
+git -C <lab>/global/team-specs worktree add <lab>/wt-a/.planning -b feat-a
+HEAD is now at 400d0c3 seed auth spec
+git -C <lab>/global/team-specs worktree add <lab>/wt-b/.planning -b feat-b
+HEAD is now at 400d0c3 seed auth spec
+
+=== 5. Same change id in both worktrees, from a nested dir in one
+Using OpenSpec root: team-specs (<lab>/wt-a/.planning)
+Created change 'add-login' at <lab>/wt-a/.planning/openspec/changes/add-login/
+Schema: spec-driven
+Next: openspec status --change add-login
+Using OpenSpec root: team-specs (<lab>/wt-b/.planning)
+Created change 'add-login' at <lab>/wt-b/.planning/openspec/changes/add-login/
+Schema: spec-driven
+Next: openspec status --change add-login
+
+=== 6. Different delta in each, validate, archive
+Change 'add-login' is valid
+Specs updated successfully.
+Change 'add-login' archived as '2026-12-02-add-login'.
+Change 'add-login' is valid
+Specs updated successfully.
+Change 'add-login' archived as '2026-12-02-add-login'.
+
+=== 7. Where did it land?
+wt-a/.planning: 2 reqs [### Requirement: Login from a ] archive: 2026-12-02-add-login 
+wt-b/.planning: 2 reqs [### Requirement: Login from b ] archive: 2026-12-02-add-login 
+global/team-specs: 1 reqs [] archive: 
+global checkout git status lines: 0
+registry: 2 entry, path global/team-specs
+
+=== 8. JSON root block and hints (no --store flag)
+Next: openspec status --change second
+{
+ "root": {
+  "path": "<lab>/wt-a/.planning",
+  "source": "declared",
+  "store_id": "team-specs",
+  "store_location": {
+   "source": "project",
+   "defined_in": "<lab>/wt-a/openspec/config.yaml"
+  }
+ }
+}
+
+=== 9. Agent wanders: cd into the planning checkout, explicit --store, and a symlink alias
+unscoped inside .planning -> {"path":"<lab>/wt-a/.planning","source":"nearest"}
+--store inside .planning  -> {"path":"<lab>/wt-a/.planning","source":"store","store_id":"team-specs","store_location":{"source":"enclosing"}}
+--store from wt-b         -> {"path":"<lab>/wt-b/.planning","source":"store","store_id":"team-specs","store_location":{"source":"project","defined_in":"<lab>/wt-b/openspec/config.yaml"}}
+via symlink with space    -> {"path":"<lab>/wt-b/.planning","source":"declared","store_id":"team-specs","store_location":{"source":"project","defined_in":"<lab>/wt-b/openspec/config.yaml"}}
+--store from /tmp         -> {"path":"<lab>/global/team-specs","source":"store","store_id":"team-specs","store_location":{"source":"registry"}}
+
+=== 10. Break things: every case must stop, never fall back to the global checkout
+Fix: git -C <lab>/global/team-specs worktree add <lab>/wt-b/.planning -b feat-b
+Fix: git -C <lab>/global/team-specs worktree add <lab>/wt-b/.planning -b feat-b
+Fix: git -C <lab>/global/team-specs worktree add <lab>/wt-b/.planning -b feat-b
+Fix: Put a checkout of store 'team-specs' at <lab>/wt-b/.planning, or correct the path in <lab>/wt-b/openspec/config.yaml.
+Fix: Edit <lab>/wt-b/openspec/config.yaml so the store key is a registered store id, or remove it.
+global has x1..x4? 0
+
+=== 11. Copied config into a fresh worktree is harmless (relative path)
+Fix: git -C <lab>/global/team-specs worktree add <lab>/wt-c/.planning -b feat-c
+
+=== 12. Legacy string pointer and plain repo-local root are unchanged
+{"path":"<lab>/global/team-specs","source":"declared","store_id":"team-specs","store_location":{"source":"registry"}}
+{"path":"<lab>/local","source":"nearest"}
+
+=== 13. Remove a worktree; the others and the store are untouched
+remove exit=0
+  feat-a + feat-b * main 
+{"path":"<lab>/wt-b/.planning","source":"declared","store_id":"team-specs","store_location":{"source":"project","defined_in":"<lab>/wt-b/openspec/config.yaml"}}

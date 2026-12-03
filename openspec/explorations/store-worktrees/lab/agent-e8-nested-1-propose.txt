@@ -1,0 +1,26 @@
+===== nested-1-propose.jsonl
+  $ [Skill] openspec-propose
+  $ openspec list --json; openspec instructions create --json; cat src/server.js; ls
+  $ git -C <lab>/stores/team-specs worktree add /private/tmp/claude-
+  $ openspec new change "add-health-endpoint" && openspec status --change "add-health-endpoint" --json
+  $ cd .planning; ls openspec openspec/specs 2>/dev/null; for a in proposal specs design tasks; do echo "=== $a"; openspec instructions $a --change add-health-endpoint --store team-specs --json | python3 -c "import json,sys;d=json.loa
+  $ openspec instructions proposal --change add-health-endpoint --store team-specs --json
+  $ openspec instructions specs --change add-health-endpoint --store team-specs --json
+  $ openspec instructions design --change add-health-endpoint --store team-specs --json
+  $ openspec instructions tasks --change add-health-endpoint --store team-specs --json
+  $ cat package.json; ls -R .planning/openspec | head -30
+  $ openspec validate add-health-endpoint --store team-specs; openspec status --change add-health-endpoint --store team-specs
+  W <lab>/nested/wt-1/.planning/openspec/changes/add-health-endpoint/proposal.md
+  W <lab>/nested/wt-1/.planning/openspec/changes/add-health-endpoint/specs/health-check/spec.md
+  W <lab>/nested/wt-1/.planning/openspec/changes/add-health-endpoint/tasks.md
+  turns 16 cost 0.25 denials 1
+   DENIED Bash {"command": "cd .planning; ls openspec openspec/specs 2>/dev/null; for a in proposal specs design tasks; do echo \"=== $a\"; openspec instructions $a --change add-health-endpoint --store team-specs --
+  RESULT: I proposed the change `add-health-endpoint`. It's in the `team-specs` store, and `openspec validate` passes. I haven't edited any project code.
+
+Before I could create the change, the store checkout was missing. I ran the CLI's suggested fix, a `git worktree add` that created `.planning` on a new `feat-health` branch of the `team-specs` store.
+
+The artifacts are under `.planning/openspec/changes/add-health-endpoint/`:
+- **`proposal.md`:** `GET /health` returns 200 `ok`, and the 404 behavior for everything else stays. It declares one new capability, `health-check`.
+- **`specs/health-check/spec.md`:** Two requirements. `GET /health` returns 200 `ok`, and non-GET methods on `/health` and unknown paths still return 404.
+- **`tasks.md`:** Task 1.1 changes the handler in `src/server.js`. Task 1.2 adds a `node:test` test for the three cases.
+- **`design.md`:** Skipped on purpose, since it's opti

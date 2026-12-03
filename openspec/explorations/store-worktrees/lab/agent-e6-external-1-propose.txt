@@ -1,0 +1,25 @@
+===== external-1-propose.jsonl
+  $ [Skill] openspec-propose
+  $ openspec list --json; openspec instructions create --json; cat src/server.js; ls
+  $ openspec new change "add-health-endpoint" && openspec status --change "add-health-endpoint" --json; ls openspec; cat openspec/config.yaml 2>/dev/null
+  $ S=team-specs; C=add-health-endpoint; for a in proposal specs design tasks; do echo "=== $a"; openspec instructions $a --change $C --store $S --json | python3 -c "import json,sys;d=json.load(sys.stdin);[print(k,':',d.get(k)) for k 
+  $ for a in proposal specs design tasks; do echo "=== $a"; openspec instructions $a --change add-health-endpoint --store team-specs --json | python3 -c "import json,sys;d=json.load(sys.stdin);[print(k,':',d.get(k)) for k in ('context
+  $ openspec instructions proposal --change add-health-endpoint --store team-specs --json
+  $ openspec instructions specs --change add-health-endpoint --store team-specs --json
+  $ openspec instructions design --change add-health-endpoint --store team-specs --json
+  $ openspec instructions tasks --change add-health-endpoint --store team-specs --json; ls <lab>
+  $ openspec list --specs --store team-specs; cat package.json; openspec instructions tasks --change add-health-endpoint --store team-specs --json | grep -E '"(instruction|template)"'
+  W <lab>/stores/team-specs/openspec/changes/add-health-endpoint/proposal.md
+  turns 13 cost 0.21 denials 4
+   DENIED Bash {"command": "S=team-specs; C=add-health-endpoint; for a in proposal specs design tasks; do echo \"=== $a\"; openspec instructions $a --change $C --store $S --json | python3 -c \"import json,sys;d=json
+   DENIED Bash {"command": "for a in proposal specs design tasks; do echo \"=== $a\"; openspec instructions $a --change add-health-endpoint --store team-specs --json | python3 -c \"import json,sys;d=json.load(sys.st
+   DENIED Bash {"command": "openspec instructions tasks --change add-health-endpoint --store team-specs --json; ls <lab>
+   DENIED Write {"file_path": "<lab>/stores/team-s
+  RESULT: I couldn't write the planning artifacts. The harness blocked writes to the OpenSpec store, and I haven't tried to get around that.
+
+This project declares the store `team-specs`, so the change lives outside the working tree. I created the change `add-health-endpoint` there with `openspec new change`, which worked. The store path is `<lab>/stores/team-specs`. The Write call to `openspec/changes/add-health-endpoint/proposal.md` there was then refused, and the session's allowed directory is only `wt-1`.
+
+The change directory exists but is empty. The store has no existing specs, so the change adds one new capability.
+
+I can continue once you do one of these:
+1. **Grant write access to the store path** (or add it as an allowed dir

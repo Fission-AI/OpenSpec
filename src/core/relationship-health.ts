@@ -7,16 +7,19 @@
  * store metadata health, and reference health. Nothing here (or
  * downstream) clones, syncs, or repairs.
  */
+import * as path from 'node:path';
+
 import { makeStoreDiagnostic, type StoreDiagnostic } from './store/errors.js';
 import { sanitizeInline, type ReferenceIndexEntry } from './references.js';
 import { storePointerProblem } from './project-config.js';
-import { toRootOutput, type ResolvedOpenSpecRoot } from './root-selection.js';
+import { toRootOutput, type ResolvedOpenSpecRoot, type RootOutput } from './root-selection.js';
 
 export interface RelationshipHealth {
   root: {
     path: string;
     source: ResolvedOpenSpecRoot['source'];
     store_id?: string;
+    store_location?: RootOutput['store_location'];
     healthy: boolean;
     status: StoreDiagnostic[];
   };
@@ -52,6 +55,8 @@ export interface InspectRelationshipsInput {
   malformedPointer?: { filePath: string; reason: 'unparseable' | 'non_string' };
   /** Reference declarations in a pointer directory's own config are inert. */
   inertPointerDeclarations?: { filePath: string; fields: string[] };
+  /** A declared checkout inside a Git repository that does not ignore it. */
+  unignoredCheckout?: { checkoutPath: string; repoDir: string };
 }
 
 function warning(code: string, message: string, fix: string): StoreDiagnostic {
@@ -97,6 +102,17 @@ export function inspectRelationships(input: InspectRelationshipsInput): Relation
         'pointer_declarations_inert',
         `${input.inertPointerDeclarations.filePath} declares ${input.inertPointerDeclarations.fields.join(' and ')}, but commands read the resolved store's config — these declarations are inert.`,
         `Move the ${input.inertPointerDeclarations.fields.join('/')} declarations into the store's openspec/config.yaml.`
+      )
+    );
+  }
+
+  if (input.unignoredCheckout) {
+    const relative = path.relative(input.unignoredCheckout.repoDir, input.unignoredCheckout.checkoutPath);
+    status.push(
+      warning(
+        'store_checkout_not_ignored',
+        `The store checkout at ${input.unignoredCheckout.checkoutPath} sits inside a Git repository that does not ignore it, so git add would pick it up as an embedded repository.`,
+        `Add ${relative.split(path.sep).join('/')} to ${path.join(input.unignoredCheckout.repoDir, '.gitignore')}.`
       )
     );
   }

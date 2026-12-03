@@ -266,6 +266,62 @@ To take a repo from repo-local to store-only:
 
 `openspec status` inside the repo now starts with `Using OpenSpec root: team-plans`.
 
+## Use the store from several worktrees
+
+Give each worktree of your code its own copy of the store, and work in one worktree never shows up in another.
+
+By default every worktree of your project shares the one registered checkout of the store. Two agents planning in two worktrees then write into the same folder, and one branch's plans appear in the other.
+
+1. Tell the project where its copy of the store lives. Use this form of the `store:` line:
+
+   ```yaml
+   # web-app/openspec/config.yaml
+   store:
+     id: team-plans
+     path: .planning
+   ```
+
+   The path is relative to the folder that holds the `openspec/` folder.
+
+2. Keep the copy out of your code repo. Add this line to the project's `.gitignore`:
+
+   ```
+   .planning
+   ```
+
+3. Commit both files. Every worktree of the project now expects its own copy at `.planning`.
+
+4. Run any command in a worktree that has no copy yet. OpenSpec stops and prints the command that creates it:
+
+   ```bash
+   # inside a new worktree of web-app, on branch add-login
+   openspec status
+   ```
+
+   ```yaml
+   # output wrapped to fit
+   ✖ Error: Store 'team-plans' has no checkout at /Users/you/web-app-add-login/.planning,
+     where /Users/you/web-app-add-login/openspec/config.yaml places it. Nothing was written.
+   Fix: git -C /Users/you/openspec/team-plans worktree add /Users/you/web-app-add-login/.planning -b add-login
+   ```
+
+5. Run the printed command, then run yours again. Your agent does this step for you when it hits the error.
+
+The copy is a Git worktree of the store, on a branch named after your code branch. Commit and push it like the store itself.
+
+- **No fallback**: once the project declares a path, OpenSpec only uses the copy at that path. A missing or wrong copy stops the command. It never writes to the registered checkout instead.
+- **`--store` agrees**: `--store team-plans` inside the project also uses the copy at `.planning`.
+- **Check it**: `openspec doctor` shows `Found by: path declared in ...` under the store, and `openspec store list` shows the copy this project uses.
+- **Commit plans before you remove a worktree**: `git worktree remove` deletes the ignored copy without a warning, along with any uncommitted plans in it. Committed plans stay on their branch in the store.
+- **Older versions**: OpenSpec versions that predate this form reject the `store:` mapping with an error, so upgrade everyone before you commit it.
+
+A reference takes a `path` the same way, when a worktree should read its own copy of a referenced store:
+
+```yaml
+references:
+  - { id: design-system, path: .design-system }
+```
+
 ## Work in the store
 
 The workflows don't change, for you or for your agent. Propose, apply, and archive run the way they always do. The only difference is where the artifacts get created, and [the section above](#where-artifacts-get-created-when-using-stores) covers that.
@@ -357,4 +413,4 @@ References
 
 - **The shape may change**: command names, flags, and file formats can change between releases. Re-read this page after upgrading.
 - **No sync, by design**: OpenSpec never clones, pulls, or pushes. A stale checkout shows stale specs until you pull, and references are read from whatever is on disk.
-- **One checkout per store name**: registering a second folder under a name that's already registered fails, with a hint to run `openspec store unregister` first.
+- **One registered checkout per store name**: registering a second folder under a name that's already registered fails, with a hint to run `openspec store unregister` first. To use more than one copy, see [Use the store from several worktrees](#use-the-store-from-several-worktrees).

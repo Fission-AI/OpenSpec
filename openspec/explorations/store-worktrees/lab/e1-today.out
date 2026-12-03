@@ -1,0 +1,7 @@
+== E1: the same change id from two code worktrees lands in one checkout
+Created change 'add-login' at <lab>/stores/team-specs/openspec/changes/add-login/
+Schema: spec-driven
+Next: openspec status --change add-login --store team-specs
+✖ Error: Change 'add-login' already exists at <lab>/stores/team-specs/openspec/changes/add-login
+== E2 (#1714): inside store worktree B, --store writes to the registered checkout A
+Created change 'from-b' at <lab>/stores/team-specs/openspec/changes/from-b/
