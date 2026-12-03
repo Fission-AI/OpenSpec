@@ -53,6 +53,8 @@ describe('explore SKILL.md', () => {
     expect(main).toContain('Explore is a conversation, not a workflow');
     expect(main).toContain('There are no steps to finish and nothing you have to produce');
     expect(main).toContain('there is no required ending');
+    expect(main).toContain('This is thinking time, so go deep where it matters');
+    expect(main).toContain('Keep the rules on this page out of the conversation');
   });
 
   it('looks things up before asking, and asks what only the user knows (#1017)', () => {
@@ -101,7 +103,8 @@ describe('what explore may change', () => {
 
   it('writes planning artifacts only on a request or an accepted offer (#1715)', () => {
     expect(main).toContain('Write planning artifacts only when the user asks you to, or says yes to an offer you made');
-    expect(main).toContain('name the files you would write, ask a direct yes/no question, and wait for the reply');
+    expect(main).toContain('offer the least that would be useful, which is usually a proposal');
+    expect(main).toContain('Name the files you would write, ask a direct yes/no question, and wait for the reply');
     expect(main).toContain('Answering a design question is never consent to write');
     expect(main).toContain('Write only what was asked for or agreed to, and ask before going further');
   });
@@ -148,8 +151,10 @@ describe('what explore may change', () => {
   });
 
   it('offers a change instead of implementing, and stops after capturing (#869)', () => {
-    expect(main).toContain('Explore does not implement. Offer to capture the discussion as a change');
-    expect(main).toContain("Implementation starts from that change's tasks, after the user leaves Explore");
+    expect(main).toContain('Explore does not implement, so say that in a line and give both ways forward');
+    expect(main).toContain('leave Explore and ask for the edit directly, or you can capture the discussion as a change first');
+    expect(main).toContain('Do not push a change on a small edit');
+    expect(main).toContain('implementation starts from its tasks after they leave Explore');
     expect(createChange).toContain('Capturing artifacts never starts implementing them');
     expect(captureDecisions).toContain('Recording a decision never starts implementing it');
   });
@@ -181,6 +186,7 @@ describe('references/project-recovery.md', () => {
     expect(autoSelected).not.toContain('openspec init');
 
     expect(explicit).toContain('named OpenSpec, named this skill, or invoked it by name');
+    expect(explicit).toContain('Do not open with the missing root');
     expect(explicit).toContain('Before anything would be written, stop and ask how to proceed');
     expect(explicit).toContain('`openspec init`');
     expect(explicit).toContain('`--store <id>`');
@@ -258,13 +264,14 @@ describe('references/capture-decisions.md', () => {
 
   it('waits for a reply when recording is its own idea (#1715)', () => {
     expect(captureDecisions).toContain(
-      'If it is your idea, name the file and what you would change, ask a direct yes/no question, and wait for the reply'
+      'If it is your idea, name each file and what you would change, ask a direct yes/no question, and wait for the reply'
     );
     expect(captureDecisions).toContain('If they decline, move on');
   });
 
   it('changes only what was decided, and uses the schema instructions for a new file', () => {
-    expect(captureDecisions).toContain('Make that edit and leave the rest of the file as it is');
+    expect(captureDecisions).toContain('update every artifact it contradicts, so the change agrees with itself');
+    expect(captureDecisions).toContain('Make those edits and leave the rest of each file as it is');
     expect(captureDecisions).toContain(
       'If the artifact has no file yet, run `openspec instructions "<artifact-id>" --change "<name>" --json`'
     );

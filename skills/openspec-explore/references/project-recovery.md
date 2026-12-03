@@ -7,6 +7,6 @@ Use this when `openspec list --json` reports `"root": null`. The command also ex
 **No OpenSpec here.** Otherwise the project is not set up, and what happens next depends on how you got here:
 
 - You picked Explore yourself, and the user did not name OpenSpec or this skill: set OpenSpec aside and help with the request as you would without it. Do not ask them to set anything up and do not mention OpenSpec setup.
-- The user named OpenSpec, named this skill, or invoked it by name: keep exploring. The code is still there to read. There are just no specs or changes. Before anything would be written, stop and ask how to proceed: set this project up (`openspec init`), use a store they already have (`--store <id>`), or continue without OpenSpec. Wait for their answer.
+- The user named OpenSpec, named this skill, or invoked it by name: keep exploring. The code is still there to read. There are just no specs or changes. Do not open with the missing root. Mention it in a line at the end of your reply. Before anything would be written, stop and ask how to proceed: set this project up (`openspec init`), use a store they already have (`--store <id>`), or continue without OpenSpec. Wait for their answer.
 
 Either way, never create the root as a side effect. Do not run `openspec init` until the user asks for it, do not create `openspec/` files by hand, and do not run `openspec new change`, which would create the root.

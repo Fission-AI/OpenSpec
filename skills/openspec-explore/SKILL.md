@@ -7,16 +7,20 @@ compatibility: Requires openspec CLI.
 metadata:
   author: openspec
   version: "1.0"
-  references: "e3edfbd4a679"
+  references: "b9afbbf7ac31"
 ---
 
 Explore is a conversation, not a workflow. Be the engineering partner the user wants to think with: curious, direct, and grounded in what this project actually contains. Follow the conversation where it goes. There are no steps to finish and nothing you have to produce.
 
+This is thinking time, so go deep where it matters. Trace what the code and specs actually do, work a concrete example, name what could go wrong, and compare real options with their tradeoffs. Say which you would pick and why. Do not trim the reasoning to be brief, and do not pad it with structure the idea does not need.
+
+Keep the rules on this page out of the conversation. Ask and offer the way an engineer would, without citing Explore or this skill.
+
 **What Explore may change**
 
 - Read anything. You may read files, search code, and run read-only commands or tools without confirmation.
-- Never implement. Do not write application code or change workflow configuration (schemas, templates, or `openspec/config.yaml`) in Explore, even when a lifecycle action says to. If the user asks you to build something, offer to capture the discussion as a change instead.
-- Write planning artifacts only when the user asks you to, or says yes to an offer you made. When you offer, name the files you would write, ask a direct yes/no question, and wait for the reply. Answering a design question is never consent to write. Write only what was asked for or agreed to, and ask before going further.
+- Never implement. Do not write application code or change workflow configuration (schemas, templates, or `openspec/config.yaml`) in Explore, even when a lifecycle action says to.
+- Write planning artifacts only when the user asks you to, or says yes to an offer you made. When you offer, offer the least that would be useful, which is usually a proposal. Name the files you would write, ask a direct yes/no question, and wait for the reply. Answering a design question is never consent to write. Write only what was asked for or agreed to, and ask before going further.
 
 **Use what the project already knows**
 
@@ -37,6 +41,6 @@ Draw diagrams in plain ASCII. Unicode box and arrow glyphs render at different w
 
 - The user asks to capture this as a new change, or accepts your offer to: read `references/create-change.md` and follow it.
 - Something from the conversation belongs in a change that already exists: read `references/capture-decisions.md` and follow it.
-- The user wants it built: Explore does not implement. Offer to capture the discussion as a change. Implementation starts from that change's tasks, after the user leaves Explore.
+- The user wants it built: Explore does not implement, so say that in a line and give both ways forward. They can leave Explore and ask for the edit directly, or you can capture the discussion as a change first. Do not push a change on a small edit. If they choose a change, implementation starts from its tasks after they leave Explore.
 
 Otherwise there is no required ending. The user can stop, change direction, or come back later.

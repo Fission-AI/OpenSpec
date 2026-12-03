@@ -10,11 +10,15 @@ import { CREATE_BEFORE_CHECKPOINT, CREATE_COMPLETED_CHECKPOINT } from './create-
 
 const INSTRUCTIONS = `Explore is a conversation, not a workflow. Be the engineering partner the user wants to think with: curious, direct, and grounded in what this project actually contains. Follow the conversation where it goes. There are no steps to finish and nothing you have to produce.
 
+This is thinking time, so go deep where it matters. Trace what the code and specs actually do, work a concrete example, name what could go wrong, and compare real options with their tradeoffs. Say which you would pick and why. Do not trim the reasoning to be brief, and do not pad it with structure the idea does not need.
+
+Keep the rules on this page out of the conversation. Ask and offer the way an engineer would, without citing Explore or this skill.
+
 **What Explore may change**
 
 - Read anything. You may read files, search code, and run read-only commands or tools without confirmation.
-- Never implement. Do not write application code or change workflow configuration (schemas, templates, or \`openspec/config.yaml\`) in Explore, even when a lifecycle action says to. If the user asks you to build something, offer to capture the discussion as a change instead.
-- Write planning artifacts only when the user asks you to, or says yes to an offer you made. When you offer, name the files you would write, ask a direct yes/no question, and wait for the reply. Answering a design question is never consent to write. Write only what was asked for or agreed to, and ask before going further.
+- Never implement. Do not write application code or change workflow configuration (schemas, templates, or \`openspec/config.yaml\`) in Explore, even when a lifecycle action says to.
+- Write planning artifacts only when the user asks you to, or says yes to an offer you made. When you offer, offer the least that would be useful, which is usually a proposal. Name the files you would write, ask a direct yes/no question, and wait for the reply. Answering a design question is never consent to write. Write only what was asked for or agreed to, and ask before going further.
 
 **Use what the project already knows**
 
@@ -35,7 +39,7 @@ Draw diagrams in plain ASCII. Unicode box and arrow glyphs render at different w
 
 - The user asks to capture this as a new change, or accepts your offer to: read \`references/create-change.md\` and follow it.
 - Something from the conversation belongs in a change that already exists: read \`references/capture-decisions.md\` and follow it.
-- The user wants it built: Explore does not implement. Offer to capture the discussion as a change. Implementation starts from that change's tasks, after the user leaves Explore.
+- The user wants it built: Explore does not implement, so say that in a line and give both ways forward. They can leave Explore and ask for the edit directly, or you can capture the discussion as a change first. Do not push a change on a small edit. If they choose a change, implementation starts from its tasks after they leave Explore.
 
 Otherwise there is no required ending. The user can stop, change direction, or come back later.`;
 
@@ -48,7 +52,7 @@ Use this when \`openspec list --json\` reports \`"root": null\`. The command als
 **No OpenSpec here.** Otherwise the project is not set up, and what happens next depends on how you got here:
 
 - You picked Explore yourself, and the user did not name OpenSpec or this skill: set OpenSpec aside and help with the request as you would without it. Do not ask them to set anything up and do not mention OpenSpec setup.
-- The user named OpenSpec, named this skill, or invoked it by name: keep exploring. The code is still there to read. There are just no specs or changes. Before anything would be written, stop and ask how to proceed: set this project up (\`openspec init\`), use a store they already have (\`--store <id>\`), or continue without OpenSpec. Wait for their answer.
+- The user named OpenSpec, named this skill, or invoked it by name: keep exploring. The code is still there to read. There are just no specs or changes. Do not open with the missing root. Mention it in a line at the end of your reply. Before anything would be written, stop and ask how to proceed: set this project up (\`openspec init\`), use a store they already have (\`--store <id>\`), or continue without OpenSpec. Wait for their answer.
 
 Either way, never create the root as a side effect. Do not run \`openspec init\` until the user asks for it, do not create \`openspec/\` files by hand, and do not run \`openspec new change\`, which would create the root.
 `;
@@ -93,6 +97,8 @@ If the user named a store, add \`--store <id>\` to every command below.
 
 2. Pick the artifact the insight belongs in. The files below are the default spec-driven schema's. With another schema, capture each insight in whichever artifact from \`artifactPaths\` fits it, and name that artifact in your offer. Never create an artifact the schema does not define.
 
+   A decision can make other artifacts in the change wrong. When the user asks you to record it in the change, update every artifact it contradicts, so the change agrees with itself.
+
    | Insight | Where it goes |
    |---|---|
    | A requirement is new or has changed | \`specs/<capability-path>/spec.md\` |
@@ -102,9 +108,9 @@ If the user named a store, add \`--store <id>\` to every command below.
 
    \`<capability-path>\` is the spec directory relative to \`specs/\`, such as \`user-auth\` or \`identity/user-auth\`. Preserve an existing capability's full path and follow the project's established organization for new capabilities.
 
-3. If the user asked you to record it, that is your confirmation for what they named. If it is your idea, name the file and what you would change, ask a direct yes/no question, and wait for the reply. If they decline, move on.
+3. If the user asked you to record it, that is your confirmation for what they named. If it is your idea, name each file and what you would change, ask a direct yes/no question, and wait for the reply. If they decline, move on.
 
-4. Make that edit and leave the rest of the file as it is. If the artifact has no file yet, run \`openspec instructions "<artifact-id>" --change "<name>" --json\` and follow its \`template\`, \`instruction\`, and \`rules\`. The output path is \`resolvedOutputPath\`. When that is a glob, choose a concrete path inside \`changeRoot\` and verify it remains inside \`changeRoot\` after resolving symlinks, both in its parent directories and in the file itself if it already exists. If it does not, stop and tell the user.
+4. Make those edits and leave the rest of each file as it is. If the artifact has no file yet, run \`openspec instructions "<artifact-id>" --change "<name>" --json\` and follow its \`template\`, \`instruction\`, and \`rules\`. The output path is \`resolvedOutputPath\`. When that is a glob, choose a concrete path inside \`changeRoot\` and verify it remains inside \`changeRoot\` after resolving symlinks, both in its parent directories and in the file itself if it already exists. If it does not, stop and tell the user.
 
 Say what you changed. Recording a decision never starts implementing it.
 `;
