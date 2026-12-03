@@ -536,6 +536,18 @@ Specs:
   api     requirements 1
 ```
 
+**Proposed updates still open (experimental)**
+
+The change listing ends with every proposed update to a spec another root owns that the spec doesn't contain yet. It reads active and archived changes on each run, so an archived change's open update stays visible:
+
+```
+Still proposed to specs another root owns. Those specs do not say this, and nothing in this repo applies it:
+  auth in team-plans: Enterprise SSO login
+    archive/2026-12-03-add-sso/spec-updates/team-plans/auth/spec.md
+```
+
+`--json` carries the same list as `proposedUpdates`. [Archive, and what stays open](../multi-repo/stores.md#archive-and-what-stays-open) covers how a line goes away.
+
 `--json` adds task counts and a `status` of `no-tasks`, `in-progress`, or `complete`:
 
 ```json
@@ -1061,9 +1073,13 @@ With no name, archive prompts you to pick a change. Outside an interactive termi
 | `--json` | Print a structured result instead of text. Needs `--yes` to confirm spec updates. |
 | `--store <id>` | Use a registered store as the OpenSpec root instead of the current project. |
 
-**Deltas for another root (experimental)**
+**Proposed updates to another root (experimental)**
 
-Archive never applies a delta under `specs/@<name>/`. After archiving, it lists the proposed updates the owning spec doesn't contain yet and the archived folder that keeps them. [Propose an update to a spec another repo owns](../multi-repo/stores.md#propose-an-update-to-a-spec-another-repo-owns) covers the flow.
+Archive never applies a file under the change's `spec-updates/` folder. After archiving, it lists the proposed updates the owning spec doesn't contain yet and the archived folder that keeps them. [Propose an update to a spec another repo owns](../multi-repo/stores.md#propose-an-update-to-a-spec-another-repo-owns) covers the flow.
+
+**Deltas that name a revision (experimental)**
+
+A delta under `specs/` can start with a line that names the revision it was written against. Archive refuses to apply it when a requirement it modifies changed after that revision, or when the revision isn't in the repository. No files are changed. Review the delta against the current spec, set its first line to the current revision, and archive again.
 
 **Output**
 
@@ -1234,7 +1250,7 @@ When active changes exist, use exactly one of `--change` or `--all`. Without eit
 
 When the project has no active changes, status prints `No active changes. Create one with: openspec new change <name>` and exits 0 even without either flag. With `--all --json`, the same empty state is `{ "changes": [], "message": "No active changes.", "root": ... }`.
 
-When the change has deltas under `specs/@<name>/`, status adds a `Proposed updates to specs another root owns` section (`proposedUpdates` in JSON, experimental). It compares each requirement in the delta with the owning spec as checked out on this machine, and names that checkout's revision and branch. Status writes nothing. [Compare it with the spec](../multi-repo/stores.md#compare-it-with-the-spec) explains each result.
+When the change has files under `spec-updates/`, status adds a `Proposed updates to specs another root owns` section (`proposedUpdates` in JSON, experimental). It compares each requirement in the file with the owning spec as checked out on this machine, and names that checkout's revision and branch. Status writes nothing. [Compare it with the spec](../multi-repo/stores.md#compare-it-with-the-spec) explains each result.
 
 **Options**
 

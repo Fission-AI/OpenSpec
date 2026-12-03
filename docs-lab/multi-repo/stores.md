@@ -366,26 +366,30 @@ web-app  (code repo, your feature branch)
 └── openspec/changes/add-sso/
     ├── proposal.md
     ├── tasks.md
-    └── specs/
-        ├── login-page/spec.md           a delta for web-app's own spec
-        └── @team-plans/auth/spec.md     a delta for the store's auth spec
+    ├── specs/
+    │   └── login-page/spec.md             a delta for web-app's own spec
+    └── spec-updates/
+        └── team-plans/auth/spec.md        a proposed update to the store's auth spec
 ```
 
-A delta in a folder named `@<name>` is for a spec that `<name>` owns. `<name>` is an entry under `references:`.
+- **`specs/`**: deltas for your repo's own specs. `openspec archive` applies them.
+- **`spec-updates/<name>/`**: proposed updates to specs that `<name>` owns. `<name>` is an entry under `references:`. No OpenSpec command applies them.
 
-### Write the delta
+### Write the proposed update
 
-Your agent writes the delta when the behavior you're changing is described by a referenced spec. The file starts with one line that names the revision of the store the delta was written against:
+Your agent writes the file when the behavior you're changing is described by a referenced spec. It is a delta with one extra first line:
 
 ```markdown
-<!-- Proposed update to the auth spec in team-plans, written against team-plans@6683cb5d0c1f4e0b9a7d2c3e4f5a6b7c8d9e0f1a -->
+<!-- Proposed update to openspec/specs/auth/spec.md in team-plans, written against revision 6683cb5d0c1f4e0b9a7d2c3e4f5a6b7c8d9e0f1a -->
 
 ## ADDED Requirements
 
 ### Requirement: Enterprise SSO login
 ```
 
-`openspec instructions` prints that line with the store's current revision, next to the list of the store's specs.
+The line names the spec file and the revision of the store the update was written against. `openspec instructions` prints it, together with a command that reads the spec at that same revision.
+
+A change that only has files under `spec-updates/` is complete. It needs no delta under `specs/`.
 
 ### Compare it with the spec
 
@@ -401,36 +405,42 @@ Proposed updates to specs another root owns:
     + Enterprise SSO login: not in the spec
 ```
 
-Each requirement in the delta gets one of four results:
+Each requirement gets one of four results:
 
 - **`not in the spec`**: the spec doesn't say this yet.
-- **`in the spec`**: the spec already reads the way the delta proposes.
-- **`changed in the spec since <revision>`**: the requirement was edited after the delta was written. [Update the delta](#when-the-spec-changed-after-you-wrote-the-delta).
-- **`does not fit the spec`**: the delta can't apply as written. For example, the spec already has a different requirement with that name.
+- **`in the spec`**: the spec already reads the way the update proposes.
+- **`changed in the spec since <revision>`**: the requirement was edited after the update was written. [Update the file](#when-the-spec-changed-after-you-wrote-the-update).
+- **`does not fit the spec`**: the update can't apply as written. For example, the spec already has a different requirement with that name.
 
 The `read from` line names the checkout the results came from: its revision, its branch, and whether it has uncommitted changes. OpenSpec never pulls, so pull the store first when you want the latest.
 
 Status reports what that checkout says. It doesn't know whether anyone reviewed or merged the update.
 
+**`not compared`** replaces the results in three cases:
+
+- **The store isn't on this machine.** Nothing else changes: validate passes with a warning and archive works.
+- **The revision isn't in your checkout.** The checkout is a shallow clone, or the name now points at a different repository.
+- **The spec file is gone.** The owners moved or removed it.
+
 ### Hand it to the spec's owners
 
-The change folder in your pull request is the proposal. The spec's owners take it up in their own repo, by hand or with an agent:
+Your pull request is the proposal. The spec's owners read the file in it and edit their spec in their own repo, by hand or with an agent:
 
-1. **Fetch your branch** and copy `openspec/changes/add-sso/` into their repo's `openspec/changes/`.
-2. **Move each delta** from `specs/@team-plans/<capability>/spec.md` to `specs/<capability>/spec.md`. Keep its first line.
-3. **Note the source** in `proposal.md`: your repo and branch, or the pull request.
-4. **Check what changed since.** `openspec status --change add-sso` in their repo compares the spec with the revision on the first line.
-5. **Review and archive it** like any change of their own, then open a pull request.
+1. **Fetch your branch or pull request.**
+2. **Check what changed since.** The file's first line names a revision of their repo, so `git diff <revision> HEAD -- openspec/specs/auth/spec.md` shows every edit made after the update was written.
+3. **Edit the spec** on a branch, taking all of the update, part of it, or a reworded version.
+4. **Name the source** in the commit or pull request: your repo, the change name, and the commit. Say what was left out.
+5. **Open a pull request** in their repo, as for any spec edit.
 
 With an agent, they ask for the same thing in one line:
 
 ```text
-Review the proposed spec updates in <pull request or branch> and prepare them for acceptance.
+Review the proposed spec updates in <pull request or branch> and update our spec with what should go in.
 ```
 
-The archived change in the owners' repo is the record of why the spec changed, and its proposal points back to your pull request.
+The owners can also take the update up as a change of their own, when it needs its own decisions or tasks. They copy the file to `specs/<capability>/spec.md` in a new change and keep its first line. `openspec archive` then refuses to apply it if the requirement changed after the revision on that line. They review it against the current spec, set the first line to the current revision, and archive again.
 
-### When the spec changed after you wrote the delta
+### When the spec changed after you wrote the update
 
 Another update can land in the same requirement while yours is in flight. Status then shows:
 
@@ -442,17 +452,32 @@ Proposed updates to specs another root owns:
     also changed since 6683cb5: Enterprise SSO login (added)
 ```
 
-1. **Read the current spec.** The `also changed` line lists other requirements that were edited, added, or removed since your revision.
-2. **Update your delta** so it keeps what changed since.
-3. **Replace the delta's first line** with the one status prints. It names the revision you just read.
+`openspec instructions apply` says the same thing before your agent implements.
+
+1. **Read what changed.** Status prints the `git diff` command. The `also changed` line lists other requirements that were edited, added, or removed since your revision.
+2. **Update your file** so it keeps what changed since.
+3. **Replace the file's first line** with the one status prints. It names the revision you just read.
 
 Updates to different requirements of the same spec need none of this.
 
-### Archive
+### Archive, and what stays open
 
-Archive your change when the work is done. `openspec archive` applies your repo's own deltas and never the store's.
+Archive your change when the work is done. You don't wait for the spec's owners.
 
-After archiving, it lists the proposed updates the store's spec doesn't contain yet. They stay in the archived change folder, where the owners can still take them up.
+`openspec archive` applies the deltas under `specs/` and leaves `spec-updates/` alone. The files move to the archive folder with the rest of the change.
+
+`openspec list` then shows every proposed update the owning spec doesn't contain yet, from active and archived changes. Each entry names the requirements still open and the file that proposes them:
+
+```yaml
+Still proposed to specs another root owns. Those specs do not say this, and nothing in this repo applies it:
+  auth in team-plans: Enterprise SSO login
+    archive/2026-12-03-add-sso/spec-updates/team-plans/auth/spec.md
+```
+
+The line goes away when the store's spec says the same thing as your file. That happens two ways:
+
+- **The owners took it.** Pull the store.
+- **The owners declined it, or took a different version.** Change your code to match what they decided, then delete the requirement from your file or delete the file. Git keeps what it said.
 
 ### Reference another `openspec/` folder by path
 
@@ -465,7 +490,9 @@ references:
     path: ../../packages/platform
 ```
 
-`path` is relative to the folder that contains this `openspec/` folder. It needs no `openspec store register`. Deltas for it go in `specs/@platform/<capability>/spec.md`.
+`path` is relative to the folder that contains this `openspec/` folder. It needs no `openspec store register`. Proposed updates for it go in `spec-updates/platform/<capability>/spec.md`.
+
+When you can write to that folder yourself, you can also edit its spec in the same pull request. Status then reports the update as `in the spec`.
 
 ## Beta limits
 

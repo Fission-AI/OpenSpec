@@ -1,7 +1,8 @@
 import * as fs from 'node:fs';
 import type { CompletedSet } from './types.js';
 import type { ArtifactGraph } from './graph.js';
-import { artifactOutputExists } from './outputs.js';
+import { artifactOutputExists, isSpecsArtifactPath } from './outputs.js';
+import { hasProposedUpdates } from '../../utils/proposed-updates-dir.js';
 
 /**
  * Detects which artifacts are completed by checking file existence in the change directory.
@@ -20,7 +21,11 @@ export function detectCompleted(graph: ArtifactGraph, changeDir: string): Comple
   }
 
   for (const artifact of graph.getAllArtifacts()) {
-    if (isArtifactComplete(artifact.generates, changeDir)) {
+    if (
+      isArtifactComplete(artifact.generates, changeDir) ||
+      // An update proposed to a spec another root owns is this change's spec work too.
+      (isSpecsArtifactPath(artifact.generates) && hasProposedUpdates(changeDir))
+    ) {
       completed.add(artifact.id);
     }
   }

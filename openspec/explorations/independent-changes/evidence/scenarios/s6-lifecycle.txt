@@ -1,0 +1,58 @@
+
+=== 1. One change proposes two things to the shared auth spec. The work is implemented, merged, archived, and the branch deleted.
+$ openspec archive remember-me --yes
+Task status: ✓ Complete
+Change 'remember-me' archived as '2026-12-03-remember-me'.
+
+This change still proposes updates that are not in the specs they are for:
+  auth in team-specs (written against 0505b83)
+    read from your checkout of team-specs at 0505b83, branch main
+    ~ Session expiry: not in the spec
+    + Remember me at sign-in: not in the spec
+They are kept with the change in <lab>/wt-remember/openspec/changes/archive/2026-12-03-remember-me, and `openspec list` keeps showing them until those specs say the same.
+$ git branch --list
+* main
+
+=== 2. Weeks later, anyone in web-app runs the command they already run. Nothing had to be remembered.
+$ openspec list
+No active changes found.
+
+Still proposed to specs another root owns. Those specs do not say this, and nothing in this repo applies it:
+  auth in team-specs: Session expiry, Remember me at sign-in
+    archive/2026-12-03-remember-me/spec-updates/team-specs/auth/spec.md
+
+=== 3. The owner, in their own clone, with web-app only as a remote. They read the file, see what changed since it was written, and edit the spec directly. They take the Session expiry change and decline 'on by default'.
+$ git show FETCH_HEAD:openspec/changes/archive/2026-12-03-remember-me/spec-updates/team-specs/auth/spec.md | head -1
+<!-- Proposed update to openspec/specs/auth/spec.md in team-specs, written against revision 0505b83580611e70f547a0dba56c0259ff9b740d -->
+$ git cat-file -e 0505b83580611e70f547a0dba56c0259ff9b740d^{commit}
+(exit 0: that revision is in this repository, so the file is for this repository)
+$ git diff --stat 0505b83580611e70f547a0dba56c0259ff9b740d HEAD -- openspec/specs/auth/spec.md
+(no output: the spec has not changed since the update was written)
+$ git log -1 --format=%B remember-me
+Sessions last 90 days with Remember me
+
+Taken from web-app change remember-me (web-app@9eadbd8, openspec/changes/archive/2026-12-03-remember-me/spec-updates/team-specs/auth/spec.md).
+Not taken: "Remember me at sign-in" on by default. Security wants it off by default.
+
+
+=== 4. The developer pulls team-specs. The same command shows what was taken and what was not.
+$ openspec list
+No active changes found.
+
+Still proposed to specs another root owns. Those specs do not say this, and nothing in this repo applies it:
+  auth in team-specs: Remember me at sign-in
+    archive/2026-12-03-remember-me/spec-updates/team-specs/auth/spec.md
+
+=== 5. The developer accepts the decision: changes the code, and takes the declined requirement out of the proposal. Git keeps what it said.
+$ openspec list
+No active changes found.
+
+=== 6. Why does the auth spec say 90 days? Asked in the spec repo with Git, after the web-app branch is gone.
+$ git log --format=%h %s -S90 days -- openspec/specs/auth/spec.md
+54130ca Sessions last 90 days with Remember me
+$ git fetch web-app main && git show FETCH_HEAD:<archived change>/proposal.md
+## Why
+Planned in the lab to exercise proposed updates to a shared spec owned elsewhere.
+
+## What Changes
+- See the auth delta.

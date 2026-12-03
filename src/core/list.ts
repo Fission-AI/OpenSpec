@@ -4,6 +4,7 @@ import { getTaskProgressForChange, formatTaskStatus } from '../utils/task-progre
 import { readFileSync, type Dirent } from 'fs';
 import { MarkdownParser } from './parsers/markdown-parser.js';
 import type { RootOutput } from './root-selection.js';
+import type { OpenProposal } from './proposed-updates.js';
 import { discoverSpecFiles } from '../utils/spec-discovery.js';
 import {
   describeNestedChange,
@@ -27,6 +28,8 @@ interface ListOptions {
   root?: RootOutput;
   archived?: boolean;
   all?: boolean;
+  /** Changes, archived ones included, that still propose updates to specs another root owns. */
+  openProposals?: OpenProposal[];
 }
 
 function isMissingPathError(error: unknown): boolean {
@@ -125,7 +128,7 @@ function formatRelativeTime(date: Date): string {
 
 export class ListCommand {
   async execute(targetPath: string = '.', mode: 'changes' | 'specs' = 'changes', options: ListOptions = {}): Promise<void> {
-    const { sort = 'recent', json = false, root, archived = false, all = false } = options;
+    const { sort = 'recent', json = false, root, archived = false, all = false, openProposals = [] } = options;
 
     if (mode === 'specs' && (archived || all)) {
       throw new Error('--archived and --all can only be used when listing changes.');
@@ -150,9 +153,14 @@ export class ListCommand {
 
       if (changeDirs.length === 0) {
         if (json) {
-          console.log(JSON.stringify({ changes: [], ...(root ? { root } : {}) }, null, 2));
+          console.log(JSON.stringify({
+            changes: [],
+            ...(openProposals.length > 0 ? { proposedUpdates: openProposals } : {}),
+            ...(root ? { root } : {})
+          }, null, 2));
         } else {
           console.log(all ? 'No changes found.' : archived ? 'No archived changes found.' : 'No active changes found.');
+          printOpenProposals(openProposals);
         }
         return;
       }
@@ -216,6 +224,7 @@ export class ListCommand {
         console.log(JSON.stringify({
           changes: jsonOutput,
           ...(warnings.length > 0 ? { warnings } : {}),
+          ...(openProposals.length > 0 ? { proposedUpdates: openProposals } : {}),
           ...(root ? { root } : {})
         }, null, 2));
         return;
@@ -244,6 +253,7 @@ export class ListCommand {
         console.log('');
         console.log(`Warning: ${describeNestedChange(finding)}`);
       }
+      printOpenProposals(openProposals);
       return;
     }
 
@@ -297,6 +307,26 @@ export class ListCommand {
     for (const spec of specs) {
       const padded = spec.id.padEnd(nameWidth);
       console.log(`${padding}${padded}     requirements ${spec.requirementCount}`);
+    }
+  }
+}
+
+/**
+ * A change can be finished and archived while a spec another root owns still
+ * does not say what it proposed. Listing those here means nobody has to
+ * remember them.
+ */
+function printOpenProposals(open: OpenProposal[]): void {
+  if (open.length === 0) return;
+  console.log('');
+  console.log('Still proposed to specs another root owns. Those specs do not say this, and nothing in this repo applies it:');
+  for (const { change, archived, updates } of open) {
+    for (const update of updates) {
+      const what = update.unavailable
+        ? 'not compared'
+        : update.requirements.filter((r) => r.finding !== 'in_spec').map((r) => r.name).join(', ');
+      console.log(`  ${update.spec} in ${update.reference}: ${what}`);
+      console.log(`    ${archived ? 'archive/' : ''}${change}/${update.file}`);
     }
   }
 }

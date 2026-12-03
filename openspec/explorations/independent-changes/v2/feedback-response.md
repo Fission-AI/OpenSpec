@@ -1,5 +1,7 @@
 # Response to the review of the first prototype
 
+> **Superseded.** This is the second version of the exploration (commit `c16bae51`). The current proposal is [../README.md](../README.md) and the current decisions are in [../decisions.md](../decisions.md). Where this page and those disagree, those are right. Links to scenario outputs resolve to files that were recaptured for the third version; the outputs this page describes are in Git at `c16bae51`.
+
 The first version of [#2346](https://github.com/Fission-AI/OpenSpec/pull/2346) is commit `3a93d032`. This page answers each area of the review. Each section says what was raised, what I checked, what I decided, and what is still open.
 
 The short version: most of the first prototype is gone. What stayed is the one discovery the review asked to keep.
@@ -20,7 +22,7 @@ Evidence paths are relative to this folder. `v1/` holds everything from the firs
 
 **Raised.** Keep this, and say clearly what it does and does not replace.
 
-**Checked.** Every scenario script and agent run compares the shared spec repo before and after. Planning, `status`, `validate`, `instructions` and `archive` on the developer's side never write there, including with the checkout made read-only ([s3](evidence/scenarios/s3-environments.txt)).
+**Checked.** Every scenario script and agent run compares the shared spec repo before and after. Planning, `status`, `validate`, `instructions` and `archive` on the developer's side never write there, including with the checkout made read-only ([s3](../evidence/scenarios/s3-environments.txt)).
 
 **Decided.** Kept, and it is now the whole model: the change carries the proposal, and the owner's side is ordinary work in the owner's repo.
 
@@ -30,7 +32,7 @@ Evidence paths are relative to this folder. `v1/` holds everything from the firs
 
 **Raised.** The first prototype called an update `accepted` when a local checkout's spec matched it. That is not acceptance.
 
-**Checked.** Three reproductions against the first prototype ([p2](evidence/v1/p2-accepted-without-review.txt)):
+**Checked.** Three reproductions against the first prototype ([p2](../evidence/v1/p2-accepted-without-review.txt)):
 
 1. An owner runs `sync` in the registered checkout and commits nothing. The developer's `status` says `accepted`.
 2. The owners reject the update and revert the file. `status` says `pending` again, as if nobody had looked.
@@ -53,7 +55,7 @@ auth in team-specs (written against a8a40a3)
 | Superseded | Nobody locally | Reads `changed` or `not in the spec`. Not claimed. |
 | Rejected | Nobody locally | Not claimed. |
 
-[s2](evidence/scenarios/s2-timing.txt) step 4 shows the same proposal reading `in the spec` on an unmerged branch and `not in the spec` on `main`.
+[s2](../evidence/scenarios/s2-timing.txt) step 4 shows the same proposal reading `in the spec` on an unmerged branch and `not in the spec` on `main`.
 
 **Words.** "Accept" and "accepted" are gone from the CLI. The finding words are `in the spec`, `not in the spec`, `changed in the spec since <revision>` and `does not fit the spec`.
 
@@ -63,9 +65,9 @@ auth in team-specs (written against a8a40a3)
 
 **Raised.** `archive` should not be held up while another team reviews a spec update, and `--skip-specs` should not be the only way out.
 
-**Checked.** In the first prototype a finished, merged change could not be archived until the shared spec matched ([p3](evidence/v1/p3-finished-but-cannot-archive.txt)). `--skip-specs` worked, and read as dropping the proposal.
+**Checked.** In the first prototype a finished, merged change could not be archived until the shared spec matched ([p3](../evidence/v1/p3-finished-but-cannot-archive.txt)). `--skip-specs` worked, and read as dropping the proposal.
 
-**Decided.** `archive` never blocks on a delta for another root. It applies the change's own deltas as before, then prints what is still open and where it is kept ([s2](evidence/scenarios/s2-timing.txt) step 5):
+**Decided.** `archive` never blocks on a delta for another root. It applies the change's own deltas as before, then prints what is still open and where it is kept ([s2](../evidence/scenarios/s2-timing.txt) step 5):
 
 ```text
 This change still proposes updates that are not in the specs they are for:
@@ -91,7 +93,7 @@ They are kept with the change in openspec/changes/archive/2026-12-03-shorter-ses
 | Edited copy of the whole spec | 3 | 3 of 3 | Agents noted that taking the file as given would have reverted 7 days and dropped SSO. |
 | Prose description | 2 | 2 of 2 | The two agents wrote different normative text. One applied "remember me" to SSO sessions, one did not. |
 
-Ten of the eleven moved the proposal across with ordinary Git. One found the first prototype's `openspec sync`, which was still in the lab build, and it wrote 30 days over the merged 7 with no warning. The agent put 7 back by hand. Transcripts are in [evidence/agents/](evidence/agents/) (`r1-*`).
+Ten of the eleven moved the proposal across with ordinary Git. One found the first prototype's `openspec sync`, which was still in the lab build, and it wrote 30 days over the merged 7 with no warning. The agent put 7 back by hand. Transcripts are in [evidence/agents/](../evidence/agents/) (`r1-*`).
 
 **Decided.** Keep the delta, and treat it as one case of a simpler shape:
 
@@ -109,7 +111,7 @@ The delta is the content format every root already reads, so adopting a proposal
 
 **Raised.** The base was recorded late, by read commands, in a separate file. Walk the failure cases.
 
-**Checked.** The late base is a real defect. In [p1](evidence/v1/p1-baseline-recorded-late.txt) the spec moved between planning and the first `status`. The first prototype recorded the moved spec as the base, called the update `pending`, and `sync` replaced an accepted 7 days with 30.
+**Checked.** The late base is a real defect. In [p1](../evidence/v1/p1-baseline-recorded-late.txt) the spec moved between planning and the first `status`. The first prototype recorded the moved spec as the base, called the update `pending`, and `sync` replaced an accepted 7 days with 30.
 
 **Decided.** The base is one line at the top of the delta:
 
@@ -127,7 +129,7 @@ The delta is the content format every root already reads, so adopting a proposal
 | Another modification added to the change | It sits in the same delta under the same line. Nothing to regenerate. |
 | Owner has uncommitted changes | The report says `with uncommitted changes`. |
 | Another machine | The line travels with the change. The comparison needs that revision in the local checkout. |
-| Shallow clone | `Revision 0505b83 is not in your checkout of team-specs (not fetched, or a shallow clone)`. Nothing is guessed. ([s3](evidence/scenarios/s3-environments.txt) step 2) |
+| Shallow clone | `Revision 0505b83 is not in your checkout of team-specs (not fetched, or a shallow clone)`. Nothing is guessed. ([s3](../evidence/scenarios/s3-environments.txt) step 2) |
 | Concurrent processes | Nothing is written, so nothing can collide. |
 | Spec moves between reading it and asking for the revision | Not detected. See below. |
 
@@ -137,7 +139,7 @@ The delta is the content format every root already reads, so adopting a proposal
 
 **Open.**
 
-- **The read-then-ask race.** If an agent reads the spec, the spec moves, and the agent then asks for the revision, the line names the newer revision and the report cannot tell ([s2](evidence/scenarios/s2-timing.txt) step 2). The owner's review still shows the real diff. A fix would be for `openspec show` to print the revision with the spec text.
+- **The read-then-ask race.** If an agent reads the spec, the spec moves, and the agent then asks for the revision, the line names the newer revision and the report cannot tell ([s2](../evidence/scenarios/s2-timing.txt) step 2). The owner's review still shows the real diff. A fix would be for `openspec show` to print the revision with the spec text.
 - **Sources with no revision.** A root that is not in Git has nothing to name. The report then compares with the current text only.
 - **Squashed or rewritten history.** A base revision that no longer exists reads like the shallow-clone case. TimZander's team hit this in #2033 and stores content hashes for that reason. Hashes can detect a change but cannot show it, so I kept revisions and accept the limit.
 - **[#2334](https://github.com/Fission-AI/OpenSpec/issues/2334) source links.** The first line is a link with a revision, in the smallest form that works today. If #2334 defines a link format, this line should become one of those and not a second scheme.
@@ -156,15 +158,15 @@ The delta is the content format every root already reads, so adopting a proposal
 4. Run `openspec status --change <name>`, which compares with the base revision in their own history.
 5. Review, archive, open a pull request, as for any change of their own.
 
-[s1](evidence/scenarios/s1-three-changes.txt) does this three times with `git fetch`, `git archive` and `mv`. The sync skill carries one paragraph telling an agent to do the same, and a Claude and a Codex session each followed it from the prompt "Review the proposed spec updates in this PR and prepare them for acceptance" (D3 in [experiments.md](experiments.md)).
+[s1](../evidence/scenarios/s1-three-changes.txt) does this three times with `git fetch`, `git archive` and `mv`. The sync skill carries one paragraph telling an agent to do the same, and a Claude and a Codex session each followed it from the prompt "Review the proposed spec updates in this PR and prepare them for acceptance" (D3 in [experiments.md](experiments.md)).
 
 | Where the proposal is | Works? |
 | --- | --- |
 | Local checkout or worktree | Yes. Copy the folder. |
 | Remote branch | Yes. Tested. |
 | Pull request | Yes, as its branch. `gh pr checkout` or `git fetch origin pull/N/head` are ordinary Git. Not run against a real host. |
-| Archived change | Yes. The delta is kept in the archive folder ([s2](evidence/scenarios/s2-timing.txt) step 5). |
-| Revised change | Yes. Fetch again. The first line shows which revision the new version was written against ([s1](evidence/scenarios/s1-three-changes.txt) step 5). |
+| Archived change | Yes. The delta is kept in the archive folder ([s2](../evidence/scenarios/s2-timing.txt) step 5). |
+| Revised change | Yes. Fetch again. The first line shows which revision the new version was written against ([s1](../evidence/scenarios/s1-three-changes.txt) step 5). |
 | Owner with read-only access to the code repo | Yes. Reading is all they need. |
 
 **Open.** Nothing tells the owners a proposal exists. That is the pull request's job today (a reviewer request, a CODEOWNERS rule on `openspec/changes/**/specs/@team-specs/`). I did not build a notification.
@@ -183,7 +185,7 @@ references:
     path: ../../packages/platform
 ```
 
-The report code takes a root path and never asks how it was found. A path reference uses no registry and no store metadata. [s4](evidence/scenarios/s4-monorepo.txt) runs the full flow with two `openspec/` folders in one repository, in one pull request.
+The report code takes a root path and never asks how it was found. A path reference uses no registry and no store metadata. [s4](../evidence/scenarios/s4-monorepo.txt) runs the full flow with two `openspec/` folders in one repository, in one pull request.
 
 The owner's side needs no identity at all, because the owner moves the delta into their own `specs/` folder by hand.
 
@@ -193,7 +195,7 @@ The owner's side needs no identity at all, because the owner moves the delta int
 
 **Raised.** When the change is archived in the code repo, how does someone in the spec repo find out why a requirement changed?
 
-**Checked.** Because the owner adopts the proposal as a change in their own root, the owner's repo gets its own archived change: proposal, delta, and a line saying where it came from. [s1](evidence/scenarios/s1-three-changes.txt) step 7:
+**Checked.** Because the owner adopts the proposal as a change in their own root, the owner's repo gets its own archived change: proposal, delta, and a line saying where it came from. [s1](../evidence/scenarios/s1-three-changes.txt) step 7:
 
 ```text
 $ git log --oneline -S"7 days of inactivity." -- openspec/specs/auth/spec.md
@@ -250,11 +252,11 @@ What this work does change for #2336:
 | Late baselines | Removed with the base file. |
 | False acceptance | Removed with the states. |
 | Partial reapply | No apply step exists outside the owner's ordinary `archive`. |
-| Concurrent acceptance | Two owners adopting two proposals is two branches in one repo. Git handles it. Each adopted change shows `changed` if the other merged first ([s1](evidence/scenarios/s1-three-changes.txt) step 4). |
-| Older CLIs | Measured with 1.13.2 ([x2](evidence/scenarios/x2-released-cli.txt)). A delta that modifies a requirement: `archive` aborts. A delta that only adds: `archive` creates a stray `openspec/specs/@team-specs/auth/spec.md` in the code repo. The shared repo is never touched. |
+| Concurrent acceptance | Two owners adopting two proposals is two branches in one repo. Git handles it. Each adopted change shows `changed` if the other merged first ([s1](../evidence/scenarios/s1-three-changes.txt) step 4). |
+| Older CLIs | Measured with 1.13.2 ([x2](../evidence/scenarios/x2-released-cli.txt)). A delta that modifies a requirement: `archive` aborts. A delta that only adds: `archive` creates a stray `openspec/specs/@team-specs/auth/spec.md` in the code repo. The shared repo is never touched. |
 | Unavailable source treated as validated | `validate` warns `Not checked against team-specs` and exits 0. The report says `not compared`. |
 | Reuse of the merge engine | The report uses only the delta parser. The engine runs where it always did: the owner's own `archive`. |
-| Behavior change for people who do not use this | [s5](evidence/scenarios/s5-repo-local.txt) run on this branch and on `main` gives identical output. |
+| Behavior change for people who do not use this | [s5](../evidence/scenarios/s5-repo-local.txt) run on this branch and on `main` gives identical output. |
 | Read commands writing tracked files | None do. Tests compare the change folder and the shared repo before and after. |
 | Instructions that depend on a special command | The skills name no new command. Guidance is three short paragraphs: plan beside the code, leave `@<name>` deltas alone, and how an owner adopts one. |
 

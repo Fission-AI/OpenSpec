@@ -49,35 +49,6 @@ export interface SpecUpdate {
   targetRoot: string;
   target: string;
   exists: boolean;
-  /** Capability id inside the owning root: `id` without its `@<ref>/` prefix. */
-  capability: string;
-}
-
-/** A delta under `specs/@<ref>/` is aimed at a referenced root's spec, not this root's. */
-export const REFERENCED_DELTA_PREFIX = '@';
-
-export interface DeltaTarget {
-  /** Reference id, or null when the delta is aimed at the change's own root. */
-  ref: string | null;
-  /** Capability id inside the owning root. Empty when `@<ref>` has nothing after it. */
-  capability: string;
-}
-
-export function parseDeltaTarget(deltaId: string): DeltaTarget {
-  if (!deltaId.startsWith(REFERENCED_DELTA_PREFIX)) {
-    return { ref: null, capability: deltaId };
-  }
-  const [first, ...rest] = deltaId.split('/');
-  return { ref: first.slice(REFERENCED_DELTA_PREFIX.length), capability: rest.join('/') };
-}
-
-export interface FindSpecUpdatesOptions {
-  /**
-   * Specs directories of referenced roots, by reference id. A delta under
-   * `specs/@<id>/` maps into the matching directory. Without an entry the delta
-   * is left out: it is never applied to the change's own root.
-   */
-  referencedSpecsDirs?: ReadonlyMap<string, string>;
 }
 
 function isLexicallyWithin(allowedDirectory: string, targetPath: string): boolean {
@@ -148,11 +119,7 @@ function assertTrustedSpecPath(root: string, specPath: string): void {
 /**
  * Find all delta spec files that need to be applied from a change.
  */
-export async function findSpecUpdates(
-  changeDir: string,
-  mainSpecsDir: string,
-  options: FindSpecUpdatesOptions = {}
-): Promise<SpecUpdate[]> {
+export async function findSpecUpdates(changeDir: string, mainSpecsDir: string): Promise<SpecUpdate[]> {
   const updates: SpecUpdate[] = [];
   const changeSpecsDir = path.join(changeDir, 'specs');
 
@@ -162,19 +129,15 @@ export async function findSpecUpdates(
   const discovered = await discoverSpecFiles(changeSpecsDir);
 
   for (const { id, specFile } of discovered) {
-    const { ref, capability } = parseDeltaTarget(id);
-    const specsDir = ref === null ? mainSpecsDir : options.referencedSpecsDirs?.get(ref);
-    if (specsDir === undefined || capability === '') continue;
-
-    const targetFile = path.join(specsDir, ...capability.split('/'), 'spec.md');
+    const targetFile = path.join(mainSpecsDir, ...id.split('/'), 'spec.md');
     const source = resolveTrustedSpecPath(changeSpecsDir, specFile);
     // Main specs always live at `<project root>/openspec/specs`, so the
     // project root is the grandparent - a linked capability directory may not
     // leave it.
     const target = resolveTrustedSpecPath(
-      specsDir,
+      mainSpecsDir,
       targetFile,
-      path.dirname(path.dirname(specsDir))
+      path.dirname(path.dirname(mainSpecsDir))
     );
 
     // Check if target exists
@@ -193,7 +156,6 @@ export async function findSpecUpdates(
       targetRoot: target.root,
       target: target.file,
       exists,
-      capability,
     });
   }
 
@@ -460,12 +422,12 @@ export async function buildUpdatedSpec(
       );
     }
     isNewSpec = true;
-    targetContent = buildSpecSkeleton(update.capability, changeName, deltaPurpose);
+    targetContent = buildSpecSkeleton(specName, changeName, deltaPurpose);
     const overview = deltaPurpose ? readableOverview(targetContent, specName) : null;
     if (deltaPurpose && !overview) {
       // Keep the placeholder rather than turning this into a failure: these
       // deltas archived cleanly before the Purpose carry-over existed.
-      targetContent = buildSpecSkeleton(update.capability, changeName);
+      targetContent = buildSpecSkeleton(specName, changeName);
       warn(
         `${specName} - delta Purpose ignored (it would leave the new spec unreadable); wrote the placeholder Purpose instead.`
       );

@@ -483,9 +483,10 @@ program
       if (options?.specs && (options.archived || options.all)) {
         throw new Error('--archived and --all can only be used when listing changes.');
       }
-      const [{ resolveRootForCommand, toRootOutput }, { ListCommand }] = await Promise.all([
+      const [{ resolveRootForCommand, toRootOutput }, { ListCommand }, { findOpenProposals }] = await Promise.all([
         import('../core/root-selection.js'),
         import('../core/list.js'),
+        import('../core/proposed-updates.js'),
       ]);
       const root = await resolveRootForCommand(options ?? {}, {
         json: options?.json,
@@ -505,6 +506,7 @@ program
         json: options?.json,
         archived: options?.archived,
         all: options?.all,
+        ...(mode === 'changes' ? { openProposals: await findOpenProposals(root) } : {}),
         ...(options?.json ? { root: toRootOutput(root) } : {}),
       });
     } catch (error) {

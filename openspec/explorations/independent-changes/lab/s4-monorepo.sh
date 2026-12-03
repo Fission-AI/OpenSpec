@@ -28,10 +28,10 @@ cd apps/web
 openspec new change shorter-sessions >/dev/null 2>&1
 say "2. Instructions tell the agent where the delta goes and how to start it."
 echo '$ openspec instructions specs --change shorter-sessions   (the referenced roots block)'
-openspec instructions specs --change shorter-sessions 2>/dev/null | sed -n '/<referenced_stores>/,/<\/referenced_stores>/p' | sed "s#$LAB#<lab>#g" | cut -c1-330
-c=openspec/changes/shorter-sessions; mkdir -p $c/specs/@platform/auth
-cat > $c/specs/@platform/auth/spec.md <<D
-<!-- Proposed update to the auth spec in platform, written against platform@$(git rev-parse HEAD) -->
+openspec instructions specs --change shorter-sessions 2>/dev/null | sed -n '/^<referenced_stores>/,/^<\/referenced_stores>/p' | sed "s#$LAB#<lab>#g" | cut -c1-700
+c=openspec/changes/shorter-sessions; mkdir -p $c/spec-updates/platform/auth
+cat > $c/spec-updates/platform/auth/spec.md <<D
+<!-- Proposed update to openspec/specs/auth/spec.md in platform, written against revision $(git rev-parse HEAD) -->
 
 ## MODIFIED Requirements
 
@@ -49,7 +49,7 @@ report shorter-sessions; run openspec validate shorter-sessions
 say "3. The platform owners take it up in packages/platform. Same repository, so it can be the same pull request."
 cd "$LAB/shop/packages/platform"
 mkdir -p openspec/changes && cp -R ../../apps/web/openspec/changes/shorter-sessions openspec/changes/
-c=openspec/changes/shorter-sessions; mv $c/specs/@platform/auth $c/specs/auth; rmdir $c/specs/@platform
+c=openspec/changes/shorter-sessions; mkdir -p $c/specs; mv $c/spec-updates/platform/auth $c/specs/auth; rm -r $c/spec-updates
 printf '\nSource: apps/web/openspec/changes/shorter-sessions\n' >> $c/proposal.md
 report shorter-sessions
 run openspec archive shorter-sessions --yes

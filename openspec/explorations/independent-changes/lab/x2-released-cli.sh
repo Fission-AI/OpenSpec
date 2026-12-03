@@ -27,13 +27,24 @@ The system SHALL let a user sign in through their organization's SAML identity p
 - **THEN** the system redirects them to their identity provider
 D
 cd "$LAB/web-app"
+# A change with a delta for this repo's own spec and a proposed update for team-specs.
+mkdir -p openspec/specs/session-ui && printf '# session-ui Specification\n\n## Purpose\nHow the web app shows session state to a signed-in user.\n\n## Requirements\n\n### Requirement: Expiry warning\nThe system SHALL warn a user one day before their session expires.\n\n#### Scenario: Warning shown\n- **WHEN** a session has one day left\n- **THEN** the app shows a warning\n' > openspec/specs/session-ui/spec.md
+cp -R openspec/changes/shorter-sessions openspec/changes/mixed
+mkdir -p openspec/changes/mixed/specs/session-ui && printf '## MODIFIED Requirements\n\n### Requirement: Expiry warning\nThe system SHALL warn a user two days before their session expires.\n\n#### Scenario: Warning shown\n- **WHEN** a session has two days left\n- **THEN** the app shows a warning\n' > openspec/changes/mixed/specs/session-ui/spec.md
 sed -i.bak 's/- \[ \]/- [x]/' openspec/changes/*/tasks.md; rm openspec/changes/*/tasks.md.bak
+git add -A; git commit -qm "Three changes"
 run old --version
-say "A delta that modifies a requirement"
+say "A change with only a proposed update for another root, one that modifies a requirement"
 run old validate shorter-sessions
+run old status --change shorter-sessions
 run old archive shorter-sessions --yes
-say "A delta that only adds a requirement"
-run old validate add-sso
+say "A change with only a proposed update for another root, one that adds a requirement"
 run old archive add-sso --yes
+say "A change with a local delta and a proposed update"
+run old validate mixed
+run old archive mixed --yes
+say "What the released CLI wrote"
+run git status --short openspec/specs
 run find openspec/specs -type f
+run find openspec/changes/archive -path '*spec-updates*' -type f
 run git -C "$LAB/team-specs" status --short

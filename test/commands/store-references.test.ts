@@ -67,8 +67,10 @@ describe('store references in instructions (3.1)', { timeout: 30_000 }, () => {
         specs: [{ id: 'billing', summary: 'Usage-based invoicing.' }],
         fetch: 'openspec show <spec-id> --type spec --store team-context',
         propose:
-          'keep the change in this repo and write its delta at specs/@team-context/<spec-id>/spec.md. ' +
-          "Do not create the change in team-context, restate the spec locally, or edit files in team-context.",
+          "keep the change in this repo and write the update as a delta inside the change's own folder, beside its proposal.md, at spec-updates/team-context/<spec-id>/spec.md " +
+          "(not under specs/, which is only for this repo's own specs). " +
+          'team-context has no Git history here, so the file cannot say which revision it was written against. ' +
+          'Do not create the change in team-context, restate the spec locally, or edit files in team-context.',
         status: [],
       },
     ]);

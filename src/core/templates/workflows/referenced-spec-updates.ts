@@ -1,22 +1,22 @@
 /**
- * Shared guidance for deltas that are for a spec another root owns.
+ * Shared guidance for a change's proposed updates to specs another root owns.
  *
  * Interpolated into the workflows that read or merge delta specs, so none of
- * them merges a `specs/@<name>/` delta into the wrong root. What the owning
- * spec currently says comes from `openspec status`; this only says whose the
- * delta is.
+ * them merges a file under `spec-updates/` into the wrong root. What the
+ * owning spec currently says comes from `openspec status`; this only says
+ * whose the file is.
  */
-export const REFERENCED_SPEC_UPDATES_GUIDANCE = `**Deltas for specs another root owns:** A delta under \`specs/@<name>/\` proposes an update to a spec that root owns. Leave it in the change. Never merge it into this root's specs, and never edit the other root's files from here. \`openspec status --change "<name>"\` shows what that spec says now and whether it changed since the delta was written.`;
+export const REFERENCED_SPEC_UPDATES_GUIDANCE = `**Updates proposed to specs another root owns:** A file under the change's \`spec-updates/<name>/\` folder proposes an update to a spec that root owns. Leave it in the change. Never merge it into this root's specs, and never edit the other root's files from here. \`openspec status --change "<name>"\` shows what that spec says now and whether it changed since the file was written.`;
 
 /**
  * The owning side: the change was written in another repository and this root
  * owns the spec it proposes to update. Only the sync workflow needs it.
  */
-export const ADOPT_PROPOSED_UPDATE_GUIDANCE = `If the change is from another repository (a path, branch or pull request) and has deltas under \`specs/@<name>/\` for this root, adopt it as a change here first: create a change with the same name, copy its proposal, and copy each of those deltas to \`specs/<capability-path>/spec.md\`. Add a line to the proposal saying where it came from. Keep the first line of each delta: it names the revision of this repository the delta was written against. Then run \`openspec status --change "<name>"\`, which shows the requirements that changed since that revision. Say what changed and settle it with the user before you sync anything.`;
+export const TAKE_UP_PROPOSED_UPDATE_GUIDANCE = `If the change is from another repository (a path, branch or pull request) and has files under \`spec-updates/\`, take up only the ones written for this repository: the first line of each names a spec path and a revision, and \`git cat-file -e <revision>\` succeeds only where that revision exists. For each one, run \`git diff <revision> HEAD -- <spec path>\` and tell the user what changed in the spec since the update was written, before you edit anything. Then either edit the spec directly on a branch, or, when the update needs decisions or tasks of its own here, create a change and copy the file to its \`specs/<capability-path>/spec.md\` with its first line kept. Say in the commit or pull request which change it came from (repository, change name, commit), and say what you left out or altered.`;
 
 /**
  * Where a new change goes when the behavior it changes is described by a
  * referenced root's spec. Without this an agent may plan inside the store,
  * because that is where the spec lives.
  */
-export const PLAN_BESIDE_CODE_GUIDANCE = `**Specs a referenced root owns:** A store or folder listed under \`references:\` in this project's \`openspec/config.yaml\` is context to read, not where the change goes. Create the change in this project even when it changes behavior one of those specs describes. \`openspec instructions\` says where its delta for that spec goes.`;
+export const PLAN_BESIDE_CODE_GUIDANCE = `**Specs a referenced root owns:** A store or folder listed under \`references:\` in this project's \`openspec/config.yaml\` is context to read, not where the change goes. Create the change in this project even when it changes behavior one of those specs describes. \`openspec instructions\` says how the change proposes its update to that spec.`;

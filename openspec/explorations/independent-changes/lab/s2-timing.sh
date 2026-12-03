@@ -13,7 +13,7 @@ cd "$LAB/web-app"
 READ="$(git -C "$LAB/team-specs" rev-parse HEAD)"
 owner_changes_expiry
 NO_BASE=1 write_change "$LAB/web-app" shorter-sessions <<'D'
-<!-- Proposed update to the auth spec in team-specs, written against team-specs@READ -->
+<!-- Proposed update to openspec/specs/auth/spec.md in team-specs, written against revision READ -->
 
 ## MODIFIED Requirements
 
@@ -24,12 +24,12 @@ The system SHALL expire a session after 7 days of inactivity.
 - **WHEN** a session has been idle for 7 days
 - **THEN** the system requires the user to sign in again
 D
-sed -i.bak "s/@READ/@$READ/" openspec/changes/shorter-sessions/specs/@team-specs/auth/spec.md; rm openspec/changes/shorter-sessions/specs/@team-specs/auth/spec.md.bak
+sed -i.bak "s/revision READ/revision $READ/" openspec/changes/shorter-sessions/spec-updates/team-specs/auth/spec.md; rm openspec/changes/shorter-sessions/spec-updates/team-specs/auth/spec.md.bak
 report shorter-sessions
 
 say "2. The limit of this: the agent reads the spec, the spec moves, and only then does the agent ask for the revision. The line names the newer revision, so the report cannot tell."
-f=openspec/changes/shorter-sessions/specs/@team-specs/auth/spec.md
-sed -i.bak "1s/@[0-9a-f]\{40\}/@$(git -C "$LAB/team-specs" rev-parse HEAD)/" "$f"; rm "$f.bak"
+f=openspec/changes/shorter-sessions/spec-updates/team-specs/auth/spec.md
+sed -i.bak "1s/revision [0-9a-f]\{40\}/revision $(git -C "$LAB/team-specs" rev-parse HEAD)/" "$f"; rm "$f.bak"
 report shorter-sessions
 echo "(The delta was written from the 30-day text but claims the 14-day revision. A reviewer still sees 14 becoming 7 in the owner's diff. The instructions print the revision beside the spec listing so both are read in one step.)"
 

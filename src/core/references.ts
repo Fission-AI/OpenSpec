@@ -35,7 +35,7 @@ export interface ReferenceIndexEntry {
   root?: string;
   specs?: ReferenceSpecEntry[];
   fetch?: string;
-  /** Where a change writes a delta that proposes an update to one of this store's specs. */
+  /** How a change proposes an update to one of this store's specs. */
   propose?: string;
   status: StoreDiagnostic[];
 }
@@ -195,24 +195,29 @@ export function fetchRecipe(storeId: string): string {
 }
 
 /**
- * The first line of a delta for a spec another root owns. It tells a reader
- * who only has this file what it is, and names the revision it was written
- * against so anyone with the owning repo can see what changed since.
+ * The first line of a proposed update to a spec another root owns. It tells a
+ * reader who only has this file which document it is for, and names the
+ * revision it was written against so anyone with the owning repo can see what
+ * changed since.
  */
 export function baseLine(reference: string, spec: string, revision: string): string {
-  return `<!-- Proposed update to the ${spec} spec in ${reference}, written against ${reference}@${revision} -->`;
+  return `<!-- Proposed update to openspec/specs/${spec}/spec.md in ${reference}, written against revision ${revision} -->`;
 }
 
 /**
- * A change never edits a referenced root. It proposes: the delta sits in the
- * change, under a folder that names the root, and says which revision of the
- * root it was written against.
+ * A change never edits a referenced root. It proposes: the update sits in the
+ * change, in a folder that names the root, and says which revision of the
+ * root it was written against. The read command is pinned to that same
+ * revision, so the text the update was written from and the revision it
+ * records cannot drift apart.
  */
-export function proposeRecipe(id: string, revision?: string): string {
-  const where = `keep the change in this repo and write its delta at specs/@${id}/<spec-id>/spec.md`;
+export function proposeRecipe(id: string, root: string, revision?: string): string {
+  const where =
+    `keep the change in this repo and write the update as a delta inside the change's own folder, beside its proposal.md, at spec-updates/${id}/<spec-id>/spec.md ` +
+    `(not under specs/, which is only for this repo's own specs)`;
   const base = revision
-    ? `, starting with the line \`${baseLine(id, '<spec-id>', revision)}\` (${revision} is what ${id} has checked out now, so read the spec now)`
-    : '';
+    ? `. Read the spec with \`git -C ${root} show ${revision}:./openspec/specs/<spec-id>/spec.md\` and start the file with the line \`${baseLine(id, '<spec-id>', revision)}\``
+    : `. ${id} has no Git history here, so the file cannot say which revision it was written against`;
   return `${where}${base}. Do not create the change in ${id}, restate the spec locally, or edit files in ${id}.`;
 }
 
@@ -546,7 +551,7 @@ export async function assembleReferenceIndex(
         declaredPath === undefined
           ? fetchRecipe(id)
           : `read ${path.join(canonicalRoot, 'openspec', 'specs', '<spec-id>', 'spec.md')}`,
-      propose: proposeRecipe(id, (await describeCheckout(canonicalRoot)).revision),
+      propose: proposeRecipe(id, canonicalRoot, (await describeCheckout(canonicalRoot)).revision),
       status: [],
     };
 

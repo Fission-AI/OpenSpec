@@ -9,7 +9,7 @@
 # team-specs and NO checkout of web-app: the proposal reaches them as a branch
 # on web-app's remote.
 REPR="${1:?delta, copy or prose}"
-. "$(dirname "$0")/lib.sh"
+. "$(dirname "$0")/../lib.sh"
 make_store; make_app
 BASE="$(git -C "$LAB/team-specs" rev-parse HEAD)"
 git init -q --bare "$LAB/origin/web-app.git"

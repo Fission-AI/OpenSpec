@@ -1,6 +1,8 @@
 # Findings and decisions
 
-Research notes behind [README.md](README.md). Experiments are in [experiments.md](experiments.md). The first version of this page is [v1/findings.md](v1/findings.md).
+> **Superseded.** This is the second version of the exploration (commit `c16bae51`). The current proposal is [../README.md](../README.md) and the current decisions are in [../decisions.md](../decisions.md). Where this page and those disagree, those are right. Links to scenario outputs resolve to files that were recaptured for the third version; the outputs this page describes are in Git at `c16bae51`.
+
+Research notes behind [README.md](README.md). Experiments are in [experiments.md](experiments.md). The first version of this page is [v1/findings.md](../v1/findings.md).
 
 ## What a change needs from the spec repo
 
@@ -24,10 +26,10 @@ This table is from the first round and still holds. It is the one finding the re
 | Git patches conflict on independent additions (E2) | **Holds** | |
 | Guidance in CLI output reaches agents, guidance only in skills may not (E5, E7) | **Holds** | The base line and the report are both printed by the CLI. |
 | Store the planning base as text in `.openspec-base.yaml` | **Superseded** | A revision in the delta's first line. Text comes from Git history. |
-| Record the base on the first `status` or `validate` | **Wrong** | It recorded a spec that had already moved ([p1](evidence/v1/p1-baseline-recorded-late.txt)). |
-| Compute `accepted` from the local checkout | **Wrong** | Uncommitted, rejected and superseded updates all misread ([p2](evidence/v1/p2-accepted-without-review.txt)). |
+| Record the base on the first `status` or `validate` | **Wrong** | It recorded a spec that had already moved ([p1](../evidence/v1/p1-baseline-recorded-late.txt)). |
+| Compute `accepted` from the local checkout | **Wrong** | Uncommitted, rejected and superseded updates all misread ([p2](../evidence/v1/p2-accepted-without-review.txt)). |
 | The owner pulls with `openspec sync <path>` | **Superseded** | The owner adopts the proposal as their own change. No command. |
-| `archive` waits until shared updates are accepted | **Wrong** | Finished work could not be archived ([p3](evidence/v1/p3-finished-but-cannot-archive.txt)). |
+| `archive` waits until shared updates are accepted | **Wrong** | Finished work could not be archived ([p3](../evidence/v1/p3-finished-but-cannot-archive.txt)). |
 | The same guard for same-root changes | **Superseded** | Repo-local behavior is untouched. A local delta gets the report only if it carries the first line. |
 | Stop #2336, #2342 and #2343 | **Too strong** | They still serve teams that plan in the store. |
 | "Accepted earlier" from `git log -S` | **Superseded** | Nothing claims acceptance, so nothing needs it. |
@@ -79,7 +81,7 @@ Two placements changed in this round (D1 and D2 in [experiments.md](experiments.
 | Writable planning checkout per change, for changes beside the code | The change never writes there | Table at the top, s3 |
 | `openspec sync` from a path | Needs a shared filesystem. Second meaning for a name others want. | R1, [#1683](https://github.com/Fission-AI/OpenSpec/issues/1683) |
 | `archive --to <root>` | Writes into a checkout the developer does not own | #2334, #2343 sandbox result |
-| Git patches | Conflict on independent additions | [x1](evidence/scenarios/x1-git-patch-alternative.txt) |
+| Git patches | Conflict on independent additions | [x1](../evidence/scenarios/x1-git-patch-alternative.txt) |
 | Edited copy of the whole spec | Taking it as given reverts everything merged since. Works only with a base and a careful reader. | R1 |
 | Prose description only | Two agents wrote two different requirements from the same prose | R1 |
 | Stored acceptance state | Wrong the moment anyone merges by hand or reverts | p2 |

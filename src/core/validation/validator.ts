@@ -5,7 +5,7 @@ import { SpecSchema, ChangeSchema, Spec, Change } from '../schemas/index.js';
 import { MarkdownParser } from '../parsers/markdown-parser.js';
 import { ChangeParser } from '../parsers/change-parser.js';
 import { ValidationReport, ValidationIssue, ValidationLevel } from './types.js';
-import { findSpecUpdates, buildUpdatedSpec, parseDeltaTarget } from '../specs-apply.js';
+import { findSpecUpdates, buildUpdatedSpec } from '../specs-apply.js';
 import {
   MIN_PURPOSE_LENGTH,
   MAX_REQUIREMENT_TEXT_LENGTH,
@@ -44,6 +44,7 @@ import {
   resolveSchemaForChange,
 } from '../../utils/change-metadata.js';
 import { resolveTaskFilesForChange } from '../../utils/task-progress.js';
+import { hasProposedUpdates } from '../../utils/proposed-updates-dir.js';
 import { findTaskNumberingIssues } from './task-numbering.js';
 import { findMissingTaskCheckboxIssues } from './task-checkboxes.js';
 import { findPurposePlaceholderIssue } from './purpose-placeholder.js';
@@ -130,7 +131,7 @@ export class Validator {
         // conflict is validateChangeDeltaSpecs's job, and every caller of
         // this proposal-level pass (archive's non-blocking warnings) pairs
         // it with that gate.
-        if (marker.declared) {
+        if (marker.declared || hasProposedUpdates(changeDir)) {
           zodIssues = zodIssues.filter(
             issue => !issue.message.startsWith(VALIDATION_MESSAGES.CHANGE_NO_DELTAS)
           );
@@ -178,14 +179,15 @@ export class Validator {
       mainSpecsDir?: string;
       projectRoot?: string;
       /**
-       * Specs directories of referenced roots, by reference id. Deltas under
-       * `specs/@<id>/` are checked against the spec that root owns.
+       * Folder holding the delta files, when it is not the change's own
+       * `specs/`. Only the structural checks support it: do not combine it
+       * with `mainSpecsDir`.
        */
-      referencedSpecsDirs?: ReadonlyMap<string, string>;
+      deltasDir?: string;
     } = {}
   ): Promise<ValidationReport> {
     const issues: ValidationIssue[] = [];
-    const specsDir = path.join(changeDir, 'specs');
+    const specsDir = options.deltasDir ?? path.join(changeDir, 'specs');
     let totalDeltas = 0;
     let hasRootLevelSpec = false;
     const missingHeaderSpecs: string[] = [];
@@ -392,15 +394,10 @@ export class Validator {
         // Run archive's scenario-loss check (#1477) and MODIFIED length-growth
         // check (#2216) here too, so issues surface at validation time rather
         // than only after archive.
-        // A delta under specs/@<reference>/ is checked against the spec the
-        // referenced root owns, never against a same-named local spec.
-        const target = parseDeltaTarget(specId);
-        const owningSpecsDir =
-          target.ref === null ? options.mainSpecsDir : options.referencedSpecsDirs?.get(target.ref);
-        if (owningSpecsDir && target.capability !== '' && plan.modified.length > 0) {
+        if (options.mainSpecsDir && plan.modified.length > 0) {
           const mainSpecFile = path.join(
-            owningSpecsDir,
-            ...target.capability.split('/'),
+            options.mainSpecsDir,
+            ...specId.split('/'),
             'spec.md'
           );
           issues.push(
@@ -409,7 +406,7 @@ export class Validator {
               plan.renamed,
               mainSpecFile,
               entryPath,
-              owningSpecsDir
+              options.mainSpecsDir
             ))
           );
         }
@@ -486,7 +483,7 @@ export class Validator {
       // Keep structural errors and scenario loss in their existing diagnostics.
       if (options.mainSpecsDir) {
         issues.push(
-          ...(await this.findArchiveBlockers(changeDir, options.mainSpecsDir, options.referencedSpecsDirs, [
+          ...(await this.findArchiveBlockers(changeDir, options.mainSpecsDir, [
             ...issues.filter((issue) => issue.level === 'ERROR').map((issue) => issue.path),
             // Collected in the loop above but not turned into issues until
             // after this try block, so they are invisible to the filter. A
@@ -578,7 +575,7 @@ export class Validator {
     if (totalDeltas === 0 && !hasRootLevelSpec && unreadDeltaFiles.length === 0) {
       if (skipSpecs && !specsDirHasFiles) {
         issues.push({ level: 'INFO', path: 'file', message: VALIDATION_MESSAGES.CHANGE_SKIP_SPECS_ACCEPTED });
-      } else if (!skipSpecs) {
+      } else if (!skipSpecs && !hasProposedUpdates(changeDir)) {
         issues.push({ level: 'ERROR', path: 'file', message: this.enrichTopLevelError('change', VALIDATION_MESSAGES.CHANGE_NO_DELTAS) });
       }
     }
@@ -1013,7 +1010,6 @@ export class Validator {
   private async findArchiveBlockers(
     changeDir: string,
     mainSpecsDir: string,
-    referencedSpecsDirs: ReadonlyMap<string, string> | undefined,
     alreadyReportedPaths: string[]
   ): Promise<ValidationIssue[]> {
     const alreadyReported = new Set(alreadyReportedPaths);
@@ -1024,7 +1020,7 @@ export class Validator {
 
     let updates: Awaited<ReturnType<typeof findSpecUpdates>>;
     try {
-      updates = await findSpecUpdates(changeDir, mainSpecsDir, { referencedSpecsDirs });
+      updates = await findSpecUpdates(changeDir, mainSpecsDir);
     } catch (error) {
       // An incomplete advisory check must not discard the validation report.
       // Source discovery already ran above; archive retains its own path guards.

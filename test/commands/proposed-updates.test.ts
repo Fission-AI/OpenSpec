@@ -101,16 +101,16 @@ describe('proposed updates to specs another root owns', { timeout: 60_000 }, () 
   const cli = (args: string[], cwd = appRepo): Promise<RunCLIResult> => runCLI(args, { cwd, env });
   const changeDir = (name: string): string => path.join(appRepo, 'openspec', 'changes', name);
   const baseLine = (revision: string): string =>
-    `<!-- Proposed update to the auth spec in team-specs, written against team-specs@${revision} -->\n\n`;
+    `<!-- Proposed update to openspec/specs/auth/spec.md in team-specs, written against revision ${revision} -->\n\n`;
 
-  /** A change in the app repo with one delta. `base` is the revision its first line names, or null for none. */
+  /** A change in the app repo with one spec file at `target`. `base` is the revision its first line names, or null for none. */
   async function writeChange(
     name: string,
     delta: string,
-    { deltaId = '@team-specs/auth', base = git(storeRoot, 'rev-parse', 'HEAD') as string | null } = {}
+    { target = 'spec-updates/team-specs/auth', base = git(storeRoot, 'rev-parse', 'HEAD') as string | null } = {}
   ): Promise<void> {
     expect((await cli(['new', 'change', name, '--json'])).exitCode).toBe(0);
-    const dir = path.join(changeDir(name), 'specs', ...deltaId.split('/'));
+    const dir = path.join(changeDir(name), ...target.split('/'));
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'spec.md'), (base ? baseLine(base) : '') + delta);
     fs.writeFileSync(path.join(changeDir(name), 'tasks.md'), '## 1. Work\n- [x] 1.1 Done\n');
@@ -135,12 +135,15 @@ describe('proposed updates to specs another root owns', { timeout: 60_000 }, () 
     const change = snapshot(changeDir('add-sso'));
 
     const [update] = await proposedUpdates('add-sso');
-    expect(update).toMatchObject({ delta: '@team-specs/auth', reference: 'team-specs', spec: 'auth' });
+    expect(update).toMatchObject({ file: 'spec-updates/team-specs/auth/spec.md', reference: 'team-specs', spec: 'auth' });
     expect(update.base).toBe(git(storeRoot, 'rev-parse', 'HEAD'));
     expect(update.comparedWith).toMatchObject({ branch: 'main', revision: update.base });
     expect(findings(update)).toEqual({ 'Enterprise SSO login': 'not_in_spec' });
 
+    // A change that only proposes to another root needs no delta of its own.
     expect((await cli(['validate', 'add-sso'])).exitCode).toBe(0);
+    const status = JSON.parse((await cli(['status', '--change', 'add-sso', '--json'])).stdout);
+    expect(status.artifacts.find((artifact: any) => artifact.id === 'specs').status).toBe('done');
     const apply = await cli(['instructions', 'apply', '--change', 'add-sso', '--json']);
     expect(apply.exitCode).toBe(0);
     expect(JSON.parse(apply.stdout).instruction).not.toContain('Before implementing');
@@ -148,7 +151,7 @@ describe('proposed updates to specs another root owns', { timeout: 60_000 }, () 
     expect(snapshot(changeDir('add-sso'))).toEqual(change);
   });
 
-  it('says a requirement changed since the delta was written, and what else changed', async () => {
+  it('says a requirement changed since the update was written, and what else changed', async () => {
     await writeChange('remember-me', modifyExpiry('30 days of inactivity, or 90 days when remembered'));
     commitSpec(storeRoot, authSpec('7 days of inactivity', SSO), 'seven days and sso');
 
@@ -158,7 +161,7 @@ describe('proposed updates to specs another root owns', { timeout: 60_000 }, () 
 
     const validate = await cli(['validate', 'remember-me']);
     expect(validate.exitCode).toBe(0);
-    expect(validate.stdout + validate.stderr).toContain('"Session expiry" changed in team-specs since this delta was written');
+    expect(validate.stdout + validate.stderr).toContain('"Session expiry" changed in team-specs since this file was written');
 
     const apply = await cli(['instructions', 'apply', '--change', 'remember-me']);
     expect(apply.stdout).toContain('Session expiry: changed in the spec since');
@@ -190,7 +193,7 @@ describe('proposed updates to specs another root owns', { timeout: 60_000 }, () 
     expect(text).not.toMatch(/accepted/i);
   });
 
-  it('warns when a delta does not say what it was written against', async () => {
+  it('warns when a proposed update does not say what it was written against', async () => {
     await writeChange('shorter', modifyExpiry('7 days of inactivity'), { base: null });
 
     const [update] = await proposedUpdates('shorter');
@@ -201,12 +204,46 @@ describe('proposed updates to specs another root owns', { timeout: 60_000 }, () 
     expect(validate.stdout + validate.stderr).toContain('WARNING');
   });
 
-  it('says so when the base revision is not in the checkout history', async () => {
+  it('compares nothing when the revision is not in the checkout, as after a shallow clone or a repointed reference', async () => {
     await writeChange('shorter', modifyExpiry('7 days of inactivity'), { base: 'abcdef1234567' });
 
     const [update] = await proposedUpdates('shorter');
-    expect(update.baseReadable).toBe(false);
-    expect((await cli(['status', '--change', 'shorter'])).stdout).toContain('abcdef1');
+    expect(update.requirements).toEqual([]);
+    expect(update.unavailable).toContain('abcdef1');
+    expect(update.unavailable).toContain('not the repository this update was written for');
+    const validate = await cli(['validate', 'shorter']);
+    expect(validate.exitCode).toBe(0);
+    expect(validate.stdout + validate.stderr).toContain('Not compared');
+  });
+
+  it('does not read a same-named spec from a different repository the reference now points at', async () => {
+    await writeChange('shorter', modifyExpiry('7 days of inactivity'));
+    // The same folder now holds an unrelated repository that also has an auth spec.
+    fs.rmSync(path.join(storeRoot, '.git'), { recursive: true, force: true });
+    git(storeRoot, 'init', '-q', '-b', 'main');
+    commitSpec(storeRoot, authSpec('7 days of inactivity'), 'unrelated auth spec');
+
+    const [update] = await proposedUpdates('shorter');
+    expect(update.requirements).toEqual([]);
+    expect(update.unavailable).toContain('not the repository this update was written for');
+  });
+
+  it('says the spec was moved or removed instead of calling every requirement a mismatch', async () => {
+    await writeChange('shorter', modifyExpiry('7 days of inactivity'));
+    git(storeRoot, 'mv', 'openspec/specs/auth', 'openspec/specs/identity');
+    git(storeRoot, 'commit', '-q', '-m', 'rename auth to identity');
+
+    const [update] = await proposedUpdates('shorter');
+    expect(update.requirements).toEqual([]);
+    expect(update.unavailable).toContain('moved or removed');
+  });
+
+  it('applies the delta rules to a proposed update', async () => {
+    await writeChange('bad', '## ADDED Requirements\n\n### Requirement: No scenario\nThe system SHALL do something.\n');
+    const validate = await cli(['validate', 'bad', '--json']);
+    expect(validate.exitCode).not.toBe(0);
+    const issues = JSON.parse(validate.stdout).items[0].issues;
+    expect(issues.some((issue: any) => issue.level === 'ERROR' && issue.path.startsWith('spec-updates/team-specs/'))).toBe(true);
   });
 
   it('archives finished work while the proposal is still not in the spec', async () => {
@@ -220,11 +257,21 @@ describe('proposed updates to specs another root owns', { timeout: 60_000 }, () 
 
     const archiveRoot = path.join(appRepo, 'openspec', 'changes', 'archive');
     const [folder] = fs.readdirSync(archiveRoot);
-    expect(fs.existsSync(path.join(archiveRoot, folder, 'specs', '@team-specs', 'auth', 'spec.md'))).toBe(true);
-    expect(fs.existsSync(path.join(appRepo, 'openspec', 'specs', '@team-specs'))).toBe(false);
+    expect(fs.existsSync(path.join(archiveRoot, folder, 'spec-updates', 'team-specs', 'auth', 'spec.md'))).toBe(true);
+    expect(fs.readdirSync(path.join(appRepo, 'openspec', 'specs'))).toEqual([]);
+
+    // Archiving does not hide it: every later `list` shows it until the spec says the same.
+    const listed = await cli(['list']);
+    expect(listed.stdout).toContain('auth in team-specs: Enterprise SSO login');
+    expect(listed.stdout).toContain(`archive/${folder}/spec-updates/team-specs/auth/spec.md`);
+    expect(JSON.parse((await cli(['list', '--json'])).stdout).proposedUpdates[0]).toMatchObject({ change: folder, archived: true });
+
+    commitSpec(storeRoot, authSpec('30 days of inactivity', SSO), 'sso');
+    expect((await cli(['list'])).stdout).not.toContain('team-specs');
+    expect(JSON.parse((await cli(['list', '--json'])).stdout).proposedUpdates).toBeUndefined();
   });
 
-  it('applies local deltas at archive and leaves the ones for another root alone', async () => {
+  it('applies local deltas at archive and leaves a same-named spec in another root alone', async () => {
     writeSpec(appRepo, 'auth', authSpec('30 days of inactivity'));
     await writeChange('both', ADD_SSO);
     const localDir = path.join(changeDir('both'), 'specs', 'auth');
@@ -239,31 +286,80 @@ describe('proposed updates to specs another root owns', { timeout: 60_000 }, () 
     expect(snapshot(storeRoot)).toEqual(store);
   });
 
-  it('gives the owning root the same check once it adopts a proposal as its own change', async () => {
-    const base = git(storeRoot, 'rev-parse', 'HEAD');
-    commitSpec(storeRoot, authSpec('7 days of inactivity'), 'seven days');
-    expect((await cli(['new', 'change', 'remember-me', '--json'], storeRoot)).exitCode).toBe(0);
-    const adopted = path.join(storeRoot, 'openspec', 'changes', 'remember-me', 'specs', 'auth');
-    fs.mkdirSync(adopted, { recursive: true });
-    fs.writeFileSync(
-      path.join(adopted, 'spec.md'),
-      baseLine(base) + modifyExpiry('30 days of inactivity, or 90 days when remembered')
-    );
+  describe('in the root that owns the spec', () => {
+    const adopted = (): string => path.join(storeRoot, 'openspec', 'changes', 'remember-me', 'specs', 'auth', 'spec.md');
+    const ownerSpec = (): string => fs.readFileSync(path.join(storeRoot, 'openspec', 'specs', 'auth', 'spec.md'), 'utf-8');
 
-    const status = JSON.parse((await cli(['status', '--change', 'remember-me', '--json'], storeRoot)).stdout);
-    expect(status.proposedUpdates).toHaveLength(1);
-    expect(status.proposedUpdates[0]).toMatchObject({ reference: '', spec: 'auth', base });
-    expect(findings(status.proposedUpdates[0])).toEqual({ 'Session expiry': 'changed' });
+    /** The owner takes up a proposal written against `base` as a change of their own. */
+    async function adopt(base: string): Promise<void> {
+      expect((await cli(['new', 'change', 'remember-me', '--json'], storeRoot)).exitCode).toBe(0);
+      const dir = path.join(storeRoot, 'openspec', 'changes', 'remember-me');
+      fs.mkdirSync(path.dirname(adopted()), { recursive: true });
+      fs.writeFileSync(adopted(), baseLine(base) + modifyExpiry('30 days of inactivity, or 90 days when remembered'));
+      fs.writeFileSync(path.join(dir, 'tasks.md'), '## 1. Work\n- [x] 1.1 Done\n');
+      fs.writeFileSync(
+        path.join(dir, 'proposal.md'),
+        '## Why\nTaken up from the web-app change of the same name, to exercise the owner side.\n\n## What Changes\n- auth\n'
+      );
+    }
+
+    it('reports what changed since the proposal was written', async () => {
+      const base = git(storeRoot, 'rev-parse', 'HEAD');
+      commitSpec(storeRoot, authSpec('7 days of inactivity'), 'seven days');
+      await adopt(base);
+
+      const status = JSON.parse((await cli(['status', '--change', 'remember-me', '--json'], storeRoot)).stdout);
+      expect(status.proposedUpdates).toHaveLength(1);
+      expect(status.proposedUpdates[0]).toMatchObject({ reference: '', spec: 'auth', base });
+      expect(findings(status.proposedUpdates[0])).toEqual({ 'Session expiry': 'changed' });
+    });
+
+    it('refuses to archive over a requirement that changed, until the delta is reviewed against the current spec', async () => {
+      const base = git(storeRoot, 'rev-parse', 'HEAD');
+      const current = commitSpec(storeRoot, authSpec('7 days of inactivity'), 'seven days');
+      await adopt(base);
+      const before = ownerSpec();
+
+      const refused = await cli(['archive', 'remember-me', '--yes'], storeRoot);
+      expect(refused.exitCode).not.toBe(0);
+      expect(refused.stdout + refused.stderr).toContain('Session expiry: changed in the spec since');
+      expect(ownerSpec()).toBe(before);
+      expect(fs.existsSync(adopted())).toBe(true);
+
+      fs.writeFileSync(adopted(), baseLine(current) + modifyExpiry('7 days of inactivity, or 90 days when remembered'));
+      expect((await cli(['archive', 'remember-me', '--yes'], storeRoot)).exitCode).toBe(0);
+      expect(ownerSpec()).toContain('7 days of inactivity, or 90 days when remembered');
+    });
+
+    it('archives without a stop when the spec changed only in requirements the delta does not touch', async () => {
+      const base = git(storeRoot, 'rev-parse', 'HEAD');
+      commitSpec(storeRoot, authSpec('30 days of inactivity', SSO), 'sso');
+      await adopt(base);
+
+      expect((await cli(['archive', 'remember-me', '--yes'], storeRoot)).exitCode).toBe(0);
+      expect(ownerSpec()).toContain('90 days when remembered');
+      expect(ownerSpec()).toContain('Enterprise SSO login');
+    });
+
+    it('refuses to archive a delta whose revision this repository does not have', async () => {
+      await adopt('abcdef1234567');
+      const before = ownerSpec();
+
+      const refused = await cli(['archive', 'remember-me', '--yes'], storeRoot);
+      expect(refused.exitCode).not.toBe(0);
+      expect(refused.stdout + refused.stderr).toContain('abcdef1');
+      expect(ownerSpec()).toBe(before);
+    });
   });
 
   it('reports nothing for a local delta that names no base revision', async () => {
     writeSpec(appRepo, 'auth', authSpec('30 days of inactivity'));
-    await writeChange('local', modifyExpiry('7 days of inactivity'), { deltaId: 'auth', base: null });
+    await writeChange('local', modifyExpiry('7 days of inactivity'), { target: 'specs/auth', base: null });
     expect(await proposedUpdates('local')).toEqual([]);
   });
 
-  it('rejects a delta for a root the project does not reference', async () => {
-    await writeChange('add-sso', ADD_SSO, { deltaId: '@billing-specs/auth', base: null });
+  it('rejects a proposed update for a root the project does not reference', async () => {
+    await writeChange('add-sso', ADD_SSO, { target: 'spec-updates/billing-specs/auth', base: null });
     const validate = await cli(['validate', 'add-sso', '--json']);
     expect(validate.exitCode).not.toBe(0);
     expect(validate.stdout).toContain('billing-specs');
@@ -293,11 +389,11 @@ describe('proposed updates to specs another root owns', { timeout: 60_000 }, () 
     );
     const head = git(appRepo, 'rev-parse', 'HEAD');
     expect((await cli(['new', 'change', 'add-sso', '--json'])).exitCode).toBe(0);
-    const dir = path.join(changeDir('add-sso'), 'specs', '@platform', 'auth');
+    const dir = path.join(changeDir('add-sso'), 'spec-updates', 'platform', 'auth');
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(
       path.join(dir, 'spec.md'),
-      `<!-- Proposed update to the auth spec in platform, written against platform@${head} -->\n\n${ADD_SSO}`
+      `<!-- Proposed update to openspec/specs/auth/spec.md in platform, written against revision ${head} -->\n\n${ADD_SSO}`
     );
 
     const [update] = await proposedUpdates('add-sso');
@@ -305,6 +401,14 @@ describe('proposed updates to specs another root owns', { timeout: 60_000 }, () 
     expect(findings(update)).toEqual({ 'Enterprise SSO login': 'not_in_spec' });
 
     const instructions = await cli(['instructions', 'specs', '--change', 'add-sso']);
-    expect(instructions.stdout).toContain('specs/@platform/<spec-id>/spec.md');
+    expect(instructions.stdout).toContain('spec-updates/platform/<spec-id>/spec.md');
+    // The read command and the first line name the same revision.
+    expect(instructions.stdout).toContain(`show ${head}:./openspec/specs/<spec-id>/spec.md`);
+    expect(instructions.stdout).toContain(`written against revision ${head}`);
+
+    // Whoever implements is handed the proposed update as spec context.
+    const apply = JSON.parse((await cli(['instructions', 'apply', '--change', 'add-sso', '--json'])).stdout);
+    expect(apply.contextFiles.specs).toEqual([path.join(dir, 'spec.md')]);
+    expect(JSON.stringify(apply.warnings ?? [])).not.toContain('no delta specs');
   });
 });

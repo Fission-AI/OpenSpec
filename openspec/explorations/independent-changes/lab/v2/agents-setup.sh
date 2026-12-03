@@ -2,7 +2,7 @@
 # Fixture for the real-agent runs: the shared store, a code repo with the
 # OpenSpec skills installed, two code worktrees, and an `openspec` on PATH
 # that uses the lab's isolated registry.
-. "$(dirname "$0")/lib.sh"
+. "$(dirname "$0")/../lib.sh"
 make_store; make_app
 mkdir -p "$LAB/bin"
 cat > "$LAB/bin/openspec" <<W

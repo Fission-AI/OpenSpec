@@ -78,8 +78,8 @@ git checkout -q main; git branch -qD adopt/remember-me; git clean -qfd
 say "5. The author updates the delta to keep 7 days, and sets its first line to the revision they read."
 cd "$LAB/wt-remember"
 NOW="$(git -C "$LAB/team-specs" rev-parse HEAD)"
-f=openspec/changes/remember-me/specs/@team-specs/auth/spec.md
-sed -i.bak -e "1s/@[0-9a-f]\{40\}/@$NOW/" -e 's/after 30 days of inactivity, or/after 7 days of inactivity, or/' -e 's/idle for 30 days/idle for 7 days/' "$f"; rm "$f.bak"
+f=openspec/changes/remember-me/spec-updates/team-specs/auth/spec.md
+sed -i.bak -e "1s/revision [0-9a-f]\{40\}/revision $NOW/" -e 's/after 30 days of inactivity, or/after 7 days of inactivity, or/' -e 's/idle for 30 days/idle for 7 days/' "$f"; rm "$f.bak"
 report remember-me
 publish wt-remember "Keep the 7-day limit"
 adopt feature/remember-me remember-me

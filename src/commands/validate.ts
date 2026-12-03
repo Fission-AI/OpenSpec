@@ -25,8 +25,14 @@ import { FileSystemUtils } from '../utils/file-system.js';
 import { folderStyleNameProblem } from '../core/id.js';
 import { readConfigParseError } from '../core/project-config.js';
 import { readLifecycleConfigForRoot } from '../core/lifecycle.js';
+import { METADATA_FILENAME } from '../utils/change-metadata.js';
 import type { ValidationReport } from '../core/validation/types.js';
-import { findProposedUpdates, findReferencedOwners, resolveOwningRoots } from '../core/proposed-updates.js';
+import {
+  findProposedUpdates,
+  findReferencedOwners,
+  resolveOwningRoots,
+  PROPOSED_UPDATES_DIR,
+} from '../core/proposed-updates.js';
 
 type ItemType = 'change' | 'spec';
 /** Bulk results also carry project config checks (`validate --all` only). */
@@ -758,43 +764,60 @@ export class ValidateCommand {
 }
 
 /**
- * Validate a change against the specs its deltas are aimed at: this root's own
- * specs, and the specs of any referenced root a delta names with `@<reference>`.
- * A referenced root this machine cannot reach is a warning, not a failure, so
- * a code repo's CI does not need a checkout of every spec repo.
+ * Validate a change's deltas against this root's specs, and its proposed
+ * updates under `spec-updates/<reference>/` against the specs that referenced
+ * root owns. A referenced root this machine cannot reach is a warning, not a
+ * failure, so a code repo's CI does not need a checkout of every spec repo.
  */
 async function validateChangeAgainstOwners(
   validator: Validator,
   changeDir: string,
   root: ResolvedOpenSpecRoot
 ): Promise<ValidationReport> {
-  const owning = await resolveOwningRoots(root, await findReferencedOwners(changeDir));
   const report = await validator.validateChangeDeltaSpecs(changeDir, {
     mainSpecsDir: root.specsDir,
     projectRoot: root.path,
-    referencedSpecsDirs: new Map(
-      [...owning.available].map(([id, owner]) => [id, owner.specsDir] as const)
-    ),
   });
+  const owners = await findReferencedOwners(changeDir);
+  const updates = await findProposedUpdates(changeDir, root);
+  if (owners.length === 0 && updates.length === 0) return report;
 
   const issues: ValidationIssue[] = [];
+  const owning = await resolveOwningRoots(root, owners);
   for (const [owner, problem] of owning.problems) {
     issues.push({
       level: problem.kind === 'invalid' ? 'ERROR' : 'WARNING',
-      path: `specs/@${owner}`,
-      message:
-        problem.kind === 'invalid'
-          ? problem.message
-          : `Not checked against ${owner}: ${problem.message}`,
+      path: `${PROPOSED_UPDATES_DIR}/${owner}`,
+      message: problem.kind === 'invalid' ? problem.message : `Not checked against ${owner}: ${problem.message}`,
     });
   }
-  for (const update of await findProposedUpdates(changeDir, root)) {
-    if (update.unavailable) continue;
-    const file = `${update.delta}/spec.md`;
+  // The same structural rules as the change's own specs/ folder. The owning
+  // spec is deliberately not passed in: whether this change is valid must not
+  // depend on what another repository merged since. How the update fits the
+  // spec as it is now comes from the report below, as warnings. Issues about
+  // the change itself (its metadata, whether it has any delta) were already
+  // reported above.
+  for (const owner of owners) {
+    const owned = await validator.validateChangeDeltaSpecs(changeDir, {
+      deltasDir: path.join(changeDir, PROPOSED_UPDATES_DIR, owner),
+    });
+    for (const issue of owned.issues) {
+      if (issue.path === 'file' || issue.path === METADATA_FILENAME) continue;
+      issues.push({ ...issue, path: `${PROPOSED_UPDATES_DIR}/${owner}/${issue.path}` });
+    }
+  }
+  for (const update of updates) {
+    if (update.unavailable) {
+      // An unreachable root was reported once above; the rest are per file.
+      if (update.comparedWith) {
+        issues.push({ level: 'WARNING', path: update.file, message: `Not compared: ${update.unavailable}` });
+      }
+      continue;
+    }
     if (!update.base) {
       issues.push({
         level: 'WARNING',
-        path: file,
+        path: update.file,
         message:
           `Does not say which revision of ${update.reference} it was written against. ` +
           `Start the file with the line that \`openspec instructions specs\` prints for ${update.reference}.`,
@@ -804,23 +827,23 @@ async function validateChangeAgainstOwners(
       if (requirement.finding !== 'changed') continue;
       issues.push({
         level: 'WARNING',
-        path: file,
+        path: update.file,
         message:
-          `"${requirement.name}" changed in ${update.reference || 'the spec'} since this delta was written. ` +
+          `"${requirement.name}" changed in ${update.reference || 'the spec'} since this file was written. ` +
           `Run \`openspec status --change ${path.basename(changeDir)}\` to see what changed.`,
       });
     }
   }
   if (issues.length === 0) return report;
 
-  const errors = issues.filter((issue) => issue.level === 'ERROR').length;
+  const count = (level: ValidationIssue['level']): number => issues.filter((issue) => issue.level === level).length;
   return {
-    valid: report.valid && errors === 0,
+    valid: report.valid && count('ERROR') === 0,
     issues: [...report.issues, ...issues],
     summary: {
-      errors: report.summary.errors + errors,
-      warnings: report.summary.warnings + issues.length - errors,
-      info: report.summary.info,
+      errors: report.summary.errors + count('ERROR'),
+      warnings: report.summary.warnings + count('WARNING'),
+      info: report.summary.info + count('INFO'),
     },
   };
 }

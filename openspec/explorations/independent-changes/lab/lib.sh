@@ -62,11 +62,11 @@ write_change() {
   wt="$1"; name="$2"
   (cd "$wt" && openspec new change "$name" >/dev/null 2>&1)
   c="$wt/openspec/changes/$name"
-  mkdir -p "$c/specs/@team-specs/auth"
-  # First line: what the delta is for and the revision it was written against,
+  mkdir -p "$c/spec-updates/team-specs/auth"
+  # First line: which spec the file is for and the revision it was written against,
   # as `openspec instructions` tells an agent to write it. NO_BASE=1 leaves it out.
-  { [ -n "${NO_BASE:-}" ] || echo "<!-- Proposed update to the auth spec in team-specs, written against team-specs@$(git -C "$LAB/team-specs" rev-parse HEAD) -->"
-    cat; } > "$c/specs/@team-specs/auth/spec.md"
+  { [ -n "${NO_BASE:-}" ] || echo "<!-- Proposed update to openspec/specs/auth/spec.md in team-specs, written against revision $(git -C "$LAB/team-specs" rev-parse HEAD) -->"
+    cat; } > "$c/spec-updates/team-specs/auth/spec.md"
   printf '## Why\nPlanned in the lab to exercise proposed updates to a shared spec owned elsewhere.\n\n## What Changes\n- See the auth delta.\n' > "$c/proposal.md"
   printf '## 1. Work\n- [ ] 1.1 Implement\n' > "$c/tasks.md"
 }
@@ -88,13 +88,13 @@ publish() { (cd "$LAB/$1" && git add -A && git commit -qm "${2:-Propose change}"
 
 # adopt <branch> <change>: what the owner (or their agent) does with ordinary
 # Git and files. Fetch the branch, copy the change folder into this root, and
-# turn its specs/@team-specs/<capability> deltas into local ones.
+# move its spec-updates/team-specs/<capability> files into the change's specs/ folder.
 adopt() {
   cd "$LAB/owner/team-specs"; git checkout -q main; git pull -q; git checkout -qb "adopt/$2"
   git fetch -q "$LAB/origin/web-app.git" "$1"
   git archive FETCH_HEAD "openspec/changes/$2" | tar -x
   c="openspec/changes/$2"
-  mv "$c/specs/@team-specs/"* "$c/specs/"; rmdir "$c/specs/@team-specs"
+  mkdir -p "$c/specs"; mv "$c/spec-updates/team-specs/"* "$c/specs/"; rm -r "$c/spec-updates"
   printf '\nSource: web-app, branch %s, commit %s\n' "$1" "$(git rev-parse --short FETCH_HEAD)" >> "$c/proposal.md"
   sed -i.bak 's/- \[ \]/- [x]/' "$c/tasks.md"; rm "$c/tasks.md.bak"
 }

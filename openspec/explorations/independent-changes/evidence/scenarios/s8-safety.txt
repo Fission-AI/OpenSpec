@@ -1,0 +1,38 @@
+
+=== 1. After the proposal was written, the owners cut the limit to 7 days.
+
+=== 2. An owner (or their agent) takes the proposal up as a change and archives it without looking.
+$ openspec archive remember-me --yes
+Task status: ✓ Complete
+✖ Error: Archiving 'remember-me' would replace spec text that changed after its delta was written. No files were changed.
+  auth (written against 0505b83)
+    read from this checkout at b553fbb, branch adopt/remember-me, with uncommitted changes
+    ~ Session expiry: changed in the spec since 0505b83
+Fix: Review each delta against the current spec. Once it says what should be merged, set its first line to the current revision (`openspec status --change remember-me` prints the line) and archive again.
+exit code: 1
+$ grep -n SHALL expire openspec/specs/auth/spec.md
+16:The system SHALL expire a session after 7 days of inactivity.
+$ ls openspec/changes
+archive
+remember-me
+
+=== 3. The same change on main today (no revision line): the 7-day decision is replaced without a word.
+Totals: + 0, ~ 1, - 0, → 0
+Specs updated successfully.
+Change 'remember-me' archived as '2026-12-03-remember-me'.
+$ grep -n SHALL expire openspec/specs/auth/spec.md
+16:The system SHALL expire a session after 30 days of inactivity, or after 90 days when the user chose "Remember me".
+
+=== 4. The owner reviews it against the current spec, keeps 7 days, sets the first line to the revision they reviewed against, and archives.
+  ~ 1 modified
+Totals: + 0, ~ 1, - 0, → 0
+Specs updated successfully.
+Change 'remember-me' archived as '2026-12-03-remember-me'.
+$ grep -n SHALL expire openspec/specs/auth/spec.md
+16:The system SHALL expire a session after 7 days of inactivity, or after 90 days when the user chose "Remember me".
+
+=== 5. Two owners edit the same requirement directly at the same time. Git stops the second merge, as it does for any file.
+$ git merge b
+Auto-merging openspec/specs/auth/spec.md
+CONFLICT (content): Merge conflict in openspec/specs/auth/spec.md
+Automatic merge failed; fix conflicts and then commit the result.

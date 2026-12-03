@@ -26,7 +26,7 @@ Otherwise, with no root, what happens next depends on how this workflow was reac
 
 In both branches, never create the root as a side effect: do not run `openspec init` until the user asks for it, do not hand-create `openspec/` files, and do not let a command create it.
 
-**Deltas for specs another root owns:** A delta under `specs/@<name>/` proposes an update to a spec that root owns. Leave it in the change. Never merge it into this root's specs, and never edit the other root's files from here. `openspec status --change "<name>"` shows what that spec says now and whether it changed since the delta was written.
+**Updates proposed to specs another root owns:** A file under the change's `spec-updates/<name>/` folder proposes an update to a spec that root owns. Leave it in the change. Never merge it into this root's specs, and never edit the other root's files from here. `openspec status --change "<name>"` shows what that spec says now and whether it changed since the file was written.
 
 `<capability-path>` is the spec directory relative to `specs/` (for example, `user-auth` or `identity/user-auth`). Preserve the full path from each delta spec when resolving its main spec.
 
@@ -36,7 +36,7 @@ In both branches, never create the root as a side effect: do not run `openspec i
 
 1. **Select the change**
 
-   If the change is from another repository (a path, branch or pull request) and has deltas under `specs/@<name>/` for this root, adopt it as a change here first: create a change with the same name, copy its proposal, and copy each of those deltas to `specs/<capability-path>/spec.md`. Add a line to the proposal saying where it came from. Keep the first line of each delta: it names the revision of this repository the delta was written against. Then run `openspec status --change "<name>"`, which shows the requirements that changed since that revision. Say what changed and settle it with the user before you sync anything.
+   If the change is from another repository (a path, branch or pull request) and has files under `spec-updates/`, take up only the ones written for this repository: the first line of each names a spec path and a revision, and `git cat-file -e <revision>` succeeds only where that revision exists. For each one, run `git diff <revision> HEAD -- <spec path>` and tell the user what changed in the spec since the update was written, before you edit anything. Then either edit the spec directly on a branch, or, when the update needs decisions or tasks of its own here, create a change and copy the file to its `specs/<capability-path>/spec.md` with its first line kept. Say in the commit or pull request which change it came from (repository, change name, commit), and say what you left out or altered.
 
    If a name is provided, use it. Otherwise:
    - Infer from conversation context if the user mentioned a change

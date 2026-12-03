@@ -18,6 +18,7 @@ import {
   type ArtifactInstructions,
 } from '../../core/artifact-graph/index.js';
 import { isSpecsArtifactPath } from '../../core/artifact-graph/outputs.js';
+import { hasProposedUpdates, listProposedUpdateFiles } from '../../utils/proposed-updates-dir.js';
 import { findUnreadDeltaFiles } from '../../utils/spec-discovery.js';
 import {
   getChangeDir,
@@ -509,7 +510,7 @@ async function collectApplyWarnings(input: {
   const hasDeltas = specArtifacts.some(
     (artifact) => resolveArtifactOutputs(changeDir, artifact.generates).length > 0
   );
-  if (hasDeltas) return warnings;
+  if (hasDeltas || hasProposedUpdates(changeDir)) return warnings;
 
   const metadataPath = path.join(changeDir, METADATA_FILENAME);
   // The command names the artifact this schema actually declares, never the
@@ -592,8 +593,10 @@ export async function generateApplyInstructions(
   const contextFiles: Record<string, string[]> = {};
   for (const artifact of schema.artifacts) {
     const outputs = resolveArtifactOutputs(changeDir, artifact.generates);
-    if (outputs.length > 0) {
-      contextFiles[artifact.id] = outputs;
+    // Updates the change proposes to specs another root owns are spec context too.
+    const proposed = isSpecsArtifactPath(artifact.generates) ? listProposedUpdateFiles(changeDir) : [];
+    if (outputs.length + proposed.length > 0) {
+      contextFiles[artifact.id] = [...outputs, ...proposed];
     }
   }
 

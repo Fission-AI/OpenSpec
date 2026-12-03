@@ -1,16 +1,16 @@
 /**
  * Proposed updates to specs another root owns.
  *
- * A change proposes edits to specs through its delta files. A delta at
- * `specs/<capability>/spec.md` is for the change's own root. A delta at
- * `specs/@<reference>/<capability>/spec.md` is for a spec a referenced root
- * owns. The change never writes there: the proposal stays in the change, and
- * whoever owns that root takes it up in their own checkout.
+ * A change proposes edits to its own root's specs through the delta files in
+ * its `specs/` folder. An edit it proposes to a spec a referenced root owns
+ * goes in `spec-updates/<reference>/<capability>/spec.md` instead. Nothing in
+ * OpenSpec applies a file in that folder: it stays in the change, and whoever
+ * can write to the owning root takes it up there.
  *
  * OpenSpec stores nothing about a proposal's fate. This module only reports
  * what can be read right now: whether the checkout of the owning root on this
- * machine already says what the delta proposes, and whether the requirements
- * it touches changed since the revision the delta says it was written against.
+ * machine already says what the file proposes, and whether the requirements
+ * it touches changed since the revision the file says it was written against.
  * Whether an update was reviewed, merged or accepted is not something a local
  * checkout can show, so nothing here claims it.
  */
@@ -27,8 +27,9 @@ import {
   normalizeRequirementName,
   parseDeltaSpec,
 } from './parsers/requirement-blocks.js';
-import { parseDeltaTarget } from './specs-apply.js';
 import { discoverSpecFiles } from '../utils/spec-discovery.js';
+import { PROPOSED_UPDATES_DIR } from '../utils/proposed-updates-dir.js';
+export { PROPOSED_UPDATES_DIR };
 
 export type RequirementOperation = 'added' | 'modified' | 'removed' | 'renamed';
 
@@ -51,16 +52,14 @@ export interface ProposedRequirement {
 }
 
 export interface ProposedUpdate {
-  /** Delta id inside the change, e.g. `@team-specs/auth`. */
-  delta: string;
-  /** The change's name for the owning root, from `references:`. Empty when the delta is for the change's own root. */
+  /** The file inside the change, e.g. `spec-updates/team-specs/auth/spec.md`. */
+  file: string;
+  /** The change's name for the owning root, from `references:`. Empty when the file is a delta for the change's own root. */
   reference: string;
   /** Capability id inside the owning root. */
   spec: string;
-  /** Revision of the owning root the delta says it was written against. */
+  /** Revision of the owning root the file says it was written against. */
   base?: string;
-  /** False when the base revision is not in the owning checkout's history, so nothing could be compared with it. */
-  baseReadable?: boolean;
   /** The checkout the findings were read from. Absent when the root is not reachable here. */
   comparedWith?: CheckoutDescription & { root: string; specPath: string };
   /** Why nothing was compared. */
@@ -70,7 +69,7 @@ export interface ProposedUpdate {
   alsoChangedSinceBase?: string[];
 }
 
-const BASE_LINE = /<!--[^>]*?@([0-9a-f]{7,40})\b[^>]*-->/i;
+const BASE_LINE = /<!--[^>]*?\brevision ([0-9a-f]{7,40})\b[^>]*-->/i;
 
 /** The revision a delta says it was written against, from a comment before its first heading. */
 export function readBaseRevision(deltaContent: string): string | undefined {
@@ -80,43 +79,48 @@ export function readBaseRevision(deltaContent: string): string | undefined {
 }
 
 /**
- * Report on every delta of a change that is for a referenced root, and on
- * every delta for the change's own root that names a base revision (a
- * proposal adopted from another repository keeps the line it came with).
+ * Report on every proposed update of a change, and on every delta for the
+ * change's own root that names a base revision (a proposal taken up from
+ * another repository keeps the line it came with).
  * Reads only: nothing is written to the change or to the owning root.
  */
 export async function findProposedUpdates(
   changeDir: string,
   root: ResolvedOpenSpecRoot
 ): Promise<ProposedUpdate[]> {
-  const deltas: Array<{ id: string; content: string; base?: string }> = [];
+  const files: Array<{ file: string; reference: string; spec: string; content: string; base?: string }> = [];
+  for (const { id, specFile } of await discoverSpecFiles(path.join(changeDir, PROPOSED_UPDATES_DIR))) {
+    const [reference, ...capability] = id.split('/');
+    const content = await fs.readFile(specFile, 'utf-8');
+    files.push({
+      file: `${PROPOSED_UPDATES_DIR}/${id}/spec.md`,
+      reference,
+      spec: capability.join('/'),
+      content,
+      base: readBaseRevision(content),
+    });
+  }
   for (const { id, specFile } of await discoverSpecFiles(path.join(changeDir, 'specs'))) {
     const content = await fs.readFile(specFile, 'utf-8');
     const base = readBaseRevision(content);
-    // A delta for this root is only reported when it names a base revision.
-    if (parseDeltaTarget(id).ref !== null || base) deltas.push({ id, content, base });
+    if (base) files.push({ file: `specs/${id}/spec.md`, reference: '', spec: id, content, base });
   }
-  if (deltas.length === 0) return [];
+  if (files.length === 0) return [];
 
   const owning = await resolveOwningRoots(root, await findReferencedOwners(changeDir));
   const thisRoot: OwningRoot = { rootPath: root.path, specsDir: path.join(root.path, 'openspec', 'specs') };
   const checkouts = new Map<string, CheckoutDescription>();
   const updates: ProposedUpdate[] = [];
 
-  for (const { id, content, base } of deltas) {
-    const { ref, capability } = parseDeltaTarget(id);
-    const reference = ref ?? '';
-    const owner = ref === null ? thisRoot : owning.available.get(reference);
-
-    if (!owner || capability === '') {
+  for (const { file, reference, spec, content, base } of files) {
+    const named = { file, reference, spec, ...(base ? { base } : {}) };
+    const owner = reference === '' ? thisRoot : owning.available.get(reference);
+    if (!owner || spec === '') {
       updates.push({
-        delta: id,
-        reference,
-        spec: capability,
-        ...(base ? { base } : {}),
+        ...named,
         unavailable:
-          capability === ''
-            ? `Name the capability: specs/@${reference}/<capability>/spec.md.`
+          spec === ''
+            ? `Name the capability: ${PROPOSED_UPDATES_DIR}/${reference}/<capability>/spec.md.`
             : (owning.problems.get(reference)?.message ?? `'${reference}' could not be resolved.`),
         requirements: [],
       });
@@ -124,26 +128,94 @@ export async function findProposedUpdates(
     }
 
     if (!checkouts.has(owner.rootPath)) checkouts.set(owner.rootPath, await describeCheckout(owner.rootPath));
-    const specPath = path.join(owner.specsDir, ...capability.split('/'), 'spec.md');
-    const current = requirementBlocks(await readIfPresent(specPath));
-    const baseText = base
-      ? await gitFileAtRevision(owner.rootPath, base, path.relative(owner.rootPath, specPath))
-      : undefined;
-    // `null` means Git could not produce the file at that revision.
-    const atBase = baseText === undefined || baseText === null ? undefined : requirementBlocks(baseText);
-    const plan = parseDeltaSpec(content);
+    const specPath = path.join(owner.specsDir, ...spec.split('/'), 'spec.md');
+    const comparedWith = { ...checkouts.get(owner.rootPath)!, root: owner.rootPath, specPath };
+    const where = reference || 'this repository';
+    const inRoot = path.relative(owner.rootPath, specPath).split(path.sep).join('/');
 
+    // `null` means Git could not produce the file at that revision.
+    const baseText = base ? await gitFileAtRevision(owner.rootPath, base, inRoot) : undefined;
+    if (baseText === null) {
+      // A revision this checkout does not have is also what a repointed
+      // reference looks like, so nothing is compared: the spec found here may
+      // not be the one the update was written for.
+      updates.push({
+        ...named,
+        comparedWith,
+        unavailable:
+          `revision ${base!.slice(0, 7)} is not in ${reference ? `your checkout of ${reference}` : 'this repository'}. ` +
+          `Either it was not fetched (a shallow clone, a commit that was never pushed), or ${where} is not the repository this update was written for.`,
+        requirements: [],
+      });
+      continue;
+    }
+
+    const currentText = await readIfPresent(specPath);
+    if (currentText === '' && baseText) {
+      updates.push({
+        ...named,
+        comparedWith,
+        unavailable: `${inRoot} is no longer in ${where} (it was at ${base!.slice(0, 7)}). It was moved or removed.`,
+        requirements: [],
+      });
+      continue;
+    }
+
+    const current = requirementBlocks(currentText);
+    const atBase = baseText === undefined ? undefined : requirementBlocks(baseText);
+    const plan = parseDeltaSpec(content);
     updates.push({
-      delta: id,
-      reference,
-      spec: capability,
-      ...(base ? { base, baseReadable: atBase !== undefined } : {}),
-      comparedWith: { ...checkouts.get(owner.rootPath)!, root: owner.rootPath, specPath },
+      ...named,
+      comparedWith,
       requirements: assessDelta(plan, current, atBase),
       ...(atBase ? { alsoChangedSinceBase: otherChanges(plan, current, atBase) } : {}),
     });
   }
   return updates;
+}
+
+export interface OpenProposal {
+  change: string;
+  archived: boolean;
+  updates: ProposedUpdate[];
+}
+
+/** True while a proposed update has something the owning spec does not say. */
+export function isOpen(update: ProposedUpdate): boolean {
+  return (
+    update.reference !== '' &&
+    (update.unavailable !== undefined || update.requirements.some((r) => r.finding !== 'in_spec'))
+  );
+}
+
+/**
+ * Every change of a root, archived ones included, that still proposes
+ * something a referenced root's spec does not say. Derived on each call from
+ * the files: archiving a change does not hide what it proposed.
+ */
+export async function findOpenProposals(root: ResolvedOpenSpecRoot): Promise<OpenProposal[]> {
+  const open: OpenProposal[] = [];
+  for (const [dir, archived] of [
+    [root.changesDir, false],
+    [root.archiveDir, true],
+  ] as const) {
+    let names: string[];
+    try {
+      names = (await fs.readdir(dir, { withFileTypes: true }))
+        .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.') && (archived || entry.name !== 'archive'))
+        .map((entry) => entry.name)
+        .sort();
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      const changeDir = path.join(dir, name);
+      if ((await findReferencedOwners(changeDir)).length === 0) continue;
+      const updates = (await findProposedUpdates(changeDir, root)).filter(isOpen);
+      if (updates.length > 0) open.push({ change: name, archived, updates });
+    }
+  }
+  return open;
 }
 
 // -----------------------------------------------------------------------------
@@ -156,36 +228,40 @@ export interface OwningRoot {
 }
 
 export interface OwningRoots {
-  /** Specs directory of every reference id a delta may be aimed at. */
+  /** Specs directory of every reference id the change proposes updates for. */
   available: Map<string, OwningRoot>;
-  /** Why a reference id a delta names cannot be used. */
+  /** Why a reference id the change names cannot be used. */
   problems: Map<string, OwningRootProblem>;
 }
 
 export interface OwningRootProblem {
   /**
-   * `invalid`: the delta path or the config is wrong, and stays wrong on every machine.
+   * `invalid`: the folder name or the config is wrong, and stays wrong on every machine.
    * `unreachable`: the root is declared but not usable on this machine.
    */
   kind: 'invalid' | 'unreachable';
   message: string;
 }
 
-/** The reference ids the deltas of a change are aimed at. */
+/** The reference ids a change's proposed updates are for. */
 export async function findReferencedOwners(changeDir: string): Promise<string[]> {
-  const owners = new Set<string>();
-  for (const { id } of await discoverSpecFiles(path.join(changeDir, 'specs'))) {
-    const { ref } = parseDeltaTarget(id);
-    if (ref !== null) owners.add(ref);
+  try {
+    return (await fs.readdir(path.join(changeDir, PROPOSED_UPDATES_DIR), { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
+      .map((entry) => entry.name)
+      .sort();
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException)?.code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return [];
+    throw error;
   }
-  return [...owners].sort();
 }
 
 /**
- * Resolve the referenced roots a change's deltas are aimed at. A delta may
- * only name a root the change's own root declares under `references:`, so
- * which specs a repo's changes may propose edits to is a reviewed line of
- * config, not something a delta path decides.
+ * Resolve the referenced roots a change's proposed updates are for. A folder
+ * under `spec-updates/` may only name a root the change's own root declares
+ * under `references:`, so which specs a repo's changes may propose edits to
+ * is a reviewed line of config, not something a folder name decides.
  */
 export async function resolveOwningRoots(
   root: ResolvedOpenSpecRoot,
@@ -202,17 +278,10 @@ export async function resolveOwningRoots(
       : [];
 
   for (const owner of owners) {
-    if (owner === '') {
-      result.problems.set(owner, {
-        kind: 'invalid',
-        message: `'@' needs a reference id: specs/@<reference>/<capability>/spec.md.`,
-      });
-      continue;
-    }
     if (root.storeId === owner) {
       result.problems.set(owner, {
         kind: 'invalid',
-        message: `'${owner}' is this root. Write the delta at specs/<capability>/spec.md, without the @${owner} folder.`,
+        message: `'${owner}' is this root. Write the delta at specs/<capability>/spec.md instead.`,
       });
       continue;
     }

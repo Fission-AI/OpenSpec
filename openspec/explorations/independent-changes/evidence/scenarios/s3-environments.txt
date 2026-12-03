@@ -5,7 +5,7 @@ Proposed updates to specs another root owns:
   auth in team-specs (written against 0505b83)
     read from your checkout of team-specs at 0505b83, branch main
     + Enterprise SSO login: not in the spec
-Note: Nothing here writes to team-specs. The proposed updates stay in <lab>/web-app/openspec/changes/add-sso, and whoever owns team-specs takes them up from this change (its branch or pull request) in their own checkout.
+Note: Nothing here writes to team-specs. The proposed updates stay in <lab>/web-app/openspec/changes/add-sso/spec-updates/team-specs, and whoever can write to team-specs takes them up from this change (its branch or pull request).
 $ openspec validate add-sso
 Change 'add-sso' is valid
 
@@ -13,19 +13,18 @@ Change 'add-sso' is valid
 $ openspec status --change add-sso
 Proposed updates to specs another root owns:
   auth in team-specs (written against 0505b83)
-    read from your checkout of team-specs at db2d8b4, branch main
-    + Enterprise SSO login: not in the spec
-Note: Revision 0505b83 is not in your checkout of team-specs (not fetched, or a shallow clone), so changes since specs/@team-specs/auth/spec.md was written cannot be shown.
-Note: Nothing here writes to team-specs. The proposed updates stay in <lab>/web-app/openspec/changes/add-sso, and whoever owns team-specs takes them up from this change (its branch or pull request) in their own checkout.
+    not compared: revision 0505b83 is not in your checkout of team-specs. Either it was not fetched (a shallow clone, a commit that was never pushed), or team-specs is not the repository this update was written for.
+Note: Nothing here writes to team-specs. The proposed updates stay in <lab>/web-app/openspec/changes/add-sso/spec-updates/team-specs, and whoever can write to team-specs takes them up from this change (its branch or pull request).
 
 === 3. Another machine: team-specs is not checked out at all.
 $ openspec status --change add-sso
 Proposed updates to specs another root owns:
   auth in team-specs (written against 0505b83)
     not compared: Referenced store 'team-specs' is registered but not usable (metadata missing). Run: openspec store doctor team-specs
+Note: Nothing here writes to team-specs. The proposed updates stay in <lab>/web-app/openspec/changes/add-sso/spec-updates/team-specs, and whoever can write to team-specs takes them up from this change (its branch or pull request).
 $ openspec validate add-sso
 Change 'add-sso' is valid
-⚠ [WARNING] specs/@team-specs: Not checked against team-specs: Referenced store 'team-specs' is registered but not usable (metadata missing). Run: openspec store doctor team-specs
+⚠ [WARNING] spec-updates/team-specs: Not checked against team-specs: Referenced store 'team-specs' is registered but not usable (metadata missing). Run: openspec store doctor team-specs
 exit code: 0
 
 === 4. The work can still be finished and archived there.
@@ -36,4 +35,4 @@ Change 'add-sso' archived as '2026-12-03-add-sso'.
 This change still proposes updates that are not in the specs they are for:
   auth in team-specs (written against 0505b83)
     not compared: Referenced store 'team-specs' is registered but not usable (metadata missing). Run: openspec store doctor team-specs
-They are kept with the change in <lab>/web-app/openspec/changes/archive/2026-12-03-add-sso.
+They are kept with the change in <lab>/web-app/openspec/changes/archive/2026-12-03-add-sso, and `openspec list` keeps showing them until those specs say the same.

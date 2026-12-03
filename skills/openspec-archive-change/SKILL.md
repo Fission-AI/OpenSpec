@@ -24,7 +24,7 @@ Otherwise, with no root, what happens next depends on how this workflow was reac
 
 In both branches, never create the root as a side effect: do not run `openspec init` until the user asks for it, do not hand-create `openspec/` files, and do not let a command create it.
 
-**Deltas for specs another root owns:** A delta under `specs/@<name>/` proposes an update to a spec that root owns. Leave it in the change. Never merge it into this root's specs, and never edit the other root's files from here. `openspec status --change "<name>"` shows what that spec says now and whether it changed since the delta was written.
+**Updates proposed to specs another root owns:** A file under the change's `spec-updates/<name>/` folder proposes an update to a spec that root owns. Leave it in the change. Never merge it into this root's specs, and never edit the other root's files from here. `openspec status --change "<name>"` shows what that spec says now and whether it changed since the file was written.
 
 `<capability-path>` is the spec directory relative to `specs/` (for example, `user-auth` or `identity/user-auth`). Preserve the full path from each delta spec when resolving its main spec.
 
