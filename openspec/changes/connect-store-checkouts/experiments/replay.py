@@ -31,12 +31,18 @@ def command(args, directory, env, success=True):
     return result
 
 
+def fixture_env(**overrides):
+    # A parent Git process can export its own repo, index and object database.
+    env = {name: value for name, value in os.environ.items()
+           if not name.upper().startswith("GIT_")}
+    return dict(env, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+                GIT_TERMINAL_PROMPT="0", **overrides)
+
+
 def git(directory, *args, success=True):
-    env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
-               GIT_TERMINAL_PROMPT="0")
     return command(["git", "-c", "user.name=OpenSpec fixture", "-c",
                     "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false",
-                    *args], directory, env, success)
+                    *args], directory, fixture_env(), success)
 
 
 def commit(directory, message):
@@ -74,10 +80,8 @@ class Lab:
         self.root = root
         self.old = baseline
         self.new = prototype
-        self.env = dict(os.environ, XDG_CONFIG_HOME=str(root / "config"),
-                        XDG_DATA_HOME=str(root / "data"), OPENSPEC_TELEMETRY="0",
-                        OPEN_SPEC_INTERACTIVE="0", CI="1", GIT_CONFIG_NOSYSTEM="1",
-                        GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0")
+        self.env = fixture_env(XDG_CONFIG_HOME=str(root / "config"), XDG_DATA_HOME=str(root / "data"),
+                               OPENSPEC_TELEMETRY="0", OPEN_SPEC_INTERACTIVE="0", CI="1")
         self.global_store = self.store("plans")
         self.global_ref = self.store("contract")
         self.registry = root / "data/openspec/stores/registry.yaml"
@@ -250,13 +254,38 @@ def failures(lab):
     with temporary_text(plan / MAP, "stores: {contract: " + json.dumps(str(lab.refs["violet"])) + "}\n"):
         assert lab.data(code, "context")["members"][0]["path"] == str(lab.refs["amber"])
         assert lab.data(plan, "context")["members"][0]["path"] == str(lab.refs["violet"])
-    lab.cli(code, "store", "remove", "plans", "--yes", success=False)
-    lab.cli(code, "store", "unregister", "plans", success=False)
+    for args in (("remove", "plans", "--yes"), ("unregister", "plans")):
+        [issue] = lab.data(code, "store", *args, success=False)["status"]
+        assert issue["code"] == "store_registration_shadowed" and "unbind" in issue["fix"]
+        assert str(plan) in issue["message"] and str(lab.global_store) in issue["message"]
     assert lab.data(plan, "list", "--store", "plans")["root"]["path"] == str(plan)
     # Canonical roots already include the worktree's changes. Compare bytes, not bare Git refs.
     assert mapping.read_text() == old_map and lab.registry.read_bytes() == registry
     assert all(snapshot(p) == tree for p, tree in states.items())
     print("PASS broken/copied maps, duplicate keys, wrong identity, reference warnings, conflicting enclosing store and shadowed global operations.")
+
+
+def inventory_and_cleanup(lab):
+    code = lab.worktree(lab.app, "cleanup code")
+    write(code / CONFIG, REQUIRED)
+    for cmd in ("list", "doctor"):
+        for empty in (True, False):
+            output = lab.cli(code, "store", cmd, isolated=empty).stdout
+            assert "No checkout connected for 'plans'" in output
+            assert "openspec store bind <checkout> --id plans" in output
+            assert "No stores registered" not in output
+            assert (str(lab.global_ref) in output) == (not empty)
+    lab.denied(code, "binding_required", "store", "unregister", "plans", isolated=True)
+    disposable = lab.root / "registered for cleanup"
+    lab.data(lab.root, "store", "setup", "plans", "--path", disposable, "--no-init-git", isolated=True)
+    lab.denied(disposable, "store_remove_confirmation_required", "store", "remove", "plans", isolated=True)
+    unregistered = lab.data(disposable, "store", "unregister", "plans", isolated=True)
+    assert unregistered["files"]["left_on_disk"] == str(disposable) and disposable.exists()
+    lab.data(lab.root, "store", "register", disposable, isolated=True)
+    lab.data(code, "store", "bind", disposable, isolated=True)
+    removed = lab.data(code, "store", "remove", "plans", "--yes", isolated=True)
+    assert removed["files"]["deleted_path"] == str(disposable) and not disposable.exists()
+    print("PASS inventory shows the repair alongside valid rows or alone; cleanup preserves confirmation and works when local and registered paths match.")
 
 
 def alternatives(lab):
@@ -483,11 +512,12 @@ def build_clis(stage):
     git(base, "worktree", "add", "--quiet", "--detach", spike, BASE)
     git(spike, "apply", "--unidiff-zero", artifacts / "integration.patch")
     shutil.copy2(artifacts / "checkout-bindings.ts", spike / "src/core/store/checkout-bindings.ts")
+    env = fixture_env()
     for working in (base, spike):
         command(["node", "-e", "require('node:fs').symlinkSync(process.argv[1], process.argv[2], 'junction')",
-                 dependencies, working / "node_modules"], working, os.environ)
-        command(["node", "build.js"], working, os.environ)
-    command(["node", "scripts/generate-skillssh.mjs"], spike, os.environ)
+                 dependencies, working / "node_modules"], working, env)
+        command(["node", "build.js"], working, env)
+    command(["node", "scripts/generate-skillssh.mjs"], spike, env)
     return base / "bin/openspec.js", spike / "bin/openspec.js"
 
 
@@ -549,6 +579,7 @@ def main():
         assert all(snapshot(p) == files for p, files in original.items())
         print("PASS two parallel same-ID changes through create, instructions, status, apply, strict validation and archive, including canonical spec and code destinations.")
         failures(lab)
+        inventory_and_cleanup(lab)
         alternatives(lab)
         concurrent_setup(lab)
         storage(lab)

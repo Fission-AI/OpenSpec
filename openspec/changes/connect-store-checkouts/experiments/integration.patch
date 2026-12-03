@@ -1,5 +1,5 @@
 diff --git a/src/cli/commands/store.ts b/src/cli/commands/store.ts
-index 7d9c052..fe8e8a8 100644
+index 7d9c052..ac0590a 100644
 --- a/src/cli/commands/store.ts
 +++ b/src/cli/commands/store.ts
 @@ -24,0 +25,21 @@ export function registerStoreCommand(program: Command): void {
@@ -24,16 +24,8 @@ index 7d9c052..fe8e8a8 100644
 +    });
 +  }
 +
-@@ -54,0 +76,3 @@ export function registerStoreCommand(program: Command): void {
-+      const { checkoutContext, localLocation } = await import('../../core/store/checkout-bindings.js');
-+      const context = checkoutContext(process.cwd());
-+      if (await localLocation(id, context)) throw new Error('Local checkout in effect. Use store unbind here or manage the global registration outside this project.');
-@@ -64,0 +89,3 @@ export function registerStoreCommand(program: Command): void {
-+      const { checkoutContext, localLocation } = await import('../../core/store/checkout-bindings.js');
-+      const context = checkoutContext(process.cwd());
-+      if (await localLocation(id, context)) throw new Error('Local checkout in effect. Use store unbind here or manage the global registration outside this project.');
 diff --git a/src/commands/store.ts b/src/commands/store.ts
-index af27fb3..7b3fc09 100644
+index af27fb3..96d9dc0 100644
 --- a/src/commands/store.ts
 +++ b/src/commands/store.ts
 @@ -123,0 +124 @@ function toStoreOutput(store: StoreInfo): StoreOutput {
@@ -41,6 +33,22 @@ index af27fb3..7b3fc09 100644
 @@ -166 +167 @@ function toListOutput(result: StoreListResult): StoreListOutput {
 -    status: [],
 +    status: result.diagnostics ?? [],
+@@ -439,0 +441,7 @@ function printCleanupHuman(title: string, payload: StoreCleanupOutput): void {
++function printInventoryDiagnostics(diagnostics: StoreDiagnostic[]): void {
++  for (const diagnostic of diagnostics) {
++    console.log(`${diagnostic.severity}: ${diagnostic.message}`);
++    if (diagnostic.fix) console.log(`  Fix: ${diagnostic.fix}`);
++  }
++}
++
+@@ -440,0 +449 @@ function printListHuman(payload: StoreListOutput): void {
++  printInventoryDiagnostics(payload.status);
+@@ -441,0 +451 @@ function printListHuman(payload: StoreListOutput): void {
++    if (payload.status.length) return;
+@@ -482,0 +493 @@ function printDoctorHuman(payload: StoreDoctorOutput): void {
++  printInventoryDiagnostics(payload.status);
+@@ -483,0 +495 @@ function printDoctorHuman(payload: StoreDoctorOutput): void {
++    if (payload.status.length) return;
 diff --git a/src/commands/workflow/status.ts b/src/commands/workflow/status.ts
 index c8eba1a..244a76e 100644
 --- a/src/commands/workflow/status.ts
@@ -154,18 +162,31 @@ index f5db602..bd60821 100644
 -  return isStoreSelectedRoot(root)
 +  return isStoreSelectedRoot(root) && !(root.source === 'declared' && root.binding)
 diff --git a/src/core/store/operations.ts b/src/core/store/operations.ts
-index 75dff63..0aa893a 100644
+index 75dff63..ee165f4 100644
 --- a/src/core/store/operations.ts
 +++ b/src/core/store/operations.ts
 @@ -0,0 +1 @@
-+import { checkoutInventory } from './checkout-bindings.js';
++import { checkoutContext, checkoutInventory, localLocation } from './checkout-bindings.js';
 @@ -55 +55,0 @@ import {
 -  listRegisteredStores,
 @@ -64,0 +65 @@ export interface StoreInfo {
 +  binding?: { source: string; defined_in: string };
 @@ -105,0 +107 @@ export interface StoreListResult {
 +  diagnostics?: StoreDiagnostic[];
-@@ -1051,8 +1053 @@ export async function listStores(): Promise<StoreListResult> {
+@@ -869,0 +872 @@ export async function prepareStoreCleanup(
++  const local = await localLocation(id, checkoutContext(process.cwd()));
+@@ -873,0 +877,10 @@ export async function prepareStoreCleanup(
++  if (local && local.path !== normalizeRegistryPathForComparison(entry.storeRoot)) {
++    throw new StoreError(
++      `This checkout uses '${id}' at ${local.path}. Its machine registration points to ${entry.storeRoot}.`,
++      'store_registration_shadowed',
++      {
++        target: 'store.binding',
++        fix: `To manage the machine registration, run the command from outside this project. To disconnect a local binding, run openspec store unbind ${id}.`,
++      }
++    );
++  }
+@@ -1051,8 +1064 @@ export async function listStores(): Promise<StoreListResult> {
 -  const entries = await listRegisteredStores();
 -
 -  return {
@@ -175,7 +196,7 @@ index 75dff63..0aa893a 100644
 -    })),
 -  };
 +  return checkoutInventory();
-@@ -1234,23 +1229,3 @@ export async function doctorStores(id?: string): Promise<StoreDoctorResult> {
+@@ -1234,23 +1240,3 @@ export async function doctorStores(id?: string): Promise<StoreDoctorResult> {
 -  const registry = await readStoreRegistryState();
 -
 -  if (!registry) {
@@ -202,9 +223,9 @@ index 75dff63..0aa893a 100644
 +  const { stores, diagnostics } = await checkoutInventory(selectedId);
 +  if (selectedId && !stores.length && !diagnostics.length) {
 +    throw new StoreError(`Unknown store '${selectedId}'.`, 'store_not_found', { fix: 'Run openspec store list.' });
-@@ -1258 +1232,0 @@ export async function doctorStores(id?: string): Promise<StoreDoctorResult> {
+@@ -1258 +1243,0 @@ export async function doctorStores(id?: string): Promise<StoreDoctorResult> {
 -
-@@ -1260,2 +1234,5 @@ export async function doctorStores(id?: string): Promise<StoreDoctorResult> {
+@@ -1260,2 +1245,5 @@ export async function doctorStores(id?: string): Promise<StoreDoctorResult> {
 -    stores: await Promise.all(selected.map(inspectStore)),
 -    diagnostics: [],
 +    stores: await Promise.all(stores.map(async row => ({
