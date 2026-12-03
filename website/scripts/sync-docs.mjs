@@ -144,16 +144,19 @@ function extractDescription(markdown) {
   return text;
 }
 
-// Rewrite internal Markdown links that point at other docs.
+// Rewrite internal Markdown links that point at other docs or diagrams.
 // `sourceRel` is the current doc's path relative to the source directory.
 function rewriteLinks(markdown, sourceRel) {
   const sourceFileDir = posix.dirname(sourceRel);
   return markdown.replace(/\]\(([^)]+)\)/g, (whole, target) => {
-    // Leave external, anchor-only, and non-.md links untouched.
+    // Leave external, anchor-only, and absolute links untouched.
     if (/^(https?:|mailto:|#|\/)/.test(target)) return whole;
     const [rawPath, hash] = target.split('#');
-    if (!/\.md$/i.test(rawPath)) return whole;
     const resolved = posix.normalize(posix.join(sourceFileDir, rawPath)).replace(/^\.\//, '');
+    if (/^diagrams\/[^/]+\.(png|svg)$/i.test(resolved)) {
+      return `](/docs/${resolved})`;
+    }
+    if (!/\.md$/i.test(rawPath)) return whole;
     const route = routeBySource.get(resolved);
     const suffix = hash ? `#${hash}` : '';
     if (route) return `](${route}${suffix})`;
@@ -232,20 +235,27 @@ function writeFolderMetas() {
   for (const section of sections) writeFolderMetasFor(section.pages);
 }
 
-// Diagram images: docs-lab/diagrams/*.png|svg is copied to public/diagrams/
-// so the markdown can embed them as /diagrams/<name>.png.
+// Diagram images: docs-lab/diagrams/*.png|svg is copied to public/docs/diagrams/
+// so they ride the openspec.dev /docs/* route (matching public/docs/* icons)
+// and markdown links to ../diagrams/<name>.svg rewrite to /docs/diagrams/<name>.svg.
 function copyDiagramAssets() {
   const srcDir = join(sourceRoot, 'diagrams');
-  if (!existsSync(srcDir)) return 0;
-  const outDir = join(websiteRoot, 'public', 'diagrams');
+  const outDir = join(websiteRoot, 'public', 'docs', 'diagrams');
+  if (!existsSync(srcDir)) {
+    if (existsSync(outDir)) rmSync(outDir, { recursive: true, force: true });
+    return 0;
+  }
   mkdirSync(outDir, { recursive: true });
-  let count = 0;
+  const copied = new Set();
   for (const name of readdirSync(srcDir)) {
     if (!/\.(png|svg)$/i.test(name)) continue;
     copyFileSync(join(srcDir, name), join(outDir, name));
-    count++;
+    copied.add(name);
   }
-  return count;
+  for (const existing of readdirSync(outDir)) {
+    if (!copied.has(existing)) rmSync(join(outDir, existing), { force: true });
+  }
+  return copied.size;
 }
 
 function main() {
