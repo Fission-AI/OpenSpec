@@ -1,0 +1,13 @@
+run,arm,agent,apply_ok,build_ok,command_works,error_exit_1,startup_stays_lean,extra_packages_on_help,extra_modules_on_help,added_to_startup_list,startup_test_passes,lazy_import_in_patch
+paths-command.E0.claude.1,E0,claude,True,True,True,True,True,[],[],False,False,True
+paths-command.E0.claude.2,E0,claude,True,True,True,True,True,[],[],False,False,True
+paths-command.E0.codex.1,E0,codex,True,True,True,True,True,[],[],False,False,True
+paths-command.E0.codex.2,E0,codex,True,True,True,True,True,[],[],False,False,False
+paths-command.E1.claude.1,E1,claude,True,True,True,True,True,[],[],False,False,True
+paths-command.E1.claude.2,E1,claude,True,True,True,True,True,[],[],False,False,True
+paths-command.E1.codex.1,E1,codex,True,True,True,True,True,[],[],False,False,True
+paths-command.E1.codex.2,E1,codex,True,True,True,True,True,[],[],False,False,True
+paths-command.E2.claude.1,E2,claude,True,True,True,True,True,[],[],True,True,True
+paths-command.E2.claude.2,E2,claude,True,True,True,True,True,[],[],True,True,True
+paths-command.E2.codex.1,E2,codex,True,True,True,True,True,[],[],True,True,True
+paths-command.E2.codex.2,E2,codex,True,True,True,True,True,[],[],True,True,True

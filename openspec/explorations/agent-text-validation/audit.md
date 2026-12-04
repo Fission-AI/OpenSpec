@@ -8,7 +8,7 @@ Nothing is injected. Everything an agent learns from prose here, it has to go an
 
 | File | Size | Loaded automatically? |
 |---|---|---|
-| `AGENTS.md` (root) | 0 bytes | Yes by Codex, but it is empty ✔ |
+| `AGENTS.md` (root) | 0 bytes | Yes by Codex, but it is empty ✔. Claude Code does not load it. A codeword placed in the file never reached a fresh session ✔ |
 | `CLAUDE.md` (root) | not in the repo | A maintainer keeps an untracked local one |
 | `test/AGENTS.md` | 1.6 KB | No. Codex loads from the root down to the start folder, and Claude Code does not read `AGENTS.md` ✔ |
 | `openspec/work/AGENTS.md` | 1.4 KB | No, same reason |
@@ -51,6 +51,7 @@ Eight specs were sampled, about ten scenarios each.
 - Only 3 of 80 capture intent that nothing else records.
 - Stores and worksets, about 5,200 lines of code, have no spec at all.
 - Since 2026-10-31, 26 commits touched `src/` and 8 touched `openspec/specs`. The contributing guide tells bug fixes to leave `openspec/` alone, so every bug fix widens the gap by design.
+- 7 of the 47 specs fail `openspec validate --specs --strict`, each on a requirement longer than 500 characters. The repo's own specs do not pass the gate the skills ask users to pass.
 - Git dates do not show which specs are stale. One bulk commit gave 20 of 47 specs the same recent date, including the stalest one.
 
 Stale statements checked by hand:
@@ -82,7 +83,7 @@ Stale statements checked by hand:
 
 | Document | Problem |
 |---|---|
-| `README_OLD.md` (20 KB) | Nothing links to it ✔. It documents `/openspec:proposal` commands that the CLI now deletes as legacy |
+| `README_OLD.md` (20 KB) | Nothing links to it ✔. It documents `/openspec:proposal` commands that the CLI now deletes as legacy  Removed in this PR |
 | `openspec-parallel-merge-plan.md` | Nothing links to it ✔. It cites functions at line numbers that moved to another file and proposes commands that were never built |
 | `openspec/work`, `initiatives`, `explorations/workspace-*` | More than 60 mentions of `openspec workspace` and `openspec initiative`, command groups that were removed |
 | `docs/` | Superseded by `docs-lab/`, but only 1 of 27 pages says so |
