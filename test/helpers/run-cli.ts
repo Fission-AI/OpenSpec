@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from 'child_process';
-import { existsSync, promises as fs } from 'fs';
+import { existsSync, promises as fs, readdirSync, statSync } from 'fs';
 import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -118,8 +118,23 @@ export function terminateActiveCliChildren(): void {
   }
 }
 
-export async function ensureCliBuilt() {
-  if (existsSync(cliEntry)) {
+// Tests run the compiled CLI in dist/, so a build older than src/ would test
+// the previous code and pass or fail for the wrong reason.
+function cliBuildIsStale(): boolean {
+  const builtAt = statSync(cliEntry).mtimeMs;
+  const sources = readdirSync(path.join(projectRoot, 'src'), { recursive: true, withFileTypes: true });
+  return sources.some(
+    (entry) => entry.isFile() && statSync(path.join(entry.parentPath, entry.name)).mtimeMs > builtAt
+  );
+}
+
+/**
+ * Builds the CLI when dist/ is missing. With `rebuildIfStale`, also rebuilds
+ * when a source file is newer than the build. Only the global setup passes it:
+ * that runs once per test run, before any worker could race a rebuild.
+ */
+export async function ensureCliBuilt(options: { rebuildIfStale?: boolean } = {}) {
+  if (existsSync(cliEntry) && !(options.rebuildIfStale && cliBuildIsStale())) {
     return;
   }
 
