@@ -5,6 +5,8 @@ set -u
 T="$1"; ARM="$2"; AGENT="$3"; REP="$4"; HERE="$(cd "$(dirname "$0")" && pwd)"
 ID="$T.$ARM.$AGENT.$REP"; W="$LAB/runs/$ID"; OUT="$LAB/out/$ID"
 [ -f "$OUT/done" ] && { echo "$ID already done"; exit 0; }
+# One queue per run: a second queue that reaches the same id leaves it alone.
+mkdir -p "$LAB/locks"; mkdir "$LAB/locks/$ID" 2>/dev/null || { echo "$ID is running in another queue"; exit 1; }
 rm -rf "$W" "$OUT"; mkdir -p "$LAB/runs" "$OUT"
 cp -cR "$LAB/base/$T/$ARM" "$W"
 PROMPT=$(sh "$HERE/prompt.sh" "$T" "$ARM"); printf '%s\n' "$PROMPT" > "$OUT/prompt.txt"
