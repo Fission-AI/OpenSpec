@@ -7,7 +7,7 @@ Applies to tests under `test/`.
 - Focused file: `pnpm exec vitest run test/path/to/file.test.ts`
 - Focused case: `pnpm exec vitest run test/path/to/file.test.ts -t "case name"`
 - Full suite: `pnpm test`
-- Run `pnpm run build` before focused CLI tests when implementation changes may leave `dist/` stale.
+- CLI tests run the build in `dist/`. The test setup rebuilds it when a file under `src/` is newer, so you do not need to build first.
 
 ## Cross-Platform Paths
 
