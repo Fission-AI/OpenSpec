@@ -47,6 +47,10 @@ def main(run_id):
     os.makedirs(f"{LAB}/score", exist_ok=True)
     sh(f'cp -cR "{base}/A" "{work}"', LAB)
 
+    if arm == "N":
+        # Arm N edits comment-stripped source, so its patch only applies to that source.
+        shutil.rmtree(f"{work}/src")
+        sh(f'cp -cR "{base}/N/src" "{work}/src"', LAB)
     patch = open(f"{out}/patch.diff", errors="replace").read()
     files = dict(split_patch(patch))
     # Hidden test files are replaced below, so the agent's edits to them are dropped here.

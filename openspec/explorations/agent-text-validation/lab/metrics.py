@@ -40,10 +40,12 @@ def main(run_id):
                     elif c.get("type") == "text":
                         text.append(c["text"])
             elif e.get("type") == "result":
-                # A session can emit several result records (it resumes when a background
-                # command finishes). The last one carries the running totals in modelUsage.
+                # A session emits a result record each time it stops, and resumes when a
+                # background command finishes. Cost, API time and modelUsage are running
+                # totals, so the last record wins. Turns are per record.
                 mu = e.get("modelUsage", {}).values()
                 m.update(cost_usd=e.get("total_cost_usd"), turns=m["turns"] + e.get("num_turns", 0),
+                         api_seconds=round(e.get("duration_api_ms", 0) / 1000),
                          input_tokens=sum(u.get("inputTokens", 0) + u.get("cacheCreationInputTokens", 0) for u in mu),
                          cached_tokens=sum(u.get("cacheReadInputTokens", 0) for u in mu),
                          output_tokens=sum(u.get("outputTokens", 0) for u in mu),
