@@ -27,6 +27,15 @@ function pathExistsAsDirectory(candidatePath: string): boolean {
   }
 }
 
+export function hasGitBoundarySync(dirPath: string): boolean {
+  try {
+    const stat = fs.statSync(path.join(dirPath, '.git'));
+    return stat.isDirectory() || stat.isFile();
+  } catch {
+    return false;
+  }
+}
+
 function getSearchStartDirectory(startPath: string): string {
   const resolved = path.resolve(startPath);
 
@@ -45,6 +54,12 @@ function findNearestAncestor(startPath: string, predicate: (dirPath: string) => 
   while (true) {
     if (predicate(currentDir)) {
       return FileSystemUtils.canonicalizeExistingPath(currentDir);
+    }
+
+    // Never escape out of a Git repository or linked worktree (e.g.
+    // `.claude/worktrees/<name>/`) into an enclosing directory's `openspec/`.
+    if (hasGitBoundarySync(currentDir)) {
+      return null;
     }
 
     const parentDir = path.dirname(currentDir);

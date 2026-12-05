@@ -9,6 +9,7 @@ import { Validator } from '../core/validation/validator.js';
 import type { ValidationIssue } from '../core/validation/types.js';
 import { VALIDATION_MESSAGES } from '../core/validation/constants.js';
 import {
+  resolveChangeRoot,
   resolveRootForCommand,
   toRootOutput,
   withStoreFlag,
@@ -353,20 +354,21 @@ export class ValidateCommand {
     }
     const validator = new Validator(opts.strict);
     if (type === 'change') {
-      const changeDir = path.join(root.changesDir, id);
+      const effectiveRoot = await resolveChangeRoot(root, id);
+      const changeDir = path.join(effectiveRoot.changesDir, id);
       const start = Date.now();
-      const nestedReport = await this.nestedChangeReport(root, id);
+      const nestedReport = await this.nestedChangeReport(effectiveRoot, id);
       if (nestedReport) {
-        this.printReport('change', id, nestedReport, Date.now() - start, opts.json, root);
+        this.printReport('change', id, nestedReport, Date.now() - start, opts.json, effectiveRoot);
         process.exitCode = 1;
         return;
       }
       const report = await validator.validateChangeDeltaSpecs(changeDir, {
-        mainSpecsDir: root.specsDir,
-        projectRoot: root.path,
+        mainSpecsDir: effectiveRoot.specsDir,
+        projectRoot: effectiveRoot.path,
       });
       const durationMs = Date.now() - start;
-      this.printReport('change', id, report, durationMs, opts.json, root);
+      this.printReport('change', id, report, durationMs, opts.json, effectiveRoot);
       // Non-zero exit if invalid (keeps enriched output test semantics)
       process.exitCode = report.valid ? 0 : 1;
       return;
@@ -489,8 +491,26 @@ export class ValidateCommand {
     for (const id of changeIds) {
       queue.push(async () => {
         const start = Date.now();
-        const changeDir = path.join(root.changesDir, id);
-        const nestedReport = await this.nestedChangeReport(root, id);
+        let effectiveRoot: ResolvedOpenSpecRoot;
+        try {
+          effectiveRoot = await resolveChangeRoot(root, id);
+        } catch (error) {
+          return {
+            id,
+            type: 'change' as const,
+            valid: false,
+            issues: [
+              {
+                level: 'ERROR' as const,
+                path: 'workspace',
+                message: error instanceof Error ? error.message : String(error),
+              },
+            ],
+            durationMs: Date.now() - start,
+          };
+        }
+        const changeDir = path.join(effectiveRoot.changesDir, id);
+        const nestedReport = await this.nestedChangeReport(effectiveRoot, id);
         if (nestedReport) {
           return {
             id,
@@ -501,8 +521,8 @@ export class ValidateCommand {
           };
         }
         const report = await validator.validateChangeDeltaSpecs(changeDir, {
-          mainSpecsDir: root.specsDir,
-          projectRoot: root.path,
+          mainSpecsDir: effectiveRoot.specsDir,
+          projectRoot: effectiveRoot.path,
         });
         const durationMs = Date.now() - start;
         return { id, type: 'change' as const, valid: report.valid, issues: report.issues, durationMs };

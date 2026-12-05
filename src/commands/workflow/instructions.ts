@@ -23,6 +23,7 @@ import {
   type PlanningHome,
 } from '../../core/planning-home.js';
 import {
+  resolveChangeRoot,
   resolveRootForCommand,
   withStoreFlag,
   toPlanningHome,
@@ -130,13 +131,16 @@ export async function instructionsCommand(
   }
 
   try {
-    const planningHome = toPlanningHome(root);
-    const projectRoot = root.path;
+    const effectiveRoot = options.change
+      ? await resolveChangeRoot(root, options.change)
+      : root;
+    const planningHome = toPlanningHome(effectiveRoot);
+    const projectRoot = effectiveRoot.path;
     const changeName = await validateChangeExists(
       options.change,
       projectRoot,
-      root.changesDir,
-      { newChangeHint: withStoreFlag(root, 'openspec new change <name>') }
+      effectiveRoot.changesDir,
+      { newChangeHint: withStoreFlag(effectiveRoot, 'openspec new change <name>') }
     );
 
     // Validate schema if explicitly provided
@@ -144,7 +148,7 @@ export async function instructionsCommand(
       validateSchemaExists(options.schema, projectRoot);
     }
 
-    const { projectConfig, references } = await loadRootConfigContext(root);
+    const { projectConfig, references } = await loadRootConfigContext(effectiveRoot);
 
     // loadChangeContext will auto-detect schema from metadata if not provided
     const context = loadChangeContext(projectRoot, changeName, options.schema, {
@@ -180,7 +184,7 @@ export async function instructionsCommand(
     spinner?.stop();
 
     if (options.json) {
-      console.log(JSON.stringify({ ...instructions, root: toRootOutput(root) }, null, 2));
+      console.log(JSON.stringify({ ...instructions, root: toRootOutput(effectiveRoot) }, null, 2));
       return;
     }
 
@@ -405,13 +409,14 @@ function toTaskItems(parsed: LocatedTask[]): TaskItem[] {
 function describeArtifactRemedy(
   changeName: string,
   artifactId?: string,
-  options: { many?: boolean } = {}
+  options: { many?: boolean; storeId?: string } = {}
 ): string {
   const target = artifactId ?? '<artifact>';
   const verb = options.many ? 'Create each with' : 'Create it with';
+  const storeFlag = options.storeId ? ` --store ${options.storeId}` : '';
   return (
-    `${verb} \`openspec instructions ${target} --change ${changeName}\`` +
-    ` (\`openspec status --change ${changeName}\` shows what is left).`
+    `${verb} \`openspec instructions ${target} --change ${changeName}${storeFlag}\`` +
+    ` (\`openspec status --change ${changeName}${storeFlag}\` shows what is left).`
   );
 }
 
@@ -490,10 +495,12 @@ async function collectApplyWarnings(input: {
   changeDir: string;
   changeName: string;
   skippedArtifacts?: Set<string>;
+  storeId?: string;
 }): Promise<string[]> {
-  const { state, schema, changeDir, changeName, skippedArtifacts } = input;
+  const { state, schema, changeDir, changeName, skippedArtifacts, storeId } = input;
   if (state === 'blocked') return [];
 
+  const storeFlag = storeId ? ` --store ${storeId}` : '';
   const specArtifacts = schema.artifacts.filter((artifact) =>
     isSpecsArtifactPath(artifact.generates)
   );
@@ -501,7 +508,7 @@ async function collectApplyWarnings(input: {
   if (specArtifacts.some((artifact) => skippedArtifacts?.has(artifact.id))) return [];
   const warnings = (await findUnreadDeltaFiles(path.join(changeDir, 'specs'))).map(
     (file) =>
-      `specs/${file.path} is not a capability's spec.md, so \`openspec validate ${changeName}\` rejects it and archive never merges it. ` +
+      `specs/${file.path} is not a capability's spec.md, so \`openspec validate ${changeName}${storeFlag}\` rejects it and archive never merges it. ` +
       `Move its requirements into specs/${file.expected}.`
   );
   const hasDeltas = specArtifacts.some(
@@ -510,17 +517,11 @@ async function collectApplyWarnings(input: {
   if (hasDeltas) return warnings;
 
   const metadataPath = path.join(changeDir, METADATA_FILENAME);
-  // The command names the artifact this schema actually declares, never the
-  // literal `specs`. A schema whose spec-producing artifact is `contracts` was
-  // told to run `openspec instructions specs`, an artifact it does not have,
-  // so the warning dead-ended at the exact step meant to resolve it. With more
-  // than one such artifact there is no single right answer, so the id becomes
-  // a placeholder rather than a guess.
   const specTarget = specArtifacts.length === 1 ? specArtifacts[0].id : '<artifact-id>';
   return [
     ...warnings,
-    `This change has no delta specs and does not declare \`skip_specs: true\`, so \`openspec validate ${changeName}\` fails on it. ` +
-      `Write the delta specs before implementing (\`openspec instructions ${specTarget} --change ${changeName}\`), ` +
+    `This change has no delta specs and does not declare \`skip_specs: true\`, so \`openspec validate ${changeName}${storeFlag}\` fails on it. ` +
+      `Write the delta specs before implementing (\`openspec instructions ${specTarget} --change ${changeName}${storeFlag}\`), ` +
       `or add \`skip_specs: true\` to ${metadataPath} if this change really changes no specified behavior.`,
   ];
 }
@@ -529,6 +530,7 @@ export interface GenerateApplyInstructionsOptions {
   planningHome?: PlanningHome;
   references?: ReferenceIndexEntry[];
   projectConfig?: ProjectConfig | null;
+  storeId?: string;
 }
 
 /**
@@ -644,7 +646,7 @@ export async function generateApplyInstructions(
         // Only name one when one is left: the first of several would be the
         // schema's conditional artifact as often as not.
         missingPrerequisites.length === 1 ? missingPrerequisites[0] : undefined,
-        { many: missingPrerequisites.length > 1 }
+        { many: missingPrerequisites.length > 1, storeId: options.storeId }
       )}`;
   } else if (tracksFile && !tracksFileExists) {
     // Tracking file configured but doesn't exist yet
@@ -652,7 +654,7 @@ export async function generateApplyInstructions(
     state = 'blocked';
     instruction =
       `The ${tracksFilename} file is missing and must be created.` +
-      `\n${describeArtifactRemedy(changeName, findArtifactIdFor(schema, tracksFile))}`;
+      `\n${describeArtifactRemedy(changeName, findArtifactIdFor(schema, tracksFile), { storeId: options.storeId })}`;
   } else if (tracksFile && unavailableTrackingFiles.length > 0 && tasks.length === 0) {
     state = 'blocked';
     instruction = 'No readable task descriptions are available.';
@@ -663,7 +665,7 @@ export async function generateApplyInstructions(
     state = 'blocked';
     instruction =
       `The ${tracksFilename} file exists but contains no tasks to work on.` +
-      `\nAdd tasks to ${tracksFilename}, or rebuild it: ${describeArtifactRemedy(changeName, findArtifactIdFor(schema, tracksFile))}`;
+      `\nAdd tasks to ${tracksFilename}, or rebuild it: ${describeArtifactRemedy(changeName, findArtifactIdFor(schema, tracksFile), { storeId: options.storeId })}`;
   } else if (
     tracksFile &&
     unavailableTrackingFiles.length === 0 &&
@@ -696,6 +698,7 @@ export async function generateApplyInstructions(
       changeDir,
       changeName,
       skippedArtifacts: context.skippedArtifacts,
+      storeId: options.storeId,
     })),
   ];
 
@@ -732,13 +735,16 @@ export async function applyInstructionsCommand(options: ApplyInstructionsOptions
   }
 
   try {
-    const planningHome = toPlanningHome(root);
-    const projectRoot = root.path;
+    const effectiveRoot = options.change
+      ? await resolveChangeRoot(root, options.change)
+      : root;
+    const planningHome = toPlanningHome(effectiveRoot);
+    const projectRoot = effectiveRoot.path;
     const changeName = await validateChangeExists(
       options.change,
       projectRoot,
-      root.changesDir,
-      { newChangeHint: withStoreFlag(root, 'openspec new change <name>') }
+      effectiveRoot.changesDir,
+      { newChangeHint: withStoreFlag(effectiveRoot, 'openspec new change <name>') }
     );
 
     // Validate schema if explicitly provided
@@ -748,20 +754,21 @@ export async function applyInstructionsCommand(options: ApplyInstructionsOptions
 
     // One parsed config snapshot supplies schema fallback, references, context,
     // and operation guidance for this command.
-    const { projectConfig, references } = await loadRootConfigContext(root);
+    const { projectConfig, references } = await loadRootConfigContext(effectiveRoot);
     const instructions: ApplyInstructions = {
       ...(await generateApplyInstructions(projectRoot, changeName, options.schema, {
         planningHome,
         references,
         projectConfig,
+        storeId: effectiveRoot.storeId,
       })),
-      ...loadOperationLifecycle(root, 'apply'),
+      ...loadOperationLifecycle(effectiveRoot, 'apply'),
     };
 
     spinner?.stop();
 
     if (options.json) {
-      console.log(JSON.stringify({ ...instructions, root: toRootOutput(root) }, null, 2));
+      console.log(JSON.stringify({ ...instructions, root: toRootOutput(effectiveRoot) }, null, 2));
       return;
     }
 
@@ -876,22 +883,25 @@ export async function archiveInstructionsCommand(
   }
 
   try {
+    const effectiveRoot = options.change
+      ? await resolveChangeRoot(root, options.change)
+      : root;
     const changeName = await validateChangeExists(
       options.change,
-      root.path,
-      root.changesDir,
-      { newChangeHint: withStoreFlag(root, 'openspec new change <name>') }
+      effectiveRoot.path,
+      effectiveRoot.changesDir,
+      { newChangeHint: withStoreFlag(effectiveRoot, 'openspec new change <name>') }
     );
-    const projectConfig = readProjectConfig(root.path);
+    const projectConfig = readProjectConfig(effectiveRoot.path);
     const instructions: ArchiveInstructions = {
       ...generateArchiveInstructions(changeName, projectConfig),
-      ...loadOperationLifecycle(root, 'archive'),
+      ...loadOperationLifecycle(effectiveRoot, 'archive'),
     };
 
     spinner?.stop();
 
     if (options.json) {
-      console.log(JSON.stringify({ ...instructions, root: toRootOutput(root) }, null, 2));
+      console.log(JSON.stringify({ ...instructions, root: toRootOutput(effectiveRoot) }, null, 2));
       return;
     }
 

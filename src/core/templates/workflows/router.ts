@@ -13,10 +13,11 @@ const WHERE_THINGS_STAND = `# Where things stand
 
 Use this when the user asks where things stand or what to do next. Look before you answer:
 
-- \`openspec list --json\` lists the changes in progress.
+- \`openspec context --all --json\` discovers all available planning locations (local repo and registered stores), their specs, and active changes across primary checkouts and isolated store workspaces.
+- \`openspec list --json\` lists the changes in progress for a single root.
 - \`openspec status --change "<name>" --json\` shows which parts of a change's plan exist and what comes next. \`openspec status --all --json\` does this for every change.
 - \`openspec show "<name>"\` prints a change or a spec.
-- If the user names a store, add \`--store <id>\` to each of these. \`openspec store list --json\` lists the stores.
+- When targeting a registered store, add \`--store <id>\` to \`list\`, \`status\`, and \`show\`.
 
 Say where things stand in a sentence or two, name the next step and the skill that does it, and offer to do it. Do not start it until they say so.
 `;
@@ -58,7 +59,7 @@ Preserve existing actions and triggers. Confirm the proposed configuration with 
 
 ## Stores
 
-A store is a separate OpenSpec repository registered on this machine, for specs that live outside the code. \`openspec store --help\` lists its commands. Most commands accept \`--store <id>\` to work in a store instead of this project.
+A store is a separate OpenSpec repository registered on this machine, for specs and changes that live outside the code. Connect an existing planning repo once with \`openspec store register <path>\` (add \`--yes\` when registering an existing OpenSpec repo that does not yet have \`.openspec-store/store.yaml\`), or create a new one with \`openspec store setup\`. Run \`openspec context --all\` to see every available planning location, its specs, and its active changes. New changes in external Git-backed stores automatically run in isolated Git worktrees and branches so parallel work and separate planning PRs do not interfere; after merging, \`openspec store prune\` safely cleans up clean, merged workspaces. \`openspec store --help\` lists all store commands. Most commands accept \`--store <id>\` to target a store.
 
 ## Something is wrong
 
@@ -114,7 +115,7 @@ For requests with several steps, such as "implement this change, then archive it
 
 **If this project does not use OpenSpec**
 
-If you picked this skill yourself and \`openspec list --json\` reports \`"root": null\`, set OpenSpec aside and answer the request normally. If the user asked for OpenSpec, offer to set it up with \`openspec init\`.`,
+Run \`openspec context --all --json\` to check for any connected planning locations or active changes. If you picked this skill yourself and \`openspec list --json\` reports \`"root": null\` with no matching connected location or active change, set OpenSpec aside and answer the request normally. If the user asked for OpenSpec and no planning location is connected yet, offer to set up this repo with \`openspec init\` or connect an existing planning repo with \`openspec store register <path>\`.`,
     references: {
       'answers.md': ANSWERS,
       'where-things-stand.md': WHERE_THINGS_STAND,

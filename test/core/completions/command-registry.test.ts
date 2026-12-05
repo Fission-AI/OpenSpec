@@ -209,6 +209,8 @@ describe('command completion registry', () => {
       'description',
       'goal',
       'schema',
+      'in-place',
+      'isolate',
       'json',
       'store',
     ]);
@@ -250,6 +252,7 @@ describe('command completion registry', () => {
       'list',
       'ls',
       'doctor',
+      'prune',
     ]);
 
     const setup = store?.subcommands?.find((entry) => entry.name === 'setup');

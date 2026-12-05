@@ -225,6 +225,7 @@ ${PROJECT_ROOT_GUARD}
    - Schema that was used
    - Archive location
    - Whether specs were synced (if applicable)
+   - If \`root.isolated\` is true (isolated external store worktree): include its branch (\`root.branch\`) and workspace path (\`root.path\`), noting that the workspace is preserved for committing, pushing, and opening a planning PR (never delete unmerged worktrees; \`openspec store prune\` safely cleans up after merging)
    - Note about any warnings (incomplete artifacts/tasks)
 
 **Output On Success**

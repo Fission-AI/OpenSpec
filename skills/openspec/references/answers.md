@@ -35,7 +35,7 @@ Preserve existing actions and triggers. Confirm the proposed configuration with 
 
 ## Stores
 
-A store is a separate OpenSpec repository registered on this machine, for specs that live outside the code. `openspec store --help` lists its commands. Most commands accept `--store <id>` to work in a store instead of this project.
+A store is a separate OpenSpec repository registered on this machine, for specs and changes that live outside the code. Connect an existing planning repo once with `openspec store register <path>` (add `--yes` when registering an existing OpenSpec repo that does not yet have `.openspec-store/store.yaml`), or create a new one with `openspec store setup`. Run `openspec context --all` to see every available planning location, its specs, and its active changes. New changes in external Git-backed stores automatically run in isolated Git worktrees and branches so parallel work and separate planning PRs do not interfere; after merging, `openspec store prune` safely cleans up clean, merged workspaces. `openspec store --help` lists all store commands. Most commands accept `--store <id>` to target a store.
 
 ## Something is wrong
 
