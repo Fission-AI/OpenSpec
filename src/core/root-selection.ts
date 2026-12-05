@@ -34,21 +34,14 @@ import {
   validateStoreId,
 } from './store/foundation.js';
 import { getStoreRootForBackend } from './store/registry.js';
-import {
-  gitCheckedOutBranches,
-  gitCurrentBranch,
-  gitLocalBranchExists,
-  gitOriginUrl,
-  repoNameFromGitUrl,
-} from './store/git.js';
+import { gitOriginUrl, repoNameFromGitUrl } from './store/git.js';
 import { toKebabCase, isKebabId } from './id.js';
 import { inspectOpenSpecRoot } from './openspec-root.js';
 import { findRepoPlanningRootSync, type PlanningHome } from './planning-home.js';
 import {
   classifyOpenSpecDir,
-  readDeclaredStorePaths,
   storePointerProblem,
-  type DeclaredStorePath,
+  type StorePointerRead,
 } from './project-config.js';
 import { getGlobalConfig } from './global-config.js';
 import { FileSystemUtils } from '../utils/file-system.js';
@@ -172,65 +165,25 @@ function canonicalDirectory(startPath: string): string {
   }
 }
 
-export type LocatedStorePath = DeclaredStorePath & { absolutePath: string };
-
-async function registeredStoreRoot(id: string, globalDataDir?: string): Promise<string | null> {
-  try {
-    const registry = await readStoreRegistryState(globalDataDir ? { globalDataDir } : {});
-    const entry = registry
-      ? listStoreRegistryEntries(registry).find((candidate) => candidate.id === id)
-      : undefined;
-    return entry ? getStoreRootForBackend(entry.backend) : null;
-  } catch {
-    return null;
-  }
+export interface LocatedStorePath {
+  id: string;
+  absolutePath: string;
+  definedIn: string;
 }
 
-/**
- * Every store path declared where the command runs. Two configs can declare
- * one: the nearest `openspec/` directory above `startPath`, and the store
- * that directory points at, because its config is the one the project's
- * commands read. Nothing above the nearest directory is consulted, and the
- * nearest directory wins on a duplicate id.
- */
-export async function listDeclaredStorePaths(
-  startPath: string,
-  globalDataDir?: string
-): Promise<LocatedStorePath[]> {
+/** The checkout explicitly selected by the nearest pointer-only project. */
+export function listDeclaredStorePaths(startPath: string): LocatedStorePath[] {
   const projectRoot = findQualifyingRootSync(startPath);
-  if (!projectRoot) {
+  if (!projectRoot) return [];
+  const { hasPlanningShape, pointer } = classifyOpenSpecDir(projectRoot);
+  if (hasPlanningShape || pointer.value === undefined || pointer.path === undefined || !pointer.filePath) {
     return [];
   }
-  const { hasPlanningShape, pointer } = classifyOpenSpecDir(projectRoot);
-  const isPointer = !hasPlanningShape && pointer.value !== undefined;
-  const located = readDeclaredStorePaths(projectRoot, { includePointer: isPointer }).map(
-    (entry) => ({ ...entry, absolutePath: path.resolve(projectRoot, entry.path) })
-  );
-  if (!isPointer) {
-    return located;
-  }
-
-  const pointedStoreRoot =
-    pointer.path !== undefined
-      ? path.resolve(projectRoot, pointer.path)
-      : await registeredStoreRoot(pointer.value as string, globalDataDir);
-  if (pointedStoreRoot) {
-    for (const entry of readDeclaredStorePaths(pointedStoreRoot, { includePointer: false })) {
-      if (!located.some((existing) => existing.id === entry.id)) {
-        located.push({ ...entry, absolutePath: path.resolve(pointedStoreRoot, entry.path) });
-      }
-    }
-  }
-  return located;
-}
-
-async function findDeclaredStorePath(
-  id: string,
-  startPath: string,
-  globalDataDir?: string
-): Promise<LocatedStorePath | null> {
-  const declared = await listDeclaredStorePaths(startPath, globalDataDir);
-  return declared.find((entry) => entry.id === id) ?? null;
+  return [{
+    id: pointer.value,
+    absolutePath: path.resolve(projectRoot, pointer.path),
+    definedIn: pointer.filePath,
+  }];
 }
 
 /** The nearest store checkout enclosing `startPath`, by its identity file. */
@@ -248,55 +201,6 @@ function findEnclosingStoreRoot(startPath: string): string | null {
   }
 }
 
-const SHELL_INERT = /^[A-Za-z0-9@:/._~+-]+$/;
-
-/** Quoted for the shell of the machine that will paste it. */
-function shellQuote(value: string): string {
-  if (SHELL_INERT.test(value)) {
-    return value;
-  }
-  return process.platform === 'win32' ? `"${value}"` : `'${value.replace(/'/g, `'\\''`)}'`;
-}
-
-/**
- * A pasteable way to put a checkout at the declared path. Built only when
- * resolution has already failed, so the registry read and Git probes never
- * run for a command that resolves.
- */
-async function missingCheckoutFix(
-  declared: LocatedStorePath,
-  globalDataDir?: string
-): Promise<string> {
-  const target = shellQuote(declared.absolutePath);
-  const registered = await registeredStoreRoot(declared.id, globalDataDir);
-  if (registered) {
-    // Match the project's branch when it has one. A branch the store already
-    // has is checked out as it is, unless another worktree holds it: Git
-    // refuses that, so the copy gets a branch named after the project too.
-    // A detached project gets a detached copy.
-    const projectDir = path.dirname(path.dirname(declared.definedIn));
-    const branch = await gitCurrentBranch(projectDir);
-    const source = `git -C ${shellQuote(registered)} worktree add`;
-    if (!branch) {
-      return `${source} --detach ${target}`;
-    }
-    if (!(await gitLocalBranchExists(registered, branch))) {
-      return `${source} ${target} -b ${shellQuote(branch)}`;
-    }
-    if (!(await gitCheckedOutBranches(registered)).has(branch)) {
-      return `${source} ${target} ${shellQuote(branch)}`;
-    }
-    const own = `${path.basename(projectDir)}-${branch}`;
-    return (await gitLocalBranchExists(registered, own))
-      ? `${source} --detach ${target}`
-      : `${source} ${target} -b ${shellQuote(own)}`;
-  }
-  if (declared.remote && SHELL_INERT.test(declared.remote) && !declared.remote.startsWith('-')) {
-    return `git clone -- ${declared.remote} ${target}`;
-  }
-  return `Put a checkout of store '${declared.id}' at ${declared.absolutePath}.`;
-}
-
 async function resolveStoreRoot(
   id: string,
   globalDataDir?: string,
@@ -312,10 +216,10 @@ async function resolveStoreRoot(
   // 1. A path the invoking project declares. It is the only place this
   //    project's commands may act for that id: a missing or wrong
   //    checkout is an error, never a reason to try the registry.
-  const declared = await findDeclaredStorePath(id, startPath, globalDataDir);
+  const declared = listDeclaredStorePaths(startPath).find((entry) => entry.id === id);
   if (declared) {
     if (!fs.existsSync(declared.absolutePath)) {
-      const fix = await missingCheckoutFix(declared, globalDataDir);
+      const fix = `Put a checkout of store '${id}' at ${declared.absolutePath}, or update store.path in ${declared.definedIn}.`;
       throw new RootSelectionError(
         `Store '${id}' has no checkout at ${declared.absolutePath}, where ${declared.definedIn} places it. Nothing was written.`,
         'store_checkout_missing',
@@ -507,6 +411,23 @@ function findQualifyingRootSync(startPath: string): string | null {
   return null;
 }
 
+function assertValidStorePointer(pointer: StorePointerRead): void {
+  if (pointer.malformed) {
+    const problem = storePointerProblem(pointer.malformed);
+    throw new RootSelectionError(
+      `Invalid store declaration in ${pointer.filePath}: ${problem}.`,
+      'invalid_store_pointer',
+      {
+        target: 'store.pointer',
+        fix:
+          pointer.malformed === 'unparseable'
+            ? `Fix the YAML syntax in ${pointer.filePath}.`
+            : `Edit ${pointer.filePath} to fix store.id or store.path, or remove the store declaration.`,
+      }
+    );
+  }
+}
+
 async function resolveNearestOrDeclaredRoot(
   nearestRoot: string,
   globalDataDir?: string,
@@ -523,20 +444,7 @@ async function resolveNearestOrDeclaredRoot(
     return makeRoot(nearestRoot, 'nearest');
   }
 
-  if (pointer.malformed) {
-    const problem = storePointerProblem(pointer.malformed);
-    throw new RootSelectionError(
-      `Invalid store declaration in ${pointer.filePath}: ${problem}.`,
-      'invalid_store_pointer',
-      {
-        target: 'store.pointer',
-        fix:
-          pointer.malformed === 'unparseable'
-            ? `Fix the YAML syntax in ${pointer.filePath}.`
-            : `Edit ${pointer.filePath} so the store key is a registered store id, or remove it.`,
-      }
-    );
-  }
+  assertValidStorePointer(pointer);
 
   if (pointer.value === undefined) {
     return makeRoot(nearestRoot, 'nearest');
@@ -649,11 +557,15 @@ export async function resolveOpenSpecRoot(
   }
 
   const startPath = options.startPath ?? process.cwd();
+  const nearestRoot = findQualifyingRootSync(startPath);
   if (options.store !== undefined) {
+    if (nearestRoot) {
+      const { hasPlanningShape, pointer } = classifyOpenSpecDir(nearestRoot);
+      if (!hasPlanningShape) assertValidStorePointer(pointer);
+    }
     return resolveStoreRoot(options.store, options.globalDataDir, 'store', startPath);
   }
 
-  const nearestRoot = findQualifyingRootSync(startPath);
   if (nearestRoot) {
     return resolveNearestOrDeclaredRoot(nearestRoot, options.globalDataDir, startPath);
   }

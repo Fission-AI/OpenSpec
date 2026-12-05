@@ -11,8 +11,4 @@ store:
   path: .planning
 ```
 
-Each worktree then plans in its own copy at that path, and `--store team-plans` inside the project uses it too. When the copy is missing, the command stops and prints the `git worktree add` command that creates it. OpenSpec never falls back to the registered checkout. `references:` entries take a `path` the same way.
-
-`--store <id>` run from inside a checkout of that store now uses that checkout instead of jumping to the registered one. `openspec doctor` shows how the store was found, and `openspec store list` shows the copy the current project uses.
-
-Older OpenSpec versions reject the new `store:` form, so upgrade before committing it. Run `openspec update` after upgrading to refresh your installed skills.
+Put an existing Store checkout at that path in each code worktree, then run normal OpenSpec commands without extra flags. An explicit `--store team-plans` also respects the path. If the checkout is missing or has the wrong Store ID, OpenSpec stops instead of falling back to the registered checkout. Git still handles creating and choosing branches for the checkouts.

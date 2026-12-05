@@ -1,9 +1,8 @@
 ## 1. Resolve the store checkout
 
-- [x] 1.1 Parse the mapping form of `store:` and `path` on `references:` entries. Reject unknown keys and empty paths as a malformed pointer.
+- [x] 1.1 Parse the mapping form of `store:`. Reject unknown keys and empty paths as a malformed pointer.
 - [x] 1.2 Resolve a store id by declared path, then enclosing checkout, then registry, for `--store`, the pointer and the default store. Cover nested directories, absolute paths, paths with spaces and symlinks.
-- [x] 1.3 Fail with `store_checkout_missing` and a fix that matches the project branch, reuses a free branch, renames around a branch in use, detaches for a detached project, and clones when only a remote is known.
-- [x] 1.4 Resolve references with a `path` against the resolved root, without the registry.
+- [x] 1.3 Fail with `store_checkout_missing` and report the expected path without generating a Git command.
 
 ## 2. Report it
 

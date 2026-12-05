@@ -4,7 +4,7 @@
 - **Relative to the directory holding `openspec/`.** The same committed line then points at a different folder in each worktree. Absolute paths are accepted for a copy kept elsewhere.
 - **No fallback from a declared path.** A missing or wrong copy is an error. Falling back to the registry would silently write into the shared checkout, which is the failure this change removes.
 - **Resolution order: declared path, enclosing checkout, registry.** `--store <id>` and the `store:` pointer go through the same order, so the flag agents repeat stays correct.
-- **Resolution stays read-only.** The CLI prints the `git worktree add` or `git clone` command and the agent or person runs it. The branch follows the project's branch. A branch another worktree holds gets a project-prefixed name, because Git refuses one branch in two worktrees.
+- **Resolution stays read-only.** Report the expected path. The user and Git tooling own checkout and branch creation.
 - **Only new sources are reported.** `store_location` is omitted for registry lookups, so existing JSON output keeps its exact shape.
 
 ## Risks

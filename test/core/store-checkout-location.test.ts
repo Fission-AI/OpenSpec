@@ -1,20 +1,16 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { execFileSync } from 'node:child_process';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
-  listDeclaredStorePaths,
   resolveOpenSpecRoot,
   RootSelectionError,
 } from '../../src/core/root-selection.js';
-import { assembleReferenceIndex } from '../../src/core/references.js';
 import { readProjectConfig } from '../../src/core/project-config.js';
 import { registerStore, writeStoreMetadataState } from '../../src/core/store/index.js';
-import { envWithoutGitRepoLocation } from '../../src/core/store/git.js';
-import { createOpenSpecRoot, writeSpec } from '../helpers/openspec-fixtures.js';
+import { createOpenSpecRoot } from '../helpers/openspec-fixtures.js';
 
 /**
  * Where a store id turns into a directory (#2336, #1714): a path the
@@ -77,23 +73,6 @@ describe('store checkout location', () => {
     expect(error).toBeInstanceOf(RootSelectionError);
     expect((error as RootSelectionError).diagnostic.code).toBe(code);
     return error as RootSelectionError;
-  }
-
-  /** Fix text quotes a path for the local shell; Windows paths always need it. */
-  const q = (value: string): string => (process.platform === 'win32' ? `"${value}"` : value);
-
-  function git(cwd: string, ...args: string[]): string {
-    return execFileSync('git', args, {
-      cwd,
-      encoding: 'utf-8',
-      env: {
-        ...envWithoutGitRepoLocation(),
-        GIT_AUTHOR_NAME: 'test',
-        GIT_AUTHOR_EMAIL: 'test@example.com',
-        GIT_COMMITTER_NAME: 'test',
-        GIT_COMMITTER_EMAIL: 'test@example.com',
-      },
-    });
   }
 
   describe('a path the project declares', () => {
@@ -166,104 +145,21 @@ describe('store checkout location', () => {
       expect(root.storeLocation?.declaredPath).toBe(path.join(project, '.planning'));
     });
 
-    it('stops with a worktree command when the checkout is missing and the store is registered', async () => {
-      const registered = await createRegisteredStore('global/team-specs', 'team-specs');
-      const project = createProject('wt-a', pointer('.planning'));
-
-      const error = await expectError(
-        resolveOpenSpecRoot({ startPath: project, globalDataDir }),
-        'store_checkout_missing'
-      );
-
+    it('reports where to place the existing checkout without guessing a Git command', async () => {
+      await createRegisteredStore('global/team-specs', 'team-specs');
+      const project = createProject('worktree with space', pointer('.planning'));
       const target = path.join(project, '.planning');
-      expect(error.diagnostic.target).toBe('store.path');
-      expect(error.diagnostic.fix).toBe(`git -C ${q(registered)} worktree add --detach ${q(target)}`);
-      expect(error.message).toContain(target);
-      expect(error.message).toContain(path.join(project, 'openspec', 'config.yaml'));
-      expect(error.message).toContain('Nothing was written.');
-      // Resolution is read-only: it never creates the checkout it could not find.
-      expect(fs.existsSync(target)).toBe(false);
-    });
-
-    it('matches the project branch in the fix, and reuses a branch the store already has', async () => {
-      const registered = await createRegisteredStore('global/team-specs', 'team-specs');
-      git(registered, 'init', '-q', '-b', 'main');
-      git(registered, 'add', '-A');
-      git(registered, 'commit', '-q', '-m', 'init');
-      const project = createProject('wt-a', pointer('.planning'));
-      git(project, 'init', '-q', '-b', 'feat-login');
-      const target = path.join(project, '.planning');
-
-      const fresh = await expectError(
-        resolveOpenSpecRoot({ startPath: project, globalDataDir }),
-        'store_checkout_missing'
-      );
-      expect(fresh.diagnostic.fix).toBe(
-        `git -C ${q(registered)} worktree add ${q(target)} -b feat-login`
-      );
-
-      git(registered, 'branch', 'feat-login');
-      const existing = await expectError(
-        resolveOpenSpecRoot({ startPath: project, globalDataDir }),
-        'store_checkout_missing'
-      );
-      expect(existing.diagnostic.fix).toBe(
-        `git -C ${q(registered)} worktree add ${q(target)} feat-login`
-      );
-    });
-
-    it('names a new branch when the store already has the project branch checked out, and the fix runs', async () => {
-      const registered = await createRegisteredStore('global/team-specs', 'team-specs');
-      git(registered, 'init', '-q', '-b', 'main');
-      git(registered, 'add', '-A');
-      git(registered, 'commit', '-q', '-m', 'init');
-      const project = createProject('web-app', pointer('.planning'));
-      git(project, 'init', '-q', '-b', 'main');
-      const target = path.join(project, '.planning');
-
-      const error = await expectError(
-        resolveOpenSpecRoot({ startPath: project, globalDataDir }),
-        'store_checkout_missing'
-      );
-      // Git refuses to check out one branch in two worktrees.
-      expect(error.diagnostic.fix).toBe(
-        `git -C ${q(registered)} worktree add ${q(target)} -b web-app-main`
-      );
-
-      git(registered, 'worktree', 'add', '-q', target, '-b', 'web-app-main');
-      const root = await resolveOpenSpecRoot({ startPath: project, globalDataDir });
-      expect(root.path).toBe(target);
-      expect(root.storeLocation?.source).toBe('project');
-    });
-
-    it('offers a clone when only a remote is declared, and plain words when nothing is known', async () => {
-      const withRemote = createProject(
-        'wt-a',
-        'store:\n  id: team-specs\n  path: .planning\n  remote: git@example.com:acme/team-specs.git\n'
-      );
-      const bare = createProject('wt-b', pointer('.planning'));
-      const hostile = createProject(
-        'wt-c',
-        'store:\n  id: team-specs\n  path: .planning\n  remote: "--upload-pack=evil"\n'
-      );
-
-      const clone = await expectError(
-        resolveOpenSpecRoot({ startPath: withRemote, globalDataDir }),
-        'store_checkout_missing'
-      );
-      expect(clone.diagnostic.fix).toBe(
-        `git clone -- git@example.com:acme/team-specs.git ${q(path.join(withRemote, '.planning'))}`
-      );
-
-      for (const project of [bare, hostile]) {
+      for (const store of [undefined, 'team-specs']) {
         const error = await expectError(
-          resolveOpenSpecRoot({ startPath: project, globalDataDir }),
+          resolveOpenSpecRoot({ startPath: project, globalDataDir, store }),
           'store_checkout_missing'
         );
-        expect(error.diagnostic.fix).toBe(
-          `Put a checkout of store 'team-specs' at ${path.join(project, '.planning')}.`
-        );
+        expect(error.diagnostic.target).toBe('store.path');
+        expect(error.diagnostic.fix).toContain(target);
+        expect(error.diagnostic.fix).not.toMatch(/git (clone|worktree|-C)/);
+        expect(error.message).toContain('Nothing was written.');
       }
+      expect(fs.existsSync(target)).toBe(false);
     });
 
     it('never falls back to the registration: wrong store, plain folder, and unhealthy root all stop', async () => {
@@ -317,7 +213,11 @@ describe('store checkout location', () => {
           resolveOpenSpecRoot({ startPath: project, globalDataDir }),
           'invalid_store_pointer'
         );
-        expect(error.message).toContain('a mapping with id and an optional path and remote');
+        expect(error.message).toContain('a mapping with id and an optional path');
+        await expectError(
+          resolveOpenSpecRoot({ store: 'team-specs', startPath: project, globalDataDir }),
+          'invalid_store_pointer'
+        );
       }
     });
 
@@ -398,77 +298,4 @@ describe('store checkout location', () => {
     });
   });
 
-  describe('references', () => {
-    const SPEC = '# auth\n\n## Purpose\nLogin rules.\n\n## Requirements\n';
-
-    it('resolve a declared path against the root that declares it, without the registry', async () => {
-      const registeredUpstream = await createRegisteredStore('global/platform', 'platform');
-      writeSpec(registeredUpstream, 'registered-only', SPEC);
-      const local = path.join(tempDir, 'ws', 'app');
-      createOpenSpecRoot(local);
-      fs.writeFileSync(
-        path.join(local, 'openspec', 'config.yaml'),
-        'schema: spec-driven\nreferences:\n  - id: platform\n    path: ../platform\n'
-      );
-      const sibling = await createCheckout('ws/platform', 'platform');
-      writeSpec(sibling, 'auth', SPEC);
-
-      const root = await resolveOpenSpecRoot({ startPath: local, globalDataDir });
-      const index = await assembleReferenceIndex({
-        references: readProjectConfig(local)?.references ?? [],
-        resolvedRoot: root,
-        globalDataDir,
-      });
-
-      expect(index).toHaveLength(1);
-      expect(index[0].root).toBe(sibling);
-      expect(index[0].specs?.map((spec) => spec.id)).toEqual(['auth']);
-
-      // The fetch recipe (`--store platform`) lands on the same checkout.
-      const fetched = await resolveOpenSpecRoot({ store: 'platform', startPath: local, globalDataDir });
-      expect(fetched.path).toBe(sibling);
-    });
-
-    it('warn, and never substitute the registered checkout, when the declared path is empty', async () => {
-      await createRegisteredStore('global/platform', 'platform');
-      const local = path.join(tempDir, 'ws', 'app');
-      createOpenSpecRoot(local);
-      fs.writeFileSync(
-        path.join(local, 'openspec', 'config.yaml'),
-        'schema: spec-driven\nreferences:\n  - id: platform\n    path: ../platform\n    remote: git@example.com:acme/platform.git\n'
-      );
-
-      const root = await resolveOpenSpecRoot({ startPath: local, globalDataDir });
-      const index = await assembleReferenceIndex({
-        references: readProjectConfig(local)?.references ?? [],
-        resolvedRoot: root,
-        globalDataDir,
-      });
-
-      const missing = path.join(tempDir, 'ws', 'platform');
-      expect(index[0].root).toBeUndefined();
-      expect(index[0].status[0].code).toBe('reference_unresolved');
-      expect(index[0].status[0].message).toContain(missing);
-      expect(index[0].status[0].fix).toContain('git clone -- git@example.com:acme/platform.git');
-    });
-
-    it('declared by the store a project points at apply to that project too', async () => {
-      const project = createProject('wt-a', pointer('.planning'));
-      const checkout = await createCheckout('wt-a/.planning', 'team-specs');
-      fs.writeFileSync(
-        path.join(checkout, 'openspec', 'config.yaml'),
-        'schema: spec-driven\nreferences:\n  - id: platform\n    path: ../platform\n'
-      );
-      const upstream = await createCheckout('wt-a/platform', 'platform');
-
-      const declared = await listDeclaredStorePaths(project, globalDataDir);
-      expect(declared.map((entry) => [entry.id, entry.absolutePath])).toEqual([
-        ['team-specs', checkout],
-        ['platform', upstream],
-      ]);
-
-      const fetched = await resolveOpenSpecRoot({ store: 'platform', startPath: project, globalDataDir });
-      expect(fetched.path).toBe(upstream);
-    });
-  });
 });

@@ -26,11 +26,10 @@ describe('store checkout declared by the project', () => {
     GIT_AUTHOR_EMAIL: 'test@example.com',
     GIT_COMMITTER_NAME: 'Test',
     GIT_COMMITTER_EMAIL: 'test@example.com',
-    GIT_CONFIG_GLOBAL: os.devNull,
     GIT_CONFIG_NOSYSTEM: '1',
   };
   const git = (cwd: string, ...args: string[]) =>
-    execFileSync('git', args, { cwd, env: gitEnv, stdio: 'pipe' }).toString();
+    execFileSync('git', args, { cwd, env: { ...gitEnv, GIT_CONFIG_GLOBAL: path.join(tempDir, 'gitconfig') }, stdio: 'pipe' }).toString();
 
   const POINTER = 'store:\n  id: team-plans\n  path: .planning\n';
 
@@ -38,6 +37,7 @@ describe('store checkout declared by the project', () => {
     tempDir = fs.realpathSync.native(
       fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-checkout-cli-'))
     );
+    fs.writeFileSync(path.join(tempDir, 'gitconfig'), '');
     env = {
       XDG_DATA_HOME: path.join(tempDir, 'data'),
       XDG_CONFIG_HOME: path.join(tempDir, 'config'),
@@ -80,8 +80,13 @@ describe('store checkout declared by the project', () => {
   const parseJson = (result: RunCLIResult): any => JSON.parse(result.stdout);
 
   it('keeps two worktrees planning in their own copies, with the same change name', async () => {
-    const a = createProject('wt-a', 'feat-a');
-    const b = createProject('wt-b', 'feat-b');
+    const code = createProject('code', 'main');
+    git(code, 'add', '-A');
+    git(code, 'commit', '-q', '-m', 'Declare planning checkout');
+    const a = path.join(tempDir, 'code A');
+    const b = path.join(tempDir, 'code B');
+    git(code, 'worktree', 'add', '-q', a, '-b', 'feat-a');
+    git(code, 'worktree', 'add', '-q', b, '-b', 'feat-b');
     const copyA = addCopy(a, 'feat-a');
     const copyB = addCopy(b, 'feat-b');
 
@@ -89,7 +94,7 @@ describe('store checkout declared by the project', () => {
       const created = await runCLI(['new', 'change', 'add-login', '--json'], { cwd: project, env });
       expect(created.exitCode).toBe(0);
       expect(parseJson(created).root).toEqual({
-        path: copy,
+        path: fs.realpathSync.native(copy),
         source: 'declared',
         store_id: 'team-plans',
         store_location: {
@@ -104,20 +109,44 @@ describe('store checkout declared by the project', () => {
     // The flag agents were taught to repeat lands in the same copy.
     const listed = await runCLI(['list', '--json', '--store', 'team-plans'], { cwd: a, env });
     expect(listed.exitCode).toBe(0);
-    expect(parseJson(listed).root.path).toBe(copyA);
+    expect(fs.realpathSync.native(parseJson(listed).root.path)).toBe(fs.realpathSync.native(copyA));
+
+    for (const [project, copy] of [[a, copyA], [b, copyB]] as const) {
+      const resumed = await runCLI(['status', '--change', 'add-login', '--json'], { cwd: project, env });
+      expect(resumed.exitCode, resumed.stderr).toBe(0);
+      expect(fs.realpathSync.native(parseJson(resumed).root.path)).toBe(fs.realpathSync.native(copy));
+    }
+
+    const change = path.join('openspec', 'changes', 'add-login');
+    fs.writeFileSync(path.join(copyA, change, 'tasks.md'), '- [x] Done\n');
+    const deltaDir = path.join(copyA, change, 'specs', 'billing');
+    fs.mkdirSync(deltaDir, { recursive: true });
+    fs.writeFileSync(path.join(deltaDir, 'spec.md'), [
+      '## ADDED Requirements', '', '### Requirement: Billing', 'The system SHALL bill.',
+      '', '#### Scenario: Charges due', '- **WHEN** due', '- **THEN** billed', '',
+    ].join('\n'));
+    const archived = await runCLI(['archive', 'add-login', '--yes', '--json'], { cwd: a, env });
+    expect(archived.exitCode, archived.stderr).toBe(0);
+    const spec = path.join('openspec', 'specs', 'billing', 'spec.md');
+    expect(fs.existsSync(path.join(copyA, spec))).toBe(true);
+    expect(fs.existsSync(path.join(copyB, spec))).toBe(false);
+    expect(fs.existsSync(path.join(registered, spec))).toBe(false);
+    expect(fs.existsSync(path.join(copyB, change))).toBe(true);
+    expect(fs.existsSync(path.join(registered, change))).toBe(false);
   });
 
-  it('stops before writing when the copy is missing, with the command that creates it', async () => {
-    const project = createProject('wt-a', 'feat-a');
-
-    const result = await runCLI(['new', 'change', 'add-login', '--json'], { cwd: project, env });
-
-    expect(result.exitCode).not.toBe(0);
-    const [diagnostic] = parseJson(result).status;
-    expect(diagnostic.code).toBe('store_checkout_missing');
-    expect(diagnostic.fix).toContain('worktree add');
-    expect(diagnostic.fix).toContain('-b feat-a');
+  it('reports the missing path and stops before writing, even with a store flag', async () => {
+    const project = createProject('code worktree', 'feat-a');
+    for (const args of [[], ['--store', 'team-plans']]) {
+      const result = await runCLI(['new', 'change', 'add-login', '--json', ...args], { cwd: project, env });
+      expect(result.exitCode).not.toBe(0);
+      const [diagnostic] = parseJson(result).status;
+      expect(diagnostic.code).toBe('store_checkout_missing');
+      expect(diagnostic.fix).toContain(path.join(project, '.planning'));
+      expect(diagnostic.fix).not.toMatch(/git (clone|worktree|-C)/);
+    }
     expect(fs.existsSync(path.join(registered, 'openspec', 'changes', 'add-login'))).toBe(false);
+    expect(fs.existsSync(path.join(project, '.planning'))).toBe(false);
   });
 
   it('shows in doctor how the store was found, and warns when the copy is not ignored', async () => {

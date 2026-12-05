@@ -654,7 +654,7 @@ export class StoreCommand {
     try {
       const payload = withDeclaredPaths(
         toListOutput(await listStores()),
-        await listDeclaredStorePaths(process.cwd())
+        listDeclaredStorePaths(process.cwd())
       );
 
       if (options.json) {

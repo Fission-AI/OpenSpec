@@ -4,7 +4,7 @@ A store id maps to one registered folder per machine. Every Git worktree of a pr
 
 ## What Changes
 
-- Let a project declare where its copy of a store lives: `store: { id, path, remote? }` and `references: [{ id, path, remote? }]`, with the path relative to the directory that holds `openspec/`. A declared path is the only place that project uses for the id. It never falls back to the registry.
+- Let a project declare where its copy of a store lives: `store: { id, path }`, with the path relative to the directory that holds `openspec/`. A declared path is the only place that project uses for the id. It never falls back to the registry.
 - Resolve a store id named from inside a checkout of that store to that checkout.
 - Stop with `store_checkout_missing` and a pasteable `fix` when a declared copy is absent, and teach the workflow skills to run that fix.
 - Report how the store was found in the JSON root block, `openspec doctor` and `openspec store list`. Warn when a nested copy is not ignored by the enclosing repository.

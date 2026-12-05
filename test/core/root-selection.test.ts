@@ -390,7 +390,7 @@ describe('resolveOpenSpecRoot', () => {
       );
       expect(error.message).toContain(path.join(nonString, 'openspec', 'config.yaml'));
       expect(error.message).toContain(
-        'the store key must be a store id, or a mapping with id and an optional path and remote'
+        'the store key must be a store id, or a mapping with id and an optional path'
       );
       expect(fs.existsSync(path.join(nonString, 'openspec', 'changes'))).toBe(false);
 

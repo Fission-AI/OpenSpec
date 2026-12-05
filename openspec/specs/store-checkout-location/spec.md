@@ -8,7 +8,7 @@ Decides which checkout of a store a command uses, so each Git worktree of a proj
 
 ### Requirement: Declare a store checkout path in project config
 
-The system SHALL let a project's `openspec/config.yaml` declare where its copy of a store lives, as `store: { id, path, remote }` and as `path` on a `references:` map entry. `path` and `remote` are optional. A relative `path` SHALL resolve against the directory that holds the `openspec/` directory.
+The system SHALL let a project's `openspec/config.yaml` declare where its copy of a store lives, as `store: { id, path }`. `path` is optional. A relative `path` SHALL resolve against the directory that holds the `openspec/` directory.
 
 #### Scenario: Pointer with a relative path
 
@@ -27,7 +27,7 @@ The system SHALL let a project's `openspec/config.yaml` declare where its copy o
 
 #### Scenario: Malformed mapping
 
-- **WHEN** the `store:` mapping has no string `id`, an empty or non-string `path`, or a key other than `id`, `path` and `remote`
+- **WHEN** the `store:` mapping has no string `id`, an empty or non-string `path`, or a key other than `id` and `path`
 - **THEN** the command fails with `invalid_store_pointer` and writes nothing
 
 ### Requirement: Resolve a store id to one checkout
@@ -75,49 +75,14 @@ The system SHALL treat a declared path as the only location that project may use
 - **WHEN** the declared path holds a checkout of a different store id
 - **THEN** the command fails and names both ids
 
-### Requirement: Offer the command that creates a missing checkout
+### Requirement: Explain how to restore a missing checkout
 
-The system SHALL attach a `fix` to `store_checkout_missing`. When the store is registered, the fix SHALL be a `git worktree add` from the registered checkout to the declared path. Otherwise, when a shell-safe `remote` is declared, it SHALL be a `git clone` to the declared path. Otherwise it SHALL say in words where to put the checkout.
-
-#### Scenario: Project on a branch the store lacks
-
-- **WHEN** the project is on branch `add-login` and the store has no such branch
-- **THEN** the fix creates the worktree with `-b add-login`
-
-#### Scenario: Branch exists and is free
-
-- **WHEN** the store already has the project's branch and no worktree holds it
-- **THEN** the fix checks that branch out
-
-#### Scenario: Branch held by another worktree
-
-- **WHEN** a worktree of the store already holds the project's branch
-- **THEN** the fix creates a branch named after the project folder and the branch
-
-#### Scenario: Detached project
-
-- **WHEN** the project has no current branch
-- **THEN** the fix uses `--detach`
+The system SHALL report the expected checkout path and its declaring config without generating Git commands. Workflow skills SHALL stop before writing and SHALL NOT create, clone, switch, or initialize a checkout on this error.
 
 #### Scenario: Agent meets the error
 
 - **WHEN** a workflow skill's root check returns `store_checkout_missing`
-- **THEN** the skill runs the `fix` command as given, tells the user, and repeats the check
-- **AND** it stops and shows the error when the fix fails
-
-### Requirement: Resolve references that declare a path
-
-The system SHALL resolve a `references:` entry that has a `path` against the resolved root's directory, without consulting the registry.
-
-#### Scenario: Reference checkout present
-
-- **WHEN** a reference declares a path that holds a healthy checkout of its id
-- **THEN** its specs are indexed from that checkout
-
-#### Scenario: Reference checkout missing
-
-- **WHEN** nothing exists at a reference's declared path
-- **THEN** the reference is reported as unresolved with a warning, and the command continues
+- **THEN** the skill shows the expected path and stops before writing
 
 ### Requirement: Report how the store was found
 

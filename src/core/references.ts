@@ -398,7 +398,7 @@ export async function assembleReferenceIndex(
   const resolvedRootPath = FileSystemUtils.canonicalizeExistingPath(input.resolvedRoot.path);
   const entries: ReferenceIndexEntry[] = [];
 
-  for (const { id, remote, path: declaredPath } of declarations) {
+  for (const { id, remote } of declarations) {
     // Registry-independent checks come first: an invalid id is an
     // invalid id (and a self-reference is omittable) even when the
     // registry is corrupt. The declared remote is only consulted after
@@ -421,61 +421,38 @@ export async function assembleReferenceIndex(
       continue; // Self-reference: meaningless, silently omitted.
     }
 
-    // A path declared with the reference is the only place it may
-    // resolve: relative to the root whose config declares it, with no
-    // registry fallback.
-    let storeRoot: string;
-    if (declaredPath !== undefined) {
-      storeRoot = path.resolve(input.resolvedRoot.path, declaredPath);
-      if (!(await FileSystemUtils.directoryExists(storeRoot))) {
-        entries.push({
-          store_id: id,
-          status: [
-            warning(
-              'reference_unresolved',
-              `Referenced store '${id}' is declared at ${storeRoot}, but nothing is there.`,
-              remote && isShellSafeRemote(remote)
-                ? `git clone -- ${remote} '${storeRoot}'`
-                : `Put a checkout of store '${id}' at ${storeRoot}.`
-            ),
-          ],
-        });
-        continue;
-      }
-    } else {
-      if (registryEntries === null) {
-        entries.push({
-          store_id: id,
-          status: [
-            warning(
-              'reference_registry_unreadable',
-              `Referenced store '${id}' cannot be checked: the store registry is unreadable.`,
-              'Run: openspec store doctor'
-            ),
-          ],
-        });
-        continue;
-      }
+    if (registryEntries === null) {
+      entries.push({
+        store_id: id,
+        status: [
+          warning(
+            'reference_registry_unreadable',
+            `Referenced store '${id}' cannot be checked: the store registry is unreadable.`,
+            'Run: openspec store doctor'
+          ),
+        ],
+      });
+      continue;
+    }
 
-      const registryEntry = registryEntries.find((candidate) => candidate.id === id);
-      if (!registryEntry) {
-        entries.push({
-          store_id: id,
-          status: [
-            warning(
-              'reference_unresolved',
-              `Referenced store '${id}' is not registered on this machine.`,
-              registerFix(id, remote)
-            ),
-          ],
-        });
-        continue;
-      }
-      storeRoot = getStoreRootForBackend(registryEntry.backend);
+    const registryEntry = registryEntries.find((candidate) => candidate.id === id);
+    if (!registryEntry) {
+      entries.push({
+        store_id: id,
+        status: [
+          warning(
+            'reference_unresolved',
+            `Referenced store '${id}' is not registered on this machine.`,
+            registerFix(id, remote)
+          ),
+        ],
+      });
+      continue;
     }
 
     let inspection;
     try {
+      const storeRoot = getStoreRootForBackend(registryEntry.backend);
       inspection = await inspectRegisteredStore(id, storeRoot);
     } catch (error) {
       inspection = { kind: 'inspection_error' as const, error };
@@ -487,8 +464,8 @@ export async function assembleReferenceIndex(
         status: [
           warning(
             'reference_root_unhealthy',
-            `Referenced store '${id}' at ${storeRoot} is not usable (${inspection.kind.replace(/_/g, ' ')}).`,
-            declaredPath !== undefined ? `Repair the checkout at ${storeRoot}.` : `Run: openspec store doctor ${id}`
+            `Referenced store '${id}' is registered but not usable (${inspection.kind.replace(/_/g, ' ')}).`,
+            `Run: openspec store doctor ${id}`
           ),
         ],
       });
