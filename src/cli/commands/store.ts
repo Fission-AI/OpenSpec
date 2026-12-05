@@ -4,7 +4,6 @@ import { printJson } from '../../commands/shared-output.js';
 import type {
   StoreCommand,
   StoreJsonOptions,
-  StorePruneOptions,
   StoreRegisterOptions,
   StoreRemoveOptions,
   StoreSetupOptions,
@@ -83,16 +82,6 @@ export function registerStoreCommand(program: Command): void {
     .action(async (id: string | undefined, options: StoreJsonOptions) => {
       const storeCommand = await loadStoreCommand();
       await storeCommand.doctor(id, options);
-    });
-
-  store
-    .command('prune [id]')
-    .description('Remove clean, merged isolated store workspaces')
-    .option('--dry-run', 'Show what would be removed without making changes')
-    .option('--json', 'Output as JSON')
-    .action(async (id: string | undefined, options: StorePruneOptions) => {
-      const storeCommand = await loadStoreCommand();
-      await storeCommand.prune(id, options);
     });
 
   const lifecycleRedirects = new Set(

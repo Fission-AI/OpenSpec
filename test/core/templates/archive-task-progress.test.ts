@@ -104,9 +104,9 @@ describe('archive task discovery uses schema-resolved CLI progress', () => {
 
       const args = command![1].trim().split(/\s+/);
       expect(args).toEqual(['list', '--json']);
-      const storeFlag = content.match(/then pass `(--store) <id>`/);
+      const storeFlag = content.match(/pass `--root <path>` or `(--store) <id>`/);
       expect(storeFlag).not.toBeNull();
-      expect(content).toContain('Every unscoped example of those commands below is shorthand: before running it, append the flag');
+      expect(content).toContain('keep it sticky on follow-ups (unscoped examples below are shorthand; CLI hints already carry it)');
       const scopedArgs = [...args, storeFlag![1], storeId];
       expect(scopedArgs).toEqual(['list', '--json', '--store', storeId]);
 

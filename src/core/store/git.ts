@@ -389,60 +389,6 @@ export async function gitIsLinkedWorktree(repoRoot: string): Promise<boolean> {
   }
 }
 
-export async function gitBranchExists(repoDir: string, branchName: string): Promise<boolean> {
-  try {
-    await execFileAsync('git', [
-      '-C',
-      repoDir,
-      'show-ref',
-      '--verify',
-      '--quiet',
-      `refs/heads/${branchName}`,
-    ]);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export async function gitIsAncestor(
-  repoDir: string,
-  maybeAncestor: string,
-  descendant: string
-): Promise<boolean | null> {
-  try {
-    await execFileAsync('git', [
-      '-C',
-      repoDir,
-      'merge-base',
-      '--is-ancestor',
-      maybeAncestor,
-      descendant,
-    ]);
-    return true;
-  } catch (error) {
-    const exitCode = (error as { code?: number | string }).code;
-    return exitCode === 1 ? false : null;
-  }
-}
-
-export async function gitRevListCounts(
-  repoDir: string,
-  baseRef: string,
-  headRef: string
-): Promise<{ ahead: number; behind: number } | null> {
-  const stdout = await gitProbe(repoDir, [
-    'rev-list',
-    '--left-right',
-    '--count',
-    `${baseRef}...${headRef}`,
-  ]);
-  if (stdout === null) return null;
-  const match = stdout.trim().match(/^(\d+)\s+(\d+)$/);
-  if (!match) return null;
-  return { behind: Number(match[1]), ahead: Number(match[2]) };
-}
-
 /**
  * Returns true if `relativePath` in `repoDir` has uncommitted/untracked changes
  * OR differs at HEAD from `baseRef`. Returns null if git probing fails.
@@ -519,44 +465,4 @@ export async function gitWorktreeListPorcelain(repoDir: string): Promise<RawGitW
   flush();
 
   return entries;
-}
-
-export async function gitWorktreeAdd(
-  repoRoot: string,
-  worktreePath: string,
-  branchName: string,
-  baseRef = 'HEAD'
-): Promise<void> {
-  await execGitWrite(['-C', repoRoot, 'worktree', 'add', '-b', branchName, worktreePath, baseRef]);
-}
-
-export async function gitWorktreeRemove(
-  repoRoot: string,
-  worktreePath: string,
-  options: { force?: boolean } = {}
-): Promise<void> {
-  const args = ['-C', repoRoot, 'worktree', 'remove'];
-  if (options.force) {
-    args.push('--force');
-  }
-  args.push(worktreePath);
-  await execGitWrite(args);
-}
-
-export async function gitWorktreePrune(repoRoot: string): Promise<void> {
-  await execGitWrite(['-C', repoRoot, 'worktree', 'prune']);
-}
-
-export async function gitDeleteBranch(
-  repoRoot: string,
-  branchName: string,
-  options: { force?: boolean } = {}
-): Promise<void> {
-  await execGitWrite([
-    '-C',
-    repoRoot,
-    'branch',
-    options.force ? '-D' : '-d',
-    branchName,
-  ]);
 }

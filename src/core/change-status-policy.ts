@@ -26,8 +26,10 @@ export interface ChangeNextStepsInput {
   changeName: string;
   artifactStatuses: ChangeStatusPolicyArtifact[];
   allArtifactsComplete: boolean;
-  /** Selected store id; next-step commands must carry it. */
+  /** Selected store id; next-step commands carry `--store <id>` unless `rootFlag` overrides it. */
   storeId?: string;
+  /** Explicit CLI root selector flag (e.g. `--root /path` or `--store id`). */
+  rootFlag?: string;
 }
 
 export interface ActionContextInput {
@@ -38,6 +40,11 @@ export interface ActionContextInput {
    * and `implementationRoot` is the project that declares it, if any.
    */
   store?: { id: string; implementationRoot?: string };
+  /**
+   * Set when the root is an external path (`--root <path>`) outside `cwd` that
+   * is not a registered store, so `actionContext` never claims it is repo-local.
+   */
+  externalRoot?: { implementationRoot?: string };
 }
 
 export function summarizePlanningHome(
@@ -75,20 +82,40 @@ export function buildActionContext(input: ActionContextInput): ActionContext {
  * root and has the agent ask before going anywhere else (#2013).
  */
 function editScope(input: ActionContextInput): Pick<ActionContext, 'allowedEditRoots' | 'constraints'> {
-  if (!input.store) {
+  if (!input.store && !input.externalRoot) {
     return {
       allowedEditRoots: [input.projectRoot],
       constraints: ['Repo-local change artifacts and implementation edits are scoped to this project.'],
     };
   }
 
-  const planning = `Change artifacts live in store '${input.store.id}' (${input.projectRoot}).`;
-  const { implementationRoot } = input.store;
+  if (input.store) {
+    const planning = `Change artifacts live in store '${input.store.id}' (${input.projectRoot}).`;
+    const { implementationRoot } = input.store;
+    if (implementationRoot) {
+      return {
+        allowedEditRoots: [implementationRoot, input.projectRoot],
+        constraints: [
+          `${planning} Implementation edits go in ${implementationRoot}, the project on the current path that declares this store; ask the user before editing any other repository.`,
+        ],
+      };
+    }
+
+    return {
+      allowedEditRoots: [input.projectRoot],
+      constraints: [
+        `${planning} OpenSpec could not determine which repository implements this change; ask the user which repository to edit, and make implementation edits there.`,
+      ],
+    };
+  }
+
+  const planning = `Change artifacts live in an external OpenSpec root (${input.projectRoot}).`;
+  const implementationRoot = input.externalRoot?.implementationRoot;
   if (implementationRoot) {
     return {
       allowedEditRoots: [implementationRoot, input.projectRoot],
       constraints: [
-        `${planning} Implementation edits go in ${implementationRoot}, the project on the current path that declares this store; ask the user before editing any other repository.`,
+        `${planning} Implementation edits go in ${implementationRoot}; ask the user before editing any other repository.`,
       ],
     };
   }
@@ -117,15 +144,20 @@ export interface ChangeNextStep {
 
 export function resolveNextStep(input: ChangeNextStepsInput): ChangeNextStep | undefined {
   const readyArtifact = input.artifactStatuses.find((artifact) => artifact.status === 'ready');
-  const storeFlag = input.storeId ? ` --store ${input.storeId}` : '';
+  const selector =
+    input.rootFlag !== undefined
+      ? (input.rootFlag ? ` ${input.rootFlag}` : '')
+      : input.storeId
+        ? ` --store ${input.storeId}`
+        : '';
 
   if (readyArtifact) {
-    const command = `openspec instructions ${readyArtifact.id} --change "${input.changeName}"${storeFlag} --json`;
+    const command = `openspec instructions ${readyArtifact.id} --change "${input.changeName}"${selector} --json`;
     return { command, sentence: `Run ${command} before writing that artifact.` };
   }
 
   if (input.allArtifactsComplete) {
-    const command = `openspec instructions apply --change "${input.changeName}"${storeFlag} --json`;
+    const command = `openspec instructions apply --change "${input.changeName}"${selector} --json`;
     return {
       command,
       sentence: `All planning artifacts are complete. Run ${command} to inspect implementation progress.`,

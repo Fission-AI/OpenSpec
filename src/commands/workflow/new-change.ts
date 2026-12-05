@@ -17,18 +17,11 @@ import {
   RootSelectionError,
   toPlanningHome,
   toRootOutput,
-  withIsolatedWorkspace,
   withStoreFlag,
   type ResolvedOpenSpecRoot,
   type RootOutput,
   isStoreSelectedRoot,
 } from '../../core/root-selection.js';
-import {
-  createIsolatedChangeWorktree,
-  discoverStoreChanges,
-  shouldAutoIsolateStoreChange,
-  type CreatedChangeWorktree,
-} from '../../core/store/worktrees.js';
 import { readProjectConfig } from '../../core/project-config.js';
 import { printJson, statusFromError, validateSchemaExists } from './shared.js';
 
@@ -40,10 +33,9 @@ export interface NewChangeOptions {
   description?: string;
   goal?: string;
   schema?: string;
+  root?: string;
   store?: string;
   storePath?: string;
-  inPlace?: boolean;
-  isolate?: boolean;
   initiative?: string;
   areas?: string;
   json?: boolean;
@@ -55,8 +47,6 @@ interface NewChangeOutput {
     path: string;
     metadataPath: string;
     schema: string;
-    branch?: string;
-    isolated?: true;
   };
   root: RootOutput;
 }
@@ -90,13 +80,10 @@ function printCreatedChangeHuman(
   // A relative path is only honest when the root is where the user
   // stands; a distant ancestor root gets the absolute path.
   const location =
-    !isStoreSelectedRoot(root) && !root.workspace?.isolated && root.path === process.cwd()
+    !isStoreSelectedRoot(root) && root.source !== 'root' && root.path === process.cwd()
       ? formatChangeLocation(toPlanningHome(root), payload.change.id)
       : payload.change.path;
   console.log(`Created change '${payload.change.id}' at ${location}/`);
-  if (payload.change.isolated && payload.change.branch) {
-    console.log(`Branch: ${payload.change.branch} (isolated workspace)`);
-  }
   console.log(`Schema: ${payload.change.schema}`);
   console.log(`Next: ${withStoreFlag(root, `openspec status --change ${payload.change.id}`)}`);
 }
@@ -147,14 +134,6 @@ export async function newChangeCommand(name: string | undefined, options: NewCha
 
     assertRemovedOptionsAbsent(options);
 
-    if (options.isolate && options.inPlace) {
-      throw new RootSelectionError(
-        '--isolate and --in-place cannot be used together.',
-        'conflicting_isolation_options',
-        { target: 'change.options' }
-      );
-    }
-
     const root = await resolveRootForCommand(options, {
       json: options.json,
       failurePayload: { change: null },
@@ -180,62 +159,20 @@ export async function newChangeCommand(name: string | undefined, options: NewCha
       spinner.start(`Creating change '${name}' with schema '${resolvedSchema}'...`);
     }
 
-    // External Git-backed stores automatically isolate a new change in its own
-    // Git worktree & branch when invoked from a linked Git worktree or when the
-    // store already has active/uncommitted work, so parallel sessions and
-    // separate planning PRs never interfere while clean single-checkout flows
-    // stay in-place.
-    const shouldIsolate =
-      options.isolate === true ||
-      (!options.inPlace &&
-        isStoreSelectedRoot(root) &&
-        (await shouldAutoIsolateStoreChange(projectRoot)));
+    const result = await createChange(projectRoot, name, {
+      schema: resolvedSchema,
+      defaultSchema: root.defaultSchema,
+      changesDir: root.changesDir,
+      metadata: {
+        ...(options.goal ? { goal: options.goal } : {}),
+      },
+    });
 
-    let effectiveRoot: ResolvedOpenSpecRoot = root;
-    let createdWorktree: CreatedChangeWorktree | undefined;
-
-    if (shouldIsolate) {
-      createdWorktree = await createIsolatedChangeWorktree(projectRoot, name);
-      effectiveRoot = withIsolatedWorkspace(
-        root,
-        createdWorktree.worktreePath,
-        createdWorktree.branch
-      );
-    } else {
-      // Even when creating in-place, guard against colliding with an active
-      // change already living in a linked worktree of this repository.
-      const existing = await discoverStoreChanges(projectRoot);
-      const match = existing.activeChanges.get(name);
-      if (match && match.workspacePath !== projectRoot) {
-        const branchNote = match.branch ? ` on branch '${match.branch}'` : '';
-        throw new Error(
-          `Change '${name}' already exists in isolated workspace ${match.workspacePath}${branchNote}.`
-        );
-      }
-    }
-
-    let result;
-    try {
-      result = await createChange(effectiveRoot.path, name, {
-        schema: resolvedSchema,
-        defaultSchema: effectiveRoot.defaultSchema,
-        changesDir: effectiveRoot.changesDir,
-        metadata: {
-          ...(options.goal ? { goal: options.goal } : {}),
-        },
-      });
-
-      // If description provided, create README.md with description
-      if (options.description) {
-        const { promises: fs } = await import('fs');
-        const readmePath = path.join(result.changeDir, 'README.md');
-        await fs.writeFile(readmePath, `# ${name}\n\n${options.description}\n`, 'utf-8');
-      }
-    } catch (error) {
-      if (createdWorktree) {
-        await createdWorktree.rollback();
-      }
-      throw error;
+    // If description provided, create README.md with description
+    if (options.description) {
+      const { promises: fs } = await import('fs');
+      const readmePath = path.join(result.changeDir, 'README.md');
+      await fs.writeFile(readmePath, `# ${name}\n\n${options.description}\n`, 'utf-8');
     }
 
     const payload: NewChangeOutput = {
@@ -244,11 +181,8 @@ export async function newChangeCommand(name: string | undefined, options: NewCha
         path: result.changeDir,
         metadataPath: path.join(result.changeDir, '.openspec.yaml'),
         schema: result.schema,
-        ...(createdWorktree
-          ? { branch: createdWorktree.branch, isolated: true as const }
-          : {}),
       },
-      root: toRootOutput(effectiveRoot),
+      root: toRootOutput(root),
     };
 
     if (options.json) {
@@ -257,8 +191,8 @@ export async function newChangeCommand(name: string | undefined, options: NewCha
     }
 
     spinner?.stop();
-    printCreatedChangeHuman(payload, effectiveRoot);
-    printImplicitRootNotice(effectiveRoot);
+    printCreatedChangeHuman(payload, root);
+    printImplicitRootNotice(root);
   } catch (error) {
     spinner?.stop();
     if (options.json) {

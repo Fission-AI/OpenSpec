@@ -11,8 +11,6 @@ import {
   describeNestedChange,
   findNestedChangesIn,
 } from '../../utils/nested-change.js';
-import { discoverStoreChanges } from '../../core/store/worktrees.js';
-import { StoreError } from '../../core/store/errors.js';
 import * as fs from 'fs';
 import { getSchemaDir, listSchemas } from '../../core/artifact-graph/index.js';
 import type { ReferenceIndexEntry } from '../../core/references.js';
@@ -105,12 +103,6 @@ export function statusFromError(error: unknown): ChangeCommandStatus {
   if (isRootSelectionError(error)) {
     return { ...error.diagnostic };
   }
-  if (error instanceof StoreError) {
-    return {
-      ...error.diagnostic,
-      severity: error.diagnostic.severity === 'warning' ? 'warning' : 'error',
-    };
-  }
 
   return {
     severity: 'error',
@@ -171,26 +163,15 @@ export async function getAvailableChanges(
   changesDir = path.join(projectRoot, 'openspec', 'changes')
 ): Promise<string[]> {
   const changesPath = changesDir;
-  let localNames: string[] = [];
   try {
     const entries = await fs.promises.readdir(changesPath, { withFileTypes: true });
-    localNames = entries
+    return entries
       .filter((e) => e.isDirectory() && e.name !== 'archive' && !e.name.startsWith('.'))
       .map((e) => e.name);
   } catch (error: unknown) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw error;
   }
-
-  const discovery = await discoverStoreChanges(projectRoot);
-  if (!discovery.hasLinkedWorktrees) {
-    return localNames;
-  }
-
-  const combined = new Set(localNames);
-  for (const name of discovery.activeChanges.keys()) {
-    combined.add(name);
-  }
-  return Array.from(combined);
 }
 
 /**

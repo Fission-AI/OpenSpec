@@ -9,6 +9,7 @@ import { resolveRootForCommand, toRootOutput, withStoreFlag } from '../core/root
 
 export interface LifecycleActionsOptions {
   at?: string;
+  root?: string;
   store?: string;
   storePath?: string;
   json?: boolean;

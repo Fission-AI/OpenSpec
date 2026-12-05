@@ -10,7 +10,6 @@ import {
   findNestedChanges,
   type NestedChangeFinding,
 } from '../utils/nested-change.js';
-import { discoverStoreChanges } from './store/worktrees.js';
 
 interface ChangeInfo {
   name: string;
@@ -20,11 +19,6 @@ interface ChangeInfo {
   archived: boolean;
   /** Set when the entry is a namespace folder rather than a change (#1846). */
   nested?: string[];
-  /** Set when the change lives in an isolated linked Git worktree of a store. */
-  workspacePath?: string;
-  branch?: string | null;
-  isolated?: true;
-  ambiguous?: true;
 }
 
 interface ListOptions {
@@ -141,87 +135,17 @@ export class ListCommand {
       const changesDir = path.join(targetPath, 'openspec', 'changes');
       const archiveDir = path.join(changesDir, 'archive');
       const includeArchived = archived || all;
-      const storeDiscovery = await discoverStoreChanges(targetPath);
 
       // Read the parent even for --archived: Windows can report ENOENT for
       // changes/archive when changes is a file, hiding a malformed root.
       const entries = await readChangeDirectoryEntries(changesDir);
-      const primaryActiveDirs = !archived || all ? entries
+      const activeDirs = !archived || all ? entries
         .filter(entry => entry.isDirectory() && entry.name !== 'archive')
-        .map(entry => {
-          const discovered = storeDiscovery.activeChanges.get(entry.name);
-          if (discovered && discovered.workspacePath !== storeDiscovery.primaryRoot && !discovered.ambiguous) {
-            return {
-              name: entry.name,
-              parent: path.join(discovered.workspacePath, 'openspec', 'changes'),
-              rootDir: discovered.workspacePath,
-              archived: false,
-              isolated: true as const,
-              branch: discovered.branch,
-              workspacePath: discovered.workspacePath,
-              ambiguous: false,
-            };
-          }
-          return {
-            name: entry.name,
-            parent: changesDir,
-            rootDir: targetPath,
-            archived: false,
-            isolated: undefined,
-            branch: undefined,
-            workspacePath: undefined,
-            ambiguous: discovered?.ambiguous === true,
-          };
-        }) : [];
-
-      const seenActive = new Set(primaryActiveDirs.map(entry => entry.name));
-      const worktreeActiveDirs = !archived || all
-        ? Array.from(storeDiscovery.activeChanges.values())
-            .filter(entry => !seenActive.has(entry.name) && entry.workspacePath !== storeDiscovery.primaryRoot)
-            .map(entry => ({
-              name: entry.name,
-              parent: path.join(entry.workspacePath, 'openspec', 'changes'),
-              rootDir: entry.workspacePath,
-              archived: false,
-              isolated: true as const,
-              branch: entry.branch,
-              workspacePath: entry.workspacePath,
-              ambiguous: entry.ambiguous,
-            }))
-        : [];
-      const activeDirs = [...primaryActiveDirs, ...worktreeActiveDirs];
-
+        .map(entry => ({ name: entry.name, parent: changesDir, archived: false })) : [];
       const archiveEntries = includeArchived ? await readChangeDirectoryEntries(archiveDir) : [];
-      const primaryArchivedDirs = archiveEntries
+      const archivedDirs = archiveEntries
         .filter(entry => entry.isDirectory() && !entry.name.startsWith('.'))
-        .map(entry => ({
-          name: entry.name,
-          parent: archiveDir,
-          rootDir: targetPath,
-          archived: true,
-          isolated: undefined,
-          branch: undefined,
-          workspacePath: undefined,
-          ambiguous: false,
-        }));
-      const seenArchived = new Set(primaryArchivedDirs.map(entry => entry.name));
-      const worktreeArchivedDirs = includeArchived
-        ? storeDiscovery.inactiveWorktrees.flatMap((wt) =>
-            wt.archivedNames
-              .filter((archName) => !seenArchived.has(archName))
-              .map((archName) => ({
-                name: archName,
-                parent: path.join(wt.path, 'openspec', 'changes', 'archive'),
-                rootDir: wt.path,
-                archived: true,
-                isolated: true as const,
-                branch: wt.branch,
-                workspacePath: wt.path,
-                ambiguous: false,
-              }))
-          )
-        : [];
-      const archivedDirs = [...primaryArchivedDirs, ...worktreeArchivedDirs];
+        .map(entry => ({ name: entry.name, parent: archiveDir, archived: true }));
       const changeDirs = [...activeDirs, ...archivedDirs];
 
       if (changeDirs.length === 0) {
@@ -241,14 +165,14 @@ export class ListCommand {
       // is listed as what it is, so the nesting stops failing silently (#1846).
       const nestedFindings = await findNestedChanges(
         changesDir,
-        primaryActiveDirs.filter((d) => !d.isolated).map((changeDir) => changeDir.name)
+        activeDirs.map((changeDir) => changeDir.name)
       );
       const nestedByName = new Map<string, NestedChangeFinding>(
         nestedFindings.map((finding) => [finding.name, finding])
       );
 
       for (const changeDir of changeDirs) {
-        const progress = await getTaskProgressForChange(changeDir.parent, changeDir.name, changeDir.rootDir);
+        const progress = await getTaskProgressForChange(changeDir.parent, changeDir.name, targetPath);
         const changePath = path.join(changeDir.parent, changeDir.name);
         const lastModified = await getLastModified(changePath, changeDir.archived);
         changes.push({
@@ -257,17 +181,9 @@ export class ListCommand {
           totalTasks: progress.total,
           lastModified,
           archived: changeDir.archived,
-          ...(!changeDir.archived && !changeDir.isolated && nestedByName.has(changeDir.name)
+          ...(!changeDir.archived && nestedByName.has(changeDir.name)
             ? { nested: nestedByName.get(changeDir.name)!.nested }
-            : {}),
-          ...(changeDir.isolated
-            ? {
-                isolated: true as const,
-                workspacePath: changeDir.workspacePath,
-                branch: changeDir.branch ?? null,
-              }
-            : {}),
-          ...(changeDir.ambiguous ? { ambiguous: true as const } : {}),
+            : {})
         });
       }
 
@@ -287,15 +203,7 @@ export class ListCommand {
           lastModified: c.lastModified.toISOString(),
           status: c.totalTasks === 0 ? 'no-tasks' : c.completedTasks === c.totalTasks ? 'complete' : 'in-progress',
           ...(includeArchived ? { archived: c.archived } : {}),
-          ...(c.nested ? { nested: c.nested } : {}),
-          ...(c.isolated
-            ? {
-                isolated: true as const,
-                workspacePath: c.workspacePath,
-                branch: c.branch ?? null,
-              }
-            : {}),
-          ...(c.ambiguous ? { ambiguous: true as const } : {}),
+          ...(c.nested ? { nested: c.nested } : {})
         }));
         // Additive: the entries keep their shape so existing consumers are
         // unaffected, and the nesting is reported alongside them.
@@ -329,9 +237,7 @@ export class ListCommand {
             ? 'not a change'
             : formatTaskStatus({ total: change.totalTasks, completed: change.completedTasks });
           const timeAgo = formatRelativeTime(change.lastModified);
-          const branchTag = change.isolated && change.branch ? `  [${change.branch}]` : '';
-          const ambigTag = change.ambiguous ? '  [ambiguous]' : '';
-          console.log(`${padding}${paddedName}     ${status.padEnd(12)}  ${timeAgo}${branchTag}${ambigTag}`);
+          console.log(`${padding}${paddedName}     ${status.padEnd(12)}  ${timeAgo}`);
         }
       }
       for (const finding of nestedFindings) {

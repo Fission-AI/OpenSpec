@@ -473,7 +473,12 @@ function getUnlockedArtifacts(graph: ArtifactGraph, artifactId: string): string[
  */
 export function formatChangeStatus(
   context: ChangeContext,
-  options: { storeId?: string; implementationRoot?: string } = {}
+  options: {
+    storeId?: string;
+    rootFlag?: string;
+    externalRoot?: boolean;
+    implementationRoot?: string;
+  } = {}
 ): ChangeStatus {
   // Load schema to get apply phase configuration
   const schema = resolveSchema(context.schemaName, context.projectRoot);
@@ -548,6 +553,7 @@ export function formatChangeStatus(
       artifactStatuses,
       allArtifactsComplete: isComplete,
       ...(options.storeId ? { storeId: options.storeId } : {}),
+      ...(options.rootFlag !== undefined ? { rootFlag: options.rootFlag } : {}),
     }),
     actionContext: buildActionContext({
       projectRoot: context.projectRoot,
@@ -561,7 +567,15 @@ export function formatChangeStatus(
                 : {}),
             },
           }
-        : {}),
+        : options.externalRoot
+          ? {
+              externalRoot: {
+                ...(options.implementationRoot
+                  ? { implementationRoot: options.implementationRoot }
+                  : {}),
+              },
+            }
+          : {}),
     }),
     artifacts: artifactStatuses,
     ...(context.warnings ? { warnings: context.warnings } : {}),

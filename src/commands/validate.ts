@@ -9,7 +9,6 @@ import { Validator } from '../core/validation/validator.js';
 import type { ValidationIssue } from '../core/validation/types.js';
 import { VALIDATION_MESSAGES } from '../core/validation/constants.js';
 import {
-  resolveChangeRoot,
   resolveRootForCommand,
   toRootOutput,
   withStoreFlag,
@@ -43,6 +42,7 @@ interface ExecuteOptions {
   noInteractive?: boolean;
   interactive?: boolean; // Commander sets this to false when --no-interactive is used
   concurrency?: string;
+  root?: string;
   store?: string;
   storePath?: string;
 }
@@ -292,8 +292,8 @@ export class ValidateCommand {
         return;
       }
       console.error(`Ambiguous item '${itemName}' matches both a change and a spec.`);
-      // The noun-form commands are cwd-based and cannot reach a selected store.
-      if (isStoreSelectedRoot(root)) {
+      // The noun-form commands are cwd-based and cannot reach a selected store or --root.
+      if (isStoreSelectedRoot(root) || root.source === 'root') {
         console.error('Pass --type change|spec.');
       } else {
         console.error('Pass --type change|spec, or use: openspec change validate / openspec spec validate');
@@ -354,21 +354,20 @@ export class ValidateCommand {
     }
     const validator = new Validator(opts.strict);
     if (type === 'change') {
-      const effectiveRoot = await resolveChangeRoot(root, id);
-      const changeDir = path.join(effectiveRoot.changesDir, id);
+      const changeDir = path.join(root.changesDir, id);
       const start = Date.now();
-      const nestedReport = await this.nestedChangeReport(effectiveRoot, id);
+      const nestedReport = await this.nestedChangeReport(root, id);
       if (nestedReport) {
-        this.printReport('change', id, nestedReport, Date.now() - start, opts.json, effectiveRoot);
+        this.printReport('change', id, nestedReport, Date.now() - start, opts.json, root);
         process.exitCode = 1;
         return;
       }
       const report = await validator.validateChangeDeltaSpecs(changeDir, {
-        mainSpecsDir: effectiveRoot.specsDir,
-        projectRoot: effectiveRoot.path,
+        mainSpecsDir: root.specsDir,
+        projectRoot: root.path,
       });
       const durationMs = Date.now() - start;
-      this.printReport('change', id, report, durationMs, opts.json, effectiveRoot);
+      this.printReport('change', id, report, durationMs, opts.json, root);
       // Non-zero exit if invalid (keeps enriched output test semantics)
       process.exitCode = report.valid ? 0 : 1;
       return;
@@ -464,9 +463,8 @@ export class ValidateCommand {
     if (firstFailure?.type === 'config') {
       console.log(`Details: ${withStoreFlag(root, 'openspec lifecycle actions')}`);
     } else if (firstFailure) {
-      const storeFlag = isStoreSelectedRoot(root) ? ` --store ${root.storeId}` : '';
       console.log(
-        `Details: openspec validate ${firstFailure.id} --type ${firstFailure.type}${storeFlag}`
+        `Details: ${withStoreFlag(root, `openspec validate ${firstFailure.id} --type ${firstFailure.type}`)}`
       );
     }
   }
@@ -491,26 +489,8 @@ export class ValidateCommand {
     for (const id of changeIds) {
       queue.push(async () => {
         const start = Date.now();
-        let effectiveRoot: ResolvedOpenSpecRoot;
-        try {
-          effectiveRoot = await resolveChangeRoot(root, id);
-        } catch (error) {
-          return {
-            id,
-            type: 'change' as const,
-            valid: false,
-            issues: [
-              {
-                level: 'ERROR' as const,
-                path: 'workspace',
-                message: error instanceof Error ? error.message : String(error),
-              },
-            ],
-            durationMs: Date.now() - start,
-          };
-        }
-        const changeDir = path.join(effectiveRoot.changesDir, id);
-        const nestedReport = await this.nestedChangeReport(effectiveRoot, id);
+        const changeDir = path.join(root.changesDir, id);
+        const nestedReport = await this.nestedChangeReport(root, id);
         if (nestedReport) {
           return {
             id,
@@ -521,8 +501,8 @@ export class ValidateCommand {
           };
         }
         const report = await validator.validateChangeDeltaSpecs(changeDir, {
-          mainSpecsDir: effectiveRoot.specsDir,
-          projectRoot: effectiveRoot.path,
+          mainSpecsDir: root.specsDir,
+          projectRoot: root.path,
         });
         const durationMs = Date.now() - start;
         return { id, type: 'change' as const, valid: report.valid, issues: report.issues, durationMs };

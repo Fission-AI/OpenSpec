@@ -8,14 +8,14 @@ import type { Ora } from 'ora';
 import chalk from 'chalk';
 import { getChangeDir } from '../../core/planning-home.js';
 import {
-  resolveChangeRoot,
+  formatRootSelectorFlag,
+  isExternalRoot,
   resolveRootForCommand,
   toPlanningHome,
   toRootOutput,
   withStoreFlag,
   isStoreSelectedRoot,
   findDeclaringProjectRoot,
-  type ResolvedOpenSpecRoot,
 } from '../../core/root-selection.js';
 import {
   loadChangeContext,
@@ -45,6 +45,7 @@ export interface StatusOptions {
   change?: string;
   all?: boolean;
   schema?: string;
+  root?: string;
   store?: string;
   storePath?: string;
   json?: boolean;
@@ -89,35 +90,40 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
   }
 
   try {
+    const planningHome = toPlanningHome(root);
     const projectRoot = root.path;
     const rootOutput = toRootOutput(root);
     const newChangeHint = withStoreFlag(root, 'openspec new change <name>');
 
-    // One store-flag decision serves the JSON `nextSteps` sentence and the text
-    // `Next:` line, so a store-selected root can never carry `--store` in one
-    // and drop it from the other.
-    const storeOptions = isStoreSelectedRoot(root) ? { storeId: root.storeId } : {};
-    // A store holds planning artifacts only; the project declaring it is
-    // where implementation edits go (#2013).
-    const implementationRoot = isStoreSelectedRoot(root)
+    // One selector-flag decision serves the JSON `nextSteps` sentence and the text
+    // `Next:` line, so both `--root <path>` and `--store <id>` stay sticky.
+    const rootFlag = formatRootSelectorFlag(root);
+    const storeOptions = {
+      ...(root.storeId ? { storeId: root.storeId } : {}),
+      ...(rootFlag ? { rootFlag } : {}),
+    };
+    const external = isExternalRoot(root);
+    // An external root holds planning artifacts only; the project declaring its
+    // store is where implementation edits go (#2013).
+    const implementationRoot = root.storeId
       ? findDeclaringProjectRoot(root.storeId)
       : null;
-    const statusOptions = implementationRoot
-      ? { ...storeOptions, implementationRoot }
-      : storeOptions;
+    const statusOptions = {
+      ...storeOptions,
+      ...(external && !root.storeId ? { externalRoot: true } : {}),
+      ...(implementationRoot ? { implementationRoot } : {}),
+    };
 
     // Single definition of "load one change's status" so the batch and
     // single-change payloads can never drift apart.
-    const loadStatus = (changeName: string, targetRoot: ResolvedOpenSpecRoot = root): ChangeStatus => {
-      const targetHome = toPlanningHome(targetRoot);
-      return formatChangeStatus(
-        loadChangeContext(targetRoot.path, changeName, options.schema, {
-          changeDir: getChangeDir(targetHome, changeName),
-          planningHome: targetHome,
+    const loadStatus = (changeName: string): ChangeStatus =>
+      formatChangeStatus(
+        loadChangeContext(projectRoot, changeName, options.schema, {
+          changeDir: getChangeDir(planningHome, changeName),
+          planningHome,
         }),
         statusOptions
       );
-    };
 
     // Handle no-changes case gracefully — status is informational,
     // so "no changes" is a valid state, not an error.
@@ -170,8 +176,7 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
             continue;
           }
           try {
-            const changeRoot = await resolveChangeRoot(root, changeName);
-            entries.push(loadStatus(changeName, changeRoot));
+            entries.push(loadStatus(changeName));
           } catch (error) {
             // One malformed change must not blank the sweep; carry its
             // diagnostic in place and keep going.
@@ -218,29 +223,25 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
       );
     }
 
-    const effectiveRoot = options.change
-      ? await resolveChangeRoot(root, options.change)
-      : root;
     const changeName = await validateChangeExists(
       options.change,
-      effectiveRoot.path,
-      effectiveRoot.changesDir,
+      projectRoot,
+      root.changesDir,
       { newChangeHint }
     );
 
     // Validate schema if explicitly provided
     if (options.schema) {
-      validateSchemaExists(options.schema, effectiveRoot.path);
+      validateSchemaExists(options.schema, projectRoot);
     }
 
     // loadChangeContext will auto-detect schema from metadata if not provided
-    const status = loadStatus(changeName, effectiveRoot);
-    const effectiveRootOutput = toRootOutput(effectiveRoot);
+    const status = loadStatus(changeName);
 
     spinner?.stop();
 
     if (options.json) {
-      console.log(JSON.stringify({ ...status, root: effectiveRootOutput }, null, 2));
+      console.log(JSON.stringify({ ...status, root: rootOutput }, null, 2));
       return;
     }
 
@@ -254,6 +255,8 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
 export interface PrintStatusTextOptions {
   /** Selected store id, so the printed command carries `--store`. */
   storeId?: string;
+  /** Explicit CLI root selector flag (`--root <path>` or `--store <id>`). */
+  rootFlag?: string;
 }
 
 export function printStatusText(status: ChangeStatus, options: PrintStatusTextOptions = {}): void {
@@ -300,6 +303,7 @@ export function printStatusText(status: ChangeStatus, options: PrintStatusTextOp
     artifactStatuses: status.artifacts,
     allArtifactsComplete: status.isPlanningComplete,
     ...(options.storeId ? { storeId: options.storeId } : {}),
+    ...(options.rootFlag !== undefined ? { rootFlag: options.rootFlag } : {}),
   });
 
   if (status.isPlanningComplete || nextStep) {

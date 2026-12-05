@@ -9,14 +9,12 @@ import chalk from 'chalk';
 import {
   emitStoreRootBanner,
   isRootSelectionError,
-  resolveChangeRoot,
   resolveOpenSpecRoot,
   toRootOutput,
   withStoreFlag,
   type ResolvedOpenSpecRoot,
   isStoreSelectedRoot,
 } from './root-selection.js';
-import { discoverStoreChanges } from './store/worktrees.js';
 import {
   findSpecUpdates,
   buildUpdatedSpec,
@@ -190,6 +188,7 @@ export interface ArchiveOptions {
   noValidate?: boolean;
   validate?: boolean;
   json?: boolean;
+  root?: string;
   store?: string;
   storePath?: string;
 }
@@ -1302,6 +1301,7 @@ export class ArchiveCommand {
     let root: ResolvedOpenSpecRoot;
     try {
       root = await resolveOpenSpecRoot({
+        ...(options.root !== undefined ? { root: options.root } : {}),
         ...(options.store !== undefined ? { store: options.store } : {}),
         ...(options.storePath !== undefined ? { storePath: options.storePath } : {}),
       });
@@ -1315,14 +1315,11 @@ export class ArchiveCommand {
 
     if (json) {
       try {
-        const effectiveRoot = changeName
-          ? await resolveChangeRoot(root, changeName)
-          : root;
-        const result = await this.run(changeName, options, effectiveRoot, true);
+        const result = await this.run(changeName, options, root, true);
         if (!result) {
           return;
         }
-        console.log(JSON.stringify({ archive: result, root: toRootOutput(effectiveRoot) }, null, 2));
+        console.log(JSON.stringify({ archive: result, root: toRootOutput(root) }, null, 2));
       } catch (error) {
         this.printJsonFailure(root, toArchiveDiagnostic(error));
       }
@@ -1330,10 +1327,7 @@ export class ArchiveCommand {
     }
 
     emitStoreRootBanner(root);
-    const effectiveRoot = changeName
-      ? await resolveChangeRoot(root, changeName)
-      : root;
-    await this.run(changeName, options, effectiveRoot, false);
+    await this.run(changeName, options, root, false);
   }
 
   private printJsonFailure(root: ResolvedOpenSpecRoot | undefined, diagnostic: ArchiveDiagnostic): void {
@@ -1403,10 +1397,6 @@ export class ArchiveCommand {
       if (!selectedChange) {
         console.log('No change selected. Aborting.');
         return null;
-      }
-      const selectedRoot = await resolveChangeRoot(root, selectedChange);
-      if (selectedRoot.path !== root.path) {
-        return this.run(selectedChange, options, selectedRoot, json);
       }
       changeName = selectedChange;
     }
@@ -2044,8 +2034,8 @@ export class ArchiveCommand {
                 }
                 mutationAttempts.add(p.update.target);
               },
-              // Cross-root paths must be absolute when a store is selected.
-              ...(isStoreSelectedRoot(root) ? { displayPath: p.update.target } : {}),
+              // Cross-root paths must be absolute when a store or --root is selected.
+              ...(isStoreSelectedRoot(root) || root.source === 'root' ? { displayPath: p.update.target } : {}),
             });
             wroteAny = true;
             writeTotals.added += added;
@@ -2098,7 +2088,7 @@ export class ArchiveCommand {
                     );
                   }
                 },
-                ...(isStoreSelectedRoot(root) ? { displayPath: p.update.target } : {}),
+                ...(isStoreSelectedRoot(root) || root.source === 'root' ? { displayPath: p.update.target } : {}),
               }
             );
             if (!retired) continue;
@@ -2147,7 +2137,7 @@ export class ArchiveCommand {
               !relativeToRoot.startsWith('..') &&
               !path.isAbsolute(relativeToRoot);
             const deletedPath =
-              isStoreSelectedRoot(root) || !insideRoot
+              isStoreSelectedRoot(root) || root.source === 'root' || !insideRoot
                 ? unlinkedPath
                 : relativeToRoot.split(path.sep).join('/');
             // A command is offered only when pasting it where archive was run
@@ -2339,12 +2329,6 @@ export class ArchiveCommand {
 
       if (!json) {
         console.log(`Change '${changeName}' archived as '${archiveName}'.`);
-        if (root.workspace?.isolated) {
-          const branchInfo = root.workspace.branch ? ` on branch '${root.workspace.branch}'` : '';
-          console.log(
-            `Isolated workspace preserved at ${root.path}${branchInfo} — review, commit, and push your planning changes, then run \`openspec store prune\` after merging.`
-          );
-        }
       }
 
       return {
@@ -2372,11 +2356,7 @@ export class ArchiveCommand {
     options: ArchiveOptions
   ): Promise<string | null> {
     const { select } = await import('@inquirer/prompts');
-    const localChangeDirs = await listActiveChangeNames(changesDir);
-    const discovery = await discoverStoreChanges(root.path);
-    const changeDirs = Array.from(
-      new Set([...localChangeDirs, ...discovery.activeChanges.keys()])
-    ).sort();
+    const changeDirs = await listActiveChangeNames(changesDir);
 
     if (changeDirs.length === 0) {
       console.log('No active changes found.');

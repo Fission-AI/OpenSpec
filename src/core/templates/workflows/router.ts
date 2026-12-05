@@ -13,11 +13,11 @@ const WHERE_THINGS_STAND = `# Where things stand
 
 Use this when the user asks where things stand or what to do next. Look before you answer:
 
-- \`openspec context --all --json\` discovers all available planning locations (local repo and registered stores), their specs, and active changes across primary checkouts and isolated store workspaces.
+- \`openspec context --all --json\` discovers all available planning locations (local repo and registered stores), their specs, and active changes across checkouts and Git worktrees, with each change's \`rootPath\`.
 - \`openspec list --json\` lists the changes in progress for a single root.
 - \`openspec status --change "<name>" --json\` shows which parts of a change's plan exist and what comes next. \`openspec status --all --json\` does this for every change.
 - \`openspec show "<name>"\` prints a change or a spec.
-- When targeting a registered store, add \`--store <id>\` to \`list\`, \`status\`, and \`show\`.
+- When targeting another root or registered store, add \`--root <path>\` or \`--store <id>\` to \`list\`, \`status\`, and \`show\`.
 
 Say where things stand in a sentence or two, name the next step and the skill that does it, and offer to do it. Do not start it until they say so.
 `;
@@ -57,9 +57,9 @@ Choose \`on\` based on when the user wants the action to run. Use \`change.creat
 
 Preserve existing actions and triggers. Confirm the proposed configuration with the user before editing. Validate it with \`openspec lifecycle actions\`, adding \`--store <id>\` for a selected store.
 
-## Stores
+## Stores & external roots
 
-A store is a separate OpenSpec repository registered on this machine, for specs and changes that live outside the code. Connect an existing planning repo once with \`openspec store register <path>\` (add \`--yes\` when registering an existing OpenSpec repo that does not yet have \`.openspec-store/store.yaml\`), or create a new one with \`openspec store setup\`. Run \`openspec context --all\` to see every available planning location, its specs, and its active changes. New changes in external Git-backed stores automatically run in isolated Git worktrees and branches so parallel work and separate planning PRs do not interfere; after merging, \`openspec store prune\` safely cleans up clean, merged workspaces. \`openspec store --help\` lists all store commands. Most commands accept \`--store <id>\` to target a store.
+Any directory containing \`openspec/\` (another repo, a Git worktree, or a plain folder) can be targeted directly with \`--root <path>\` without registering it. A store is a standalone OpenSpec repository registered on this machine for friendly naming (\`--store <id>\`) and cross-location discovery (\`openspec context --all\`). Connect an existing planning repo once with \`openspec store register <path>\` (add \`--yes\` if it does not yet have \`.openspec-store/store.yaml\`), or create a new one with \`openspec store setup\`. To isolate independent changes in a shared external Git repo, create a standard Git worktree (\`git -C <repo> worktree add <path> -b <branch>\`), pass \`--root <path>\`, and remove the worktree with \`git worktree remove\` after merging. \`openspec store --help\` lists all store commands.
 
 ## Something is wrong
 

@@ -34,8 +34,7 @@ import {
   validateStoreId,
 } from './store/foundation.js';
 import { getStoreRootForBackend } from './store/registry.js';
-import { gitOriginUrl, repoNameFromGitUrl } from './store/git.js';
-import { discoverStoreChanges } from './store/worktrees.js';
+import { gitCommonDir, gitOriginUrl, repoNameFromGitUrl } from './store/git.js';
 import { toKebabCase, isKebabId } from './id.js';
 import { inspectOpenSpecRoot } from './openspec-root.js';
 import {
@@ -48,6 +47,7 @@ import { getGlobalConfig } from './global-config.js';
 import { FileSystemUtils } from '../utils/file-system.js';
 
 export type OpenSpecRootSource =
+  | 'root'
   | 'store'
   | 'declared'
   | 'global_default'
@@ -55,6 +55,7 @@ export type OpenSpecRootSource =
   | 'implicit';
 
 export interface StoreSelectorOptions {
+  root?: string;
   store?: string;
   storePath?: string;
 }
@@ -65,12 +66,6 @@ export interface ResolveOpenSpecRootOptions extends StoreSelectorOptions {
   globalDataDir?: string;
 }
 
-export interface ResolvedWorkspaceInfo {
-  isolated: true;
-  branch: string | null;
-  primaryPath: string;
-}
-
 export interface ResolvedOpenSpecRoot {
   path: string;
   changesDir: string;
@@ -79,7 +74,6 @@ export interface ResolvedOpenSpecRoot {
   defaultSchema: 'spec-driven';
   source: OpenSpecRootSource;
   storeId?: string;
-  workspace?: ResolvedWorkspaceInfo;
 }
 
 export interface RootSelectionDiagnostic {
@@ -131,8 +125,7 @@ function doctorFix(id: string): string {
 function makeRoot(
   rootPath: string,
   source: OpenSpecRootSource,
-  storeId?: string,
-  workspace?: ResolvedWorkspaceInfo
+  storeId?: string
 ): ResolvedOpenSpecRoot {
   return {
     path: rootPath,
@@ -142,7 +135,6 @@ function makeRoot(
     defaultSchema: 'spec-driven',
     source,
     ...(storeId ? { storeId } : {}),
-    ...(workspace ? { workspace } : {}),
   };
 }
 
@@ -316,6 +308,130 @@ function findQualifyingRootSync(startPath: string): string | null {
   return null;
 }
 
+/**
+ * Infers a registered store id for an explicit `--root <path>` purely read-only:
+ * matches `.openspec-store/store.yaml` id (when registered) or a shared Git
+ * common directory with a registered store (e.g., a linked worktree of that
+ * store). Never fails root resolution if the registry or git is unavailable.
+ */
+async function inferRegisteredStoreIdForPath(
+  canonicalRoot: string,
+  globalDataDir?: string
+): Promise<string | undefined> {
+  let registry;
+  try {
+    registry = await readStoreRegistryState(globalDataDir ? { globalDataDir } : {});
+  } catch {
+    return undefined;
+  }
+  const entries = registry ? listStoreRegistryEntries(registry) : [];
+  if (entries.length === 0) {
+    return undefined;
+  }
+
+  // 1. Direct canonical path match
+  for (const entry of entries) {
+    const entryRoot = getStoreRootForBackend(entry.backend);
+    try {
+      if (FileSystemUtils.canonicalizeExistingPath(entryRoot) === canonicalRoot) {
+        return entry.id;
+      }
+    } catch {
+      // Skip missing registered path
+    }
+  }
+
+  // 2. `.openspec-store/store.yaml` id match against registered stores
+  try {
+    const metadata = await readOptionalStoreMetadataState(canonicalRoot);
+    if (metadata && entries.some((entry) => entry.id === metadata.id)) {
+      return metadata.id;
+    }
+  } catch {
+    // Ignore unreadable metadata for plain roots
+  }
+
+  // 3. Shared Git common directory (e.g., a linked Git worktree of a store)
+  const rootCommonDir = await gitCommonDir(canonicalRoot);
+  if (rootCommonDir) {
+    for (const entry of entries) {
+      const entryRoot = getStoreRootForBackend(entry.backend);
+      if (!fs.existsSync(entryRoot)) continue;
+      const entryCommonDir = await gitCommonDir(entryRoot);
+      if (entryCommonDir && entryCommonDir === rootCommonDir) {
+        return entry.id;
+      }
+    }
+  }
+
+  return undefined;
+}
+
+async function resolveExplicitPathRoot(
+  rawRootPath: string,
+  globalDataDir?: string
+): Promise<ResolvedOpenSpecRoot> {
+  const trimmed = rawRootPath.trim();
+  if (!trimmed) {
+    throw new RootSelectionError('Root path cannot be empty.', 'invalid_root_path', {
+      target: 'openspec.root',
+      fix: 'Pass a directory containing openspec/ to --root <path>.',
+    });
+  }
+
+  const resolved = path.resolve(trimmed);
+  let stats: fs.Stats;
+  try {
+    stats = fs.statSync(resolved);
+  } catch {
+    throw new RootSelectionError(
+      `OpenSpec root path does not exist: ${resolved}.`,
+      'root_not_found',
+      {
+        target: resolved,
+        fix: 'Pass an existing directory containing openspec/ to --root <path>.',
+      }
+    );
+  }
+
+  if (!stats.isDirectory()) {
+    throw new RootSelectionError(
+      `OpenSpec root path is not a directory: ${resolved}.`,
+      'invalid_root_path',
+      {
+        target: resolved,
+        fix: 'Pass a directory containing openspec/ to --root <path>.',
+      }
+    );
+  }
+
+  const canonicalRoot = FileSystemUtils.canonicalizeExistingPath(resolved);
+  const { hasPlanningShape, pointer } = classifyOpenSpecDir(canonicalRoot);
+
+  // If the explicit path is a config-only pointer repo, follow its declared store.
+  if (!hasPlanningShape && pointer.filePath) {
+    return resolveNearestOrDeclaredRoot(canonicalRoot, globalDataDir);
+  }
+
+  const inspection = await inspectOpenSpecRoot(canonicalRoot);
+  if (!inspection.healthy) {
+    const problems =
+      inspection.diagnostics.map((d) => d.message).join(' ') ||
+      'Directory does not contain a healthy openspec/ root.';
+    throw new RootSelectionError(
+      `Directory ${canonicalRoot} does not have a healthy OpenSpec root: ${problems}`,
+      'unhealthy_openspec_root',
+      {
+        target: canonicalRoot,
+        fix: 'Run `openspec init` in that directory or pass a path containing a valid openspec/ tree.',
+      }
+    );
+  }
+
+  const inferredStoreId = await inferRegisteredStoreIdForPath(canonicalRoot, globalDataDir);
+  return makeRoot(canonicalRoot, 'root', inferredStoreId);
+}
+
 async function resolveNearestOrDeclaredRoot(
   nearestRoot: string,
   globalDataDir?: string
@@ -443,13 +559,28 @@ export async function resolveOpenSpecRoot(
 ): Promise<ResolvedOpenSpecRoot> {
   if (options.storePath !== undefined) {
     throw new RootSelectionError(
-      '--store-path is not supported. Register the path with openspec store register <path>, then select it with --store <id>.',
+      '--store-path is not supported. Use --root <path> to target a directory directly, or register it with openspec store register <path> and select it with --store <id>.',
       'store_path_not_supported',
       {
         target: 'store.id',
-        fix: 'openspec store register <path>, then rerun with --store <id>.',
+        fix: 'Rerun with --root <path>, or register the path with openspec store register <path> and rerun with --store <id>.',
       }
     );
+  }
+
+  if (options.root !== undefined && options.store !== undefined) {
+    throw new RootSelectionError(
+      '--root and --store cannot be used together.',
+      'conflicting_root_selectors',
+      {
+        target: 'openspec.root',
+        fix: 'Pass either --root <path> or --store <id>, not both.',
+      }
+    );
+  }
+
+  if (options.root !== undefined) {
+    return resolveExplicitPathRoot(options.root, options.globalDataDir);
   }
 
   if (options.store !== undefined) {
@@ -525,9 +656,6 @@ export interface RootOutput {
   path: string;
   source: OpenSpecRootSource;
   store_id?: string;
-  primary_path?: string;
-  branch?: string | null;
-  isolated?: true;
 }
 
 export function toRootOutput(root: ResolvedOpenSpecRoot): RootOutput {
@@ -535,79 +663,7 @@ export function toRootOutput(root: ResolvedOpenSpecRoot): RootOutput {
     path: root.path,
     source: root.source,
     ...(root.storeId ? { store_id: root.storeId } : {}),
-    ...(root.workspace
-      ? {
-          primary_path: root.workspace.primaryPath,
-          branch: root.workspace.branch,
-          isolated: true as const,
-        }
-      : {}),
   };
-}
-
-/**
- * Returns a root scoped to an isolated store worktree, preserving source and
- * store identity while recording the primary checkout path and branch.
- */
-export function withIsolatedWorkspace(
-  root: ResolvedOpenSpecRoot,
-  workspacePath: string,
-  branch: string | null
-): ResolvedOpenSpecRoot {
-  const primaryPath = root.workspace?.primaryPath ?? root.path;
-  return makeRoot(workspacePath, root.source, root.storeId, {
-    isolated: true,
-    branch,
-    primaryPath,
-  });
-}
-
-/**
- * Resolves the concrete workspace root for a specific change.
- *
- * When a Git-backed store has linked worktrees (e.g., isolated per-change
- * worktrees under `.openspec-store/worktrees/<change>`), routes the command
- * deterministically to the checkout that owns `<changeName>`. Fails closed on
- * divergent copies (`ambiguous_change_workspace`) so writes never land in the
- * wrong checkout.
- */
-export async function resolveChangeRoot(
-  root: ResolvedOpenSpecRoot,
-  changeName: string
-): Promise<ResolvedOpenSpecRoot> {
-  if (root.workspace?.isolated) {
-    return root;
-  }
-
-  const discovery = await discoverStoreChanges(root.path);
-  if (!discovery.hasLinkedWorktrees) {
-    return root;
-  }
-
-  const match = discovery.activeChanges.get(changeName);
-  if (!match) {
-    return root;
-  }
-
-  if (match.ambiguous) {
-    const locations = match.conflictingWorkspaces
-      .map((entry) => `${entry.workspacePath}${entry.branch ? ` (${entry.branch})` : ''}`)
-      .join(', ');
-    throw new RootSelectionError(
-      `Change '${changeName}' has divergent copies across multiple workspaces: ${locations}. Reconcile or remove the duplicate checkout before continuing.`,
-      'ambiguous_change_workspace',
-      {
-        target: changeName,
-        fix: 'Inspect the listed checkouts, reconcile or remove the duplicate copy, then retry.',
-      }
-    );
-  }
-
-  if (match.workspacePath === root.path) {
-    return root;
-  }
-
-  return withIsolatedWorkspace(root, match.workspacePath, match.branch);
 }
 
 /**
@@ -642,23 +698,70 @@ export function findDeclaringProjectRoot(
 }
 
 /**
- * Human-mode verification signal for a selected store. Written to stderr so
- * raw-Markdown and agent-consumed stdout payloads stay clean.
+ * True when the resolved root lives outside the caller's current directory tree
+ * (e.g. an external store, or an explicit `--root <path>` pointing to another
+ * repository or Git worktree).
+ */
+export function isExternalRoot(
+  root: ResolvedOpenSpecRoot,
+  startPath: string = process.cwd()
+): boolean {
+  if (root.source === 'store' || root.source === 'declared' || root.source === 'global_default') {
+    return true;
+  }
+  if (root.source === 'root') {
+    const cwd = canonicalDirectory(startPath);
+    const rel = path.relative(root.path, cwd);
+    return rel !== '' && (rel.startsWith('..') || path.isAbsolute(rel));
+  }
+  return false;
+}
+
+/**
+ * Human-mode verification signal for an explicitly selected or external root.
+ * Written to stderr so raw-Markdown and agent-consumed stdout payloads stay clean.
  */
 export function emitStoreRootBanner(root: ResolvedOpenSpecRoot): void {
+  if (root.source === 'root') {
+    console.error(`Using OpenSpec root: ${root.path}`);
+    return;
+  }
   if (isStoreSelectedRoot(root)) {
     console.error(`Using OpenSpec root: ${root.storeId} (${root.path})`);
   }
 }
 
+function formatFlagPath(targetPath: string): string {
+  return /\s/.test(targetPath) ? `"${targetPath}"` : targetPath;
+}
+
 /**
- * Keeps follow-up command hints inside the selected store: a hint a user can
- * paste verbatim must carry `--store <id>` when a store was selected.
+ * The CLI selector flag needed to target this exact resolved root again:
+ * `--root <path>` when selected by explicit path, `--store <id>` when selected
+ * as a store, or empty string for local roots.
  */
+export function formatRootSelectorFlag(root: ResolvedOpenSpecRoot): string {
+  if (root.source === 'root') {
+    return `--root ${formatFlagPath(root.path)}`;
+  }
+  if (isStoreSelectedRoot(root)) {
+    return `--store ${root.storeId}`;
+  }
+  return '';
+}
+
+/**
+ * Keeps follow-up command hints inside the selected root: a hint a user or
+ * agent can paste verbatim carries `--root <path>` or `--store <id>` when
+ * targeting a non-local root.
+ */
+export function withRootFlag(root: ResolvedOpenSpecRoot, command: string): string {
+  const flag = formatRootSelectorFlag(root);
+  return flag ? `${command} ${flag}` : command;
+}
+
 export function withStoreFlag(root: ResolvedOpenSpecRoot, command: string): string {
-  return isStoreSelectedRoot(root)
-    ? `${command} --store ${root.storeId}`
-    : command;
+  return withRootFlag(root, command);
 }
 
 /**
@@ -692,6 +795,7 @@ export async function resolveRootForCommand(
 ): Promise<ResolvedOpenSpecRoot | null> {
   try {
     const root = await resolveOpenSpecRoot({
+      ...(selector.root !== undefined ? { root: selector.root } : {}),
       ...(selector.store !== undefined ? { store: selector.store } : {}),
       ...(selector.storePath !== undefined ? { storePath: selector.storePath } : {}),
       ...(output.allowImplicitRoot !== undefined

@@ -2,8 +2,8 @@ import * as nodeFs from 'node:fs';
 import * as path from 'node:path';
 
 import { FileSystemUtils } from '../utils/file-system.js';
-import { getSpecIds } from '../utils/item-discovery.js';
-import { getTaskProgressForChange, formatTaskStatus } from '../utils/task-progress.js';
+import { getActiveChangeIds, getSpecIds } from '../utils/item-discovery.js';
+import { formatTaskStatus, getTaskProgressForChange } from '../utils/task-progress.js';
 import { getGlobalConfig } from './global-config.js';
 import { isKebabId, toKebabCase } from './id.js';
 import { inspectOpenSpecRoot } from './openspec-root.js';
@@ -19,19 +19,17 @@ import {
 } from './store/foundation.js';
 import {
   gitCurrentBranch,
-  gitHasCommits,
   gitHasUncommittedChanges,
+  gitHeadCommit,
   gitIsLinkedWorktree,
   gitOriginUrl,
+  gitPathDiffersFromRef,
   gitTopLevel,
+  gitWorktreeListPorcelain,
   isGitRepositoryAtRoot,
   repoNameFromGitUrl,
 } from './store/git.js';
 import { getStoreRootForBackend } from './store/registry.js';
-import {
-  discoverStoreChanges,
-  type InactiveStoreWorktree,
-} from './store/worktrees.js';
 
 const fs = nodeFs.promises;
 const MAX_SPECS_PER_LOCATION = 200;
@@ -43,27 +41,25 @@ export interface DiscoveredSpecSummary {
 
 export interface DiscoveredChangeEntry {
   name: string;
+  rootPath: string;
+  branch: string | null;
+  isWorktree: boolean;
   status: string;
   completedTasks: number;
   totalTasks: number;
   lastModified: string;
-  isolated: boolean;
-  workspacePath: string;
+}
+
+export interface DiscoveredWorktreeSummary {
+  path: string;
   branch: string | null;
   isDirty: boolean | null;
-  ahead: number | null;
-  behind: number | null;
-  mergedIntoPrimary: boolean | null;
-  ambiguous: boolean;
-  conflictingWorkspaces?: Array<{ path: string; branch: string | null }>;
 }
 
 export interface DiscoveredLocationGit {
   isRepository: boolean;
-  hasCommits: boolean | null;
   branch: string | null;
   isDirty: boolean | null;
-  supportsIsolation: boolean;
 }
 
 export interface DiscoveredPlanningLocation {
@@ -82,7 +78,7 @@ export interface DiscoveredPlanningLocation {
   specs: DiscoveredSpecSummary[];
   specsTruncated: boolean;
   changes: DiscoveredChangeEntry[];
-  inactiveWorktrees: InactiveStoreWorktree[];
+  worktrees: DiscoveredWorktreeSummary[];
   diagnostics: StoreDiagnostic[];
 }
 
@@ -192,6 +188,29 @@ async function collectSpecSummaries(
   return { specs, truncated };
 }
 
+async function buildChangeEntry(
+  rootPath: string,
+  name: string,
+  branch: string | null,
+  isWorktree: boolean
+): Promise<DiscoveredChangeEntry> {
+  const changesDir = path.join(rootPath, 'openspec', 'changes');
+  const changeDir = path.join(changesDir, name);
+  const progress = await getTaskProgressForChange(changesDir, name, rootPath);
+  const lastModified = await getLatestMtimeIso(changeDir);
+
+  return {
+    name,
+    rootPath,
+    branch,
+    isWorktree,
+    status: formatTaskStatus(progress),
+    completedTasks: progress.completed,
+    totalTasks: progress.total,
+    lastModified,
+  };
+}
+
 async function inspectLocation(input: {
   id: string;
   kind: 'local' | 'store';
@@ -235,17 +254,11 @@ async function inspectLocation(input: {
       isReferenced: input.isReferenced,
       originMatch: input.originMatch,
       ...(input.kind === 'store' ? { fetchSpecTemplate: fetchRecipe(input.id) } : {}),
-      git: {
-        isRepository: false,
-        hasCommits: null,
-        branch: null,
-        isDirty: null,
-        supportsIsolation: false,
-      },
+      git: { isRepository: false, branch: null, isDirty: null },
       specs: [],
       specsTruncated: false,
       changes: [],
-      inactiveWorktrees: [],
+      worktrees: [],
       diagnostics,
     };
   }
@@ -335,61 +348,56 @@ async function inspectLocation(input: {
   }
 
   const isRepository = accessible ? await isGitRepositoryAtRoot(locationPath) : false;
-  const hasCommits = isRepository ? await gitHasCommits(locationPath) : null;
   const branch = isRepository ? await gitCurrentBranch(locationPath) : null;
   const isDirty = isRepository ? await gitHasUncommittedChanges(locationPath) : null;
 
-  const git: DiscoveredLocationGit = {
-    isRepository,
-    hasCommits,
-    branch,
-    isDirty,
-    supportsIsolation: isRepository && hasCommits === true,
-  };
-
+  const git: DiscoveredLocationGit = { isRepository, branch, isDirty };
   let specs: DiscoveredSpecSummary[] = [];
   let specsTruncated = false;
   const changes: DiscoveredChangeEntry[] = [];
-  let inactiveWorktrees: InactiveStoreWorktree[] = [];
+  const worktrees: DiscoveredWorktreeSummary[] = [];
 
   if (accessible && healthy) {
     const specResult = await collectSpecSummaries(locationPath);
     specs = specResult.specs;
     specsTruncated = specResult.truncated;
 
-    const changeDiscovery = await discoverStoreChanges(locationPath);
-    inactiveWorktrees = changeDiscovery.inactiveWorktrees;
-    diagnostics.push(...changeDiscovery.diagnostics);
+    const primaryChanges = await getActiveChangeIds(locationPath);
+    const primarySet = new Set(primaryChanges);
+    for (const name of primaryChanges) {
+      changes.push(await buildChangeEntry(locationPath, name, branch, false));
+    }
 
-    for (const entry of changeDiscovery.activeChanges.values()) {
-      const changesDir = path.join(entry.workspacePath, 'openspec', 'changes');
-      const changeDir = path.join(changesDir, entry.name);
-      const progress = await getTaskProgressForChange(changesDir, entry.name, entry.workspacePath);
-      const lastModified = await getLatestMtimeIso(changeDir);
+    // Purely read-only observation of any linked Git worktrees of this repo so
+    // fresh sessions can discover active changes created in separate worktrees
+    // and target their exact `rootPath` with `--root <path>`.
+    if (isRepository && !(await gitIsLinkedWorktree(locationPath))) {
+      const rawWorktrees = await gitWorktreeListPorcelain(locationPath);
+      const primaryHead = await gitHeadCommit(locationPath);
+      for (const wt of rawWorktrees ?? []) {
+        if (wt.bare || wt.prunable || !nodeFs.existsSync(wt.path)) {
+          continue;
+        }
+        const wtPath = canonicalOrResolved(wt.path);
+        if (wtPath === locationPath) {
+          continue;
+        }
+        const wtDirty = await gitHasUncommittedChanges(wtPath);
+        worktrees.push({ path: wtPath, branch: wt.branch, isDirty: wtDirty });
 
-      changes.push({
-        name: entry.name,
-        status: formatTaskStatus(progress),
-        completedTasks: progress.completed,
-        totalTasks: progress.total,
-        lastModified,
-        isolated: entry.isolated,
-        workspacePath: entry.workspacePath,
-        branch: entry.branch,
-        isDirty: entry.isDirty,
-        ahead: entry.ahead,
-        behind: entry.behind,
-        mergedIntoPrimary: entry.mergedIntoPrimary,
-        ambiguous: entry.ambiguous,
-        ...(entry.ambiguous
-          ? {
-              conflictingWorkspaces: entry.conflictingWorkspaces.map((c) => ({
-                path: c.workspacePath,
-                branch: c.branch,
-              })),
+        const wtChanges = await getActiveChangeIds(wtPath);
+        for (const name of wtChanges) {
+          // Skip changes that are identical untouched copies inherited from primary HEAD.
+          if (primarySet.has(name) && primaryHead) {
+            const relChangePath = path.posix.join('openspec', 'changes', name);
+            const differs = await gitPathDiffersFromRef(wtPath, primaryHead, relChangePath);
+            if (differs === false) {
+              continue;
             }
-          : {}),
-      });
+          }
+          changes.push(await buildChangeEntry(wtPath, name, wt.branch, true));
+        }
+      }
     }
 
     changes.sort((a, b) => b.lastModified.localeCompare(a.lastModified));
@@ -411,17 +419,17 @@ async function inspectLocation(input: {
     specs,
     specsTruncated,
     changes,
-    inactiveWorktrees,
+    worktrees,
     diagnostics,
   };
 }
 
 /**
- * Discovers all planning locations available from `startPath` (the current
- * repo's local `openspec/` if present, any `store:` pointer, declared
- * `references:`, and all registered stores on this machine), along with their
- * specs, active changes across primary checkouts and isolated Git worktrees,
- * accessibility/writability, and diagnostics.
+ * Purely read-only discovery of all planning locations available from
+ * `startPath`: current repo's `openspec/` (if present), any declared `store:`,
+ * referenced stores, and all registered stores on this machine — along with
+ * their specs, active changes (including in linked Git worktrees, each with
+ * its concrete `rootPath`), accessibility/writability, and diagnostics.
  */
 export async function discoverPlanningContext(
   options: DiscoverPlanningContextOptions = {}
@@ -452,7 +460,6 @@ export async function discoverPlanningContext(
 
   const registeredIds = registryEntries.map((entry) => entry.id);
 
-  // Origin match hint (never auto-selects on its own)
   let originMatch: string | null = null;
   if (registeredIds.length > 0) {
     const originUrl = await gitOriginUrl(startPath);
@@ -463,7 +470,6 @@ export async function discoverPlanningContext(
     }
   }
 
-  // Inspect nearest local root / store pointer
   const nearestRoot = findQualifyingLocalRootSync(startPath);
   let localPlanningRoot: string | null = null;
   let declaredStoreId: string | null = null;
@@ -505,7 +511,6 @@ export async function discoverPlanningContext(
     }
   }
 
-  // Check defaultStore from global config
   const configuredDefaultStore = getGlobalConfig().defaultStore;
   if (configuredDefaultStore && !registeredIds.includes(configuredDefaultStore)) {
     diagnostics.push(
@@ -521,7 +526,6 @@ export async function discoverPlanningContext(
     );
   }
 
-  // Collect referenced store ids from whichever root is the primary context
   const referencedStoreIds = new Set<string>();
   const referenceSourcePath =
     localPlanningRoot ??
@@ -535,7 +539,6 @@ export async function discoverPlanningContext(
     }
   }
 
-  // Deduplicate local root vs registered stores by canonical path
   const canonicalLocal = localPlanningRoot ? canonicalOrResolved(localPlanningRoot) : null;
   const locations: DiscoveredPlanningLocation[] = [];
   let localMatchedStoreId: string | null = null;
@@ -573,7 +576,6 @@ export async function discoverPlanningContext(
     locations.unshift(localInspected);
   }
 
-  // Determine defaultLocation cleanly
   let defaultLocation: DefaultLocationSummary | null = null;
   if (canonicalLocal) {
     const localLoc = locations.find((l) => l.isCurrentRepo);

@@ -22,13 +22,10 @@
  * Invoking a skill by name is an explicit request, so it falls in the second
  * branch.
  */
-export const PROJECT_ROOT_GUARD = `**Project check:** These steps expect a project that already uses OpenSpec. Before the first step that writes anything (\`new change\`, \`archive\`, \`sync specs\`, or authoring an artifact file), confirm the project has a root: run \`openspec list --json\` (with \`--store <id>\` when a store is selected, since the store is then the root) and read \`root\`. A root object means the project is set up. \`"root": null\` means it is not - there is no \`openspec/\` directory here, and a write such as \`openspec new change\` would create one as a side effect. The command also exits non-zero, which is that answer rather than a broken CLI, so read the JSON instead of retrying or working around it.
+export const PROJECT_ROOT_GUARD = `**Project check:** Before writing anything (\`new change\`, \`archive\`, \`sync specs\`, or an artifact), run \`openspec list --json\` (with \`--root <path>\` or \`--store <id>\` when targeting another root) and check \`root\`. A \`"root": null\` response also exits non-zero—read the JSON rather than treating it as a broken CLI.
 
-One \`"root": null\` is not about setup: when a \`status\` error message starts with \`Declared in\` or \`Invalid store declaration in\` and names this project's \`openspec/config.yaml\` (or \`config.yml\`), the project does use OpenSpec through a store it declares, which this machine cannot resolve (the store is not registered, or the \`store:\` line is malformed). Do not treat it as uninitialized and skip the branches below: stop before writing and show the user that error's \`message\` and \`fix\`.
+- **Broken store declaration**: if a \`status\` error starts with \`Declared in\` or \`Invalid store declaration in\`, this project declares a store this machine cannot resolve. Stop before writing and show its \`message\` and \`fix\`.
+- **Auto-selected** (no root, and you picked this skill without the user naming OpenSpec or invoking it): stop using OpenSpec and answer the request normally. Do not mention or ask about OpenSpec setup.
+- **Explicit OpenSpec request** (no root, and the user named OpenSpec or invoked this skill): stop before writing and ask whether to initialize this repo (\`openspec init\`), target an existing root/store (\`--root <path>\` / \`--store <id>\`), or continue without OpenSpec. Wait for their answer.
 
-Otherwise, with no root, what happens next depends on how this workflow was reached:
-
-- **Auto-selected**: you chose this workflow yourself, without the user naming OpenSpec, naming this skill, or invoking this skill by name. Stop using OpenSpec and answer the request normally, as you would with no OpenSpec installed. Do not ask them to set anything up and do not mention OpenSpec setup.
-- **Explicit OpenSpec request**: the user named OpenSpec, named this skill, or invoked this skill by name. Stop before writing and ask how to proceed: set this project up (\`openspec init\`), target a store they already have (\`--store <id>\`), or continue without OpenSpec for this request. Wait for their answer.
-
-In both branches, never create the root as a side effect: do not run \`openspec init\` until the user asks for it, do not hand-create \`openspec/\` files, and do not let a command create it.`;
+Never create a root as a side effect: do not run \`openspec init\`, hand-create \`openspec/\` files, or let a write command create one until the user asks.`;

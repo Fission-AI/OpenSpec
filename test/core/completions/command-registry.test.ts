@@ -209,17 +209,51 @@ describe('command completion registry', () => {
       'description',
       'goal',
       'schema',
-      'in-place',
-      'isolate',
       'json',
+      'root',
       'store',
     ]);
 
     const storeFlag = newChange?.flags.find((flag) => flag.name === 'store');
     expect(storeFlag?.description).toContain('OpenSpec root');
+    const rootFlag = newChange?.flags.find((flag) => flag.name === 'root');
+    expect(rootFlag?.description).toBe(COMMON_FLAGS.root.description);
     expect(newChange?.flags.map((flag) => flag.name)).not.toContain('initiative');
     expect(newChange?.flags.map((flag) => flag.name)).not.toContain('areas');
     expect(newChange?.flags.map((flag) => flag.name)).not.toContain('store-path');
+  });
+
+  it('uses the shared --root description across every root-aware command', () => {
+    const expected = COMMON_FLAGS.root.description;
+    const seen: string[] = [];
+
+    function walk(command: Command, parentPath: string): void {
+      for (const child of command.commands) {
+        const commandPath = parentPath ? `${parentPath} ${child.name()}` : child.name();
+        const rootOption = child.options.find((option) => option.long === '--root');
+        if (rootOption) {
+          seen.push(commandPath);
+          expect(rootOption.description, `${commandPath} --root description`).toBe(expected);
+        }
+        walk(child, commandPath);
+      }
+    }
+
+    walk(program, '');
+    expect(seen.sort()).toEqual([
+      'archive',
+      'context',
+      'doctor',
+      'instructions',
+      'lifecycle actions',
+      'list',
+      'new change',
+      'schemas',
+      'show',
+      'status',
+      'validate',
+      'view',
+    ]);
   });
 
   it('advertises --store on the supported root-selection commands', () => {
@@ -252,7 +286,6 @@ describe('command completion registry', () => {
       'list',
       'ls',
       'doctor',
-      'prune',
     ]);
 
     const setup = store?.subcommands?.find((entry) => entry.name === 'setup');

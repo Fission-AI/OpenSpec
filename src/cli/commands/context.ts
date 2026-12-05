@@ -12,6 +12,7 @@ export function registerContextCommand(program: Command): void {
     .command('context')
     .description(description)
     .option('--all', 'Discover all available planning locations, specs, and active changes')
+    .option('--root <path>', COMMON_FLAGS.root.description)
     .option('--store <id>', COMMON_FLAGS.store.description)
     .addOption(
       new Option('--store-path <path>', 'Removed; register the store and use --store').hideHelp()

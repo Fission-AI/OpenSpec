@@ -33,9 +33,9 @@ Choose `on` based on when the user wants the action to run. Use `change.create.b
 
 Preserve existing actions and triggers. Confirm the proposed configuration with the user before editing. Validate it with `openspec lifecycle actions`, adding `--store <id>` for a selected store.
 
-## Stores
+## Stores & external roots
 
-A store is a separate OpenSpec repository registered on this machine, for specs and changes that live outside the code. Connect an existing planning repo once with `openspec store register <path>` (add `--yes` when registering an existing OpenSpec repo that does not yet have `.openspec-store/store.yaml`), or create a new one with `openspec store setup`. Run `openspec context --all` to see every available planning location, its specs, and its active changes. New changes in external Git-backed stores automatically run in isolated Git worktrees and branches so parallel work and separate planning PRs do not interfere; after merging, `openspec store prune` safely cleans up clean, merged workspaces. `openspec store --help` lists all store commands. Most commands accept `--store <id>` to target a store.
+Any directory containing `openspec/` (another repo, a Git worktree, or a plain folder) can be targeted directly with `--root <path>` without registering it. A store is a standalone OpenSpec repository registered on this machine for friendly naming (`--store <id>`) and cross-location discovery (`openspec context --all`). Connect an existing planning repo once with `openspec store register <path>` (add `--yes` if it does not yet have `.openspec-store/store.yaml`), or create a new one with `openspec store setup`. To isolate independent changes in a shared external Git repo, create a standard Git worktree (`git -C <repo> worktree add <path> -b <branch>`), pass `--root <path>`, and remove the worktree with `git worktree remove` after merging. `openspec store --help` lists all store commands.
 
 ## Something is wrong
 

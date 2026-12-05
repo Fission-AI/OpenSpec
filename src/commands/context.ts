@@ -190,9 +190,9 @@ function printHumanDiscovery(discovery: PlanningContextDiscovery): void {
       if (loc.changes.length > 0) {
         console.log('  Active changes:');
         for (const change of loc.changes) {
-          const branchInfo = change.isolated && change.branch ? ` [${change.branch}]` : '';
-          const ambig = change.ambiguous ? ' [AMBIGUOUS]' : '';
-          console.log(`    - ${change.name} (${change.status})${branchInfo}${ambig}`);
+          const branchInfo = change.isWorktree && change.branch ? ` [${change.branch}]` : '';
+          const pathInfo = change.isWorktree ? ` (${change.rootPath})` : '';
+          console.log(`    - ${change.name} (${change.status})${branchInfo}${pathInfo}`);
         }
       }
 
@@ -203,14 +203,12 @@ function printHumanDiscovery(discovery: PlanningContextDiscovery): void {
         }
       }
 
-      if (loc.inactiveWorktrees.length > 0) {
-        console.log('  Other workspaces:');
-        for (const wt of loc.inactiveWorktrees) {
-          const stateNotes: string[] = [wt.state];
-          if (wt.isDirty) stateNotes.push('uncommitted');
-          if (wt.mergedIntoPrimary === false) stateNotes.push('unmerged');
-          else if (wt.mergedIntoPrimary === true && wt.isDirty === false) stateNotes.push('merged');
-          console.log(`    - ${wt.name} (${stateNotes.join(', ')})${wt.branch ? ` [${wt.branch}]` : ''}`);
+      if (loc.worktrees.length > 0) {
+        console.log('  Git worktrees:');
+        for (const wt of loc.worktrees) {
+          const branchInfo = wt.branch ? ` [${wt.branch}]` : '';
+          const dirtyInfo = wt.isDirty ? ' (uncommitted changes)' : '';
+          console.log(`    - ${wt.path}${branchInfo}${dirtyInfo}`);
         }
       }
 
@@ -236,6 +234,7 @@ function printHumanDiscovery(discovery: PlanningContextDiscovery): void {
 
 export interface ContextOptions {
   all?: boolean;
+  root?: string;
   store?: string;
   storePath?: string;
   json?: boolean;
@@ -267,7 +266,7 @@ export async function contextCommand(options: ContextOptions): Promise<void> {
     }
 
     const root = await resolveRootForCommand(
-      { store: options.store, storePath: options.storePath },
+      { root: options.root, store: options.store, storePath: options.storePath },
       { json: options.json, failurePayload: FAILURE_PAYLOAD, allowImplicitRoot: false }
     );
     if (!root) {

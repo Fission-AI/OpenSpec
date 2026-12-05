@@ -11,6 +11,7 @@ export function registerDoctorCommand(program: Command): void {
   program
     .command('doctor')
     .description(description)
+    .option('--root <path>', COMMON_FLAGS.root.description)
     .option('--store <id>', COMMON_FLAGS.store.description)
     .addOption(
       new Option('--store-path <path>', 'Removed; register the store and use --store').hideHelp()

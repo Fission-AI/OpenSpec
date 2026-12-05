@@ -179,6 +179,7 @@ function printHumanHealth(health: RelationshipHealth, declaredReferenceCount: nu
 }
 
 export interface DoctorOptions {
+  root?: string;
   store?: string;
   storePath?: string;
   json?: boolean;
@@ -187,7 +188,7 @@ export interface DoctorOptions {
 export async function doctorCommand(options: DoctorOptions): Promise<void> {
   try {
     const root = await resolveRootForCommand(
-      { store: options.store, storePath: options.storePath },
+      { root: options.root, store: options.store, storePath: options.storePath },
       { json: options.json, failurePayload: FAILURE_PAYLOAD, allowImplicitRoot: false }
     );
     if (!root) {

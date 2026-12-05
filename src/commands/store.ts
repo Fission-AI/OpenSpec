@@ -8,7 +8,6 @@ import {
   listStores,
   prepareStoreSetup,
   prepareStoreCleanup,
-  pruneStores,
   registerExistingStore,
   removeStore,
   resolveSetupGitEnabled,
@@ -22,7 +21,6 @@ import {
   type StoreInspection,
   type StoreListResult,
   type StoreMutationResult,
-  type StorePruneResult,
   type SetupStoreInput,
 } from '../core/store/index.js';
 import { isInteractive } from '../utils/interactive.js';
@@ -47,10 +45,6 @@ export interface StoreRemoveOptions {
 
 export interface StoreJsonOptions {
   json?: boolean;
-}
-
-export interface StorePruneOptions extends StoreJsonOptions {
-  dryRun?: boolean;
 }
 
 interface ResolvedStoreSetupInput extends SetupStoreInput {
@@ -650,61 +644,6 @@ export class StoreCommand {
       }
 
       printDoctorHuman(payload);
-    } catch (error) {
-      this.handleFailure(options.json, { stores: [], status: [] }, error);
-    }
-  }
-
-  async prune(id: string | undefined, options: StorePruneOptions = {}): Promise<void> {
-    try {
-      const result: StorePruneResult = await pruneStores(id, {
-        dryRun: options.dryRun,
-      });
-
-      if (options.json) {
-        printJson({
-          dry_run: result.dryRun,
-          stores: result.stores.map((entry) => ({
-            id: entry.id,
-            root: entry.primaryRoot,
-            removed: entry.removed,
-            kept: entry.kept,
-            pruned_stale_entries: entry.prunedStaleAdminEntries,
-          })),
-          status: [],
-        });
-        return;
-      }
-
-      if (result.stores.length === 0) {
-        console.log('No stores registered.');
-        return;
-      }
-
-      const verb = result.dryRun ? 'Would remove' : 'Removed';
-      let anyActivity = false;
-      for (const entry of result.stores) {
-        if (entry.removed.length === 0 && entry.kept.length === 0 && !entry.prunedStaleAdminEntries) {
-          continue;
-        }
-        anyActivity = true;
-        console.log(`${entry.id} (${entry.primaryRoot})`);
-        for (const removed of entry.removed) {
-          const branchNote = removed.branch ? ` [${removed.branch}]` : '';
-          console.log(`  ${verb}: ${removed.change}${branchNote}`);
-        }
-        for (const kept of entry.kept) {
-          const branchNote = kept.branch ? ` [${kept.branch}]` : '';
-          console.log(`  Kept (${kept.reason}): ${kept.change}${branchNote}`);
-        }
-        if (entry.prunedStaleAdminEntries) {
-          console.log(`  ${result.dryRun ? 'Would prune' : 'Pruned'} stale worktree metadata.`);
-        }
-      }
-
-      if (!anyActivity) {
-        console.log('No isolated store workspaces to prune.');
-      }
     } catch (error) {
       this.handleFailure(options.json, { stores: [], status: [] }, error);
     }

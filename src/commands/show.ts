@@ -1,8 +1,6 @@
 import { isInteractive } from '../utils/interactive.js';
-import { getSpecIds } from '../utils/item-discovery.js';
-import { getAvailableChanges } from './workflow/shared.js';
+import { getActiveChangeIds, getSpecIds } from '../utils/item-discovery.js';
 import {
-  resolveChangeRoot,
   resolveRootForCommand,
   toRootOutput,
   withStoreFlag,
@@ -23,6 +21,7 @@ interface ShowExecuteOptions {
   json?: boolean;
   type?: string;
   noInteractive?: boolean;
+  root?: string;
   store?: string;
   storePath?: string;
   [k: string]: any;
@@ -80,16 +79,15 @@ export class ShowCommand {
   ): Promise<void> {
     const { select } = await import('@inquirer/prompts');
     if (type === 'change') {
-      const changes = await getAvailableChanges(root.path, root.changesDir);
+      const changes = await getActiveChangeIds(root.path);
       if (changes.length === 0) {
         console.error('No changes found.');
         process.exitCode = 1;
         return;
       }
       const picked = await select<string>({ message: 'Pick a change', choices: changes.map(id => ({ name: id, value: id })) });
-      const effectiveRoot = await resolveChangeRoot(root, picked);
-      const cmd = new ChangeCommand(effectiveRoot.path);
-      await cmd.show(picked, this.delegateOptions(effectiveRoot, options) as any);
+      const cmd = new ChangeCommand(root.path);
+      await cmd.show(picked, this.delegateOptions(root, options) as any);
       return;
     }
 
@@ -115,16 +113,13 @@ export class ShowCommand {
     let changes: string[] = [];
     let specs: string[] = [];
     if (params.typeOverride === 'change') {
-      changes = await getAvailableChanges(root.path, root.changesDir);
+      changes = await getActiveChangeIds(root.path);
       isChange = changes.includes(itemName);
     } else if (params.typeOverride === 'spec') {
       specs = await getSpecIds(root.path);
       isSpec = specs.includes(itemName);
     } else {
-      [changes, specs] = await Promise.all([
-        getAvailableChanges(root.path, root.changesDir),
-        getSpecIds(root.path),
-      ]);
+      [changes, specs] = await Promise.all([getActiveChangeIds(root.path), getSpecIds(root.path)]);
       isChange = changes.includes(itemName);
       isSpec = specs.includes(itemName);
     }
@@ -173,8 +168,8 @@ export class ShowCommand {
         return;
       }
       console.error(`Ambiguous item '${itemName}' matches both a change and a spec.`);
-      // The noun-form commands are cwd-based and cannot reach a selected store.
-      if (isStoreSelectedRoot(root)) {
+      // The noun-form commands are cwd-based and cannot reach a selected store or --root.
+      if (isStoreSelectedRoot(root) || root.source === 'root') {
         console.error('Pass --type change|spec.');
       } else {
         console.error('Pass --type change|spec, or use: openspec change show / openspec spec show');
@@ -185,9 +180,8 @@ export class ShowCommand {
 
     this.warnIrrelevantFlags(resolvedType, params.options);
     if (resolvedType === 'change') {
-      const effectiveRoot = await resolveChangeRoot(root, itemName);
-      const cmd = new ChangeCommand(effectiveRoot.path);
-      await cmd.show(itemName, this.delegateOptions(effectiveRoot, params.options) as any);
+      const cmd = new ChangeCommand(root.path);
+      await cmd.show(itemName, this.delegateOptions(root, params.options) as any);
       return;
     }
     const cmd = new SpecCommand(root.path);
@@ -197,8 +191,8 @@ export class ShowCommand {
   private printNonInteractiveHint(root: ResolvedOpenSpecRoot): void {
     console.error('Nothing to show. Try one of:');
     console.error(`  ${withStoreFlag(root, 'openspec show <item>')}`);
-    if (isStoreSelectedRoot(root)) {
-      // The noun-form commands are cwd-based and cannot reach a selected store.
+    if (isStoreSelectedRoot(root) || root.source === 'root') {
+      // The noun-form commands are cwd-based and cannot reach a selected store or --root.
       console.error(`  ${withStoreFlag(root, 'openspec show <item> --type change')}`);
       console.error(`  ${withStoreFlag(root, 'openspec show <item> --type spec')}`);
     } else {

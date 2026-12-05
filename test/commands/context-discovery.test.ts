@@ -79,7 +79,7 @@ describe('multi-location planning discovery (`openspec context --all`) (#2357)',
     fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
 
-  it('discovers all connected stores, specs, and isolated active changes from an uninitialized repo', async () => {
+  it('discovers connected stores, specs, and active changes inside Git worktrees from an uninitialized repo', async () => {
     const freshRepo = path.join(tempDir, 'web-app');
     fs.mkdirSync(freshRepo, { recursive: true });
     git(freshRepo, ['init', '-b', 'main']);
@@ -87,11 +87,11 @@ describe('multi-location planning discovery (`openspec context --all`) (#2357)',
     git(freshRepo, ['add', '-A']);
     git(freshRepo, ['commit', '-m', 'Init']);
 
-    // Create a coding-tool-style worktree of freshRepo and start an isolated change in platform-specs
-    const freshWorktree = path.join(tempDir, 'wt-sso');
-    git(freshRepo, ['worktree', 'add', '-b', 'feat/sso', freshWorktree, 'main']);
-    const createSso = await runCLI(['new', 'change', 'add-sso', '--store', 'platform-specs', '--json'], {
-      cwd: freshWorktree,
+    // An agent creates a standard Git worktree of platform-specs and scaffolds a change via --root
+    const platformWorktree = path.join(tempDir, 'platform-wt-sso');
+    git(platformStore, ['worktree', 'add', '-b', 'plan/add-sso', platformWorktree, 'HEAD']);
+    const createSso = await runCLI(['new', 'change', 'add-sso', '--root', platformWorktree, '--json'], {
+      cwd: freshRepo,
       env,
     });
     expect(createSso.exitCode).toBe(0);
@@ -112,16 +112,21 @@ describe('multi-location planning discovery (`openspec context --all`) (#2357)',
     expect(platform.accessible).toBe(true);
     expect(platform.writable).toBe(true);
     expect(platform.healthy).toBe(true);
-    expect(platform.git.supportsIsolation).toBe(true);
+    expect(platform.git.isRepository).toBe(true);
+    expect(platform.worktrees).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: platformWorktree, branch: 'plan/add-sso' }),
+      ])
+    );
     expect(platform.specs).toEqual([
       { id: 'identity', summary: 'Single sign-on and federated authentication.' },
     ]);
     expect(platform.changes).toEqual([
       expect.objectContaining({
         name: 'add-sso',
-        isolated: true,
-        branch: 'openspec/add-sso',
-        ambiguous: false,
+        rootPath: platformWorktree,
+        isWorktree: true,
+        branch: 'plan/add-sso',
       }),
     ]);
 
@@ -130,6 +135,27 @@ describe('multi-location planning discovery (`openspec context --all`) (#2357)',
       { id: 'checkout', summary: 'Cart, payment, and refund flows.' },
     ]);
     expect(team.changes).toEqual([]);
+  }, 20_000);
+
+  it('reports every modified checkout honestly when the same change exists in multiple worktrees', async () => {
+    const wtA = path.join(tempDir, 'team-wt-a');
+    const wtB = path.join(tempDir, 'team-wt-b');
+    git(teamStore, ['worktree', 'add', '-b', 'plan/shared-a', wtA, 'HEAD']);
+    git(teamStore, ['worktree', 'add', '-b', 'plan/shared-b', wtB, 'HEAD']);
+
+    expect(
+      (await runCLI(['new', 'change', 'billing-v2', '--root', wtA, '--json'], { cwd: tempDir, env })).exitCode
+    ).toBe(0);
+    expect(
+      (await runCLI(['new', 'change', 'billing-v2', '--root', wtB, '--json'], { cwd: tempDir, env })).exitCode
+    ).toBe(0);
+
+    const res = await runCLI(['context', '--all', '--json'], { cwd: tempDir, env });
+    expect(res.exitCode).toBe(0);
+    const data = JSON.parse(res.stdout);
+    const team = data.locations.find((l: any) => l.id === 'team-plans');
+    const matches = team.changes.filter((c: any) => c.name === 'billing-v2');
+    expect(matches.map((c: any) => c.rootPath).sort()).toEqual([wtA, wtB].sort());
   }, 20_000);
 
   it('identifies declared store defaultLocation while keeping other connected locations discoverable', async () => {

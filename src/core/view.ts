@@ -5,7 +5,6 @@ import { getTaskProgressForChange, formatTaskStatus } from '../utils/task-progre
 import { MarkdownParser } from './parsers/markdown-parser.js';
 import { discoverSpecFiles } from '../utils/spec-discovery.js';
 import { loadChangeContext, formatChangeStatus, type ChangeStatus } from './artifact-graph/index.js';
-import { discoverStoreChanges } from './store/worktrees.js';
 
 export class ViewCommand {
   async execute(targetPath: string = '.'): Promise<void> {
@@ -106,44 +105,30 @@ export class ViewCommand {
     const completed: Array<{ name: string }> = [];
 
     const entries = fs.readdirSync(changesDir, { withFileTypes: true });
-    const storeDiscovery = await discoverStoreChanges(projectRoot);
-    const candidateChanges = new Map<string, { workspaceRoot: string; changesDir: string }>();
 
     for (const entry of entries) {
       if (entry.isDirectory() && entry.name !== 'archive') {
-        candidateChanges.set(entry.name, { workspaceRoot: projectRoot, changesDir });
-      }
-    }
-    for (const [name, discovered] of storeDiscovery.activeChanges) {
-      if (!discovered.ambiguous) {
-        candidateChanges.set(name, {
-          workspaceRoot: discovered.workspacePath,
-          changesDir: path.join(discovered.workspacePath, 'openspec', 'changes'),
-        });
-      }
-    }
+        const progress = await getTaskProgressForChange(changesDir, entry.name, path.dirname(openspecDir));
 
-    for (const [changeName, loc] of candidateChanges) {
-      const progress = await getTaskProgressForChange(loc.changesDir, changeName, loc.workspaceRoot);
-
-      if (progress.total === 0) {
-        // No tasks defined yet - still in planning/draft phase
-        draft.push({ name: changeName });
-      } else if (progress.completed === progress.total) {
-        // All tasks complete
-        completed.push({ name: changeName });
-      } else {
-        // Has tasks but not all complete
-        let workflowStatus: ChangeStatus | undefined;
-        try {
-          workflowStatus = formatChangeStatus(loadChangeContext(loc.workspaceRoot, changeName));
-        } catch (error) {
-          // Preserve task progress even when this change's workflow cannot be loaded.
-          console.warn(chalk.yellow(this.sanitizeWorkflowText(
-            `Could not load workflow status for "${changeName}": ${error instanceof Error ? error.message : String(error)}`
-          )));
+        if (progress.total === 0) {
+          // No tasks defined yet - still in planning/draft phase
+          draft.push({ name: entry.name });
+        } else if (progress.completed === progress.total) {
+          // All tasks complete
+          completed.push({ name: entry.name });
+        } else {
+          // Has tasks but not all complete
+          let workflowStatus: ChangeStatus | undefined;
+          try {
+            workflowStatus = formatChangeStatus(loadChangeContext(projectRoot, entry.name));
+          } catch (error) {
+            // Preserve task progress even when this change's workflow cannot be loaded.
+            console.warn(chalk.yellow(this.sanitizeWorkflowText(
+              `Could not load workflow status for "${entry.name}": ${error instanceof Error ? error.message : String(error)}`
+            )));
+          }
+          active.push({ name: entry.name, progress, workflowStatus });
         }
-        active.push({ name: changeName, progress, workflowStatus });
       }
     }
 

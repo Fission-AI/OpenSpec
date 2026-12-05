@@ -519,10 +519,10 @@ describe('InitCommand', () => {
 
       for (const content of generatedContents) {
         expect(content).toContain(
-          'treat `--store <id>` as sticky for the rest of the workflow'
+          'pass `--root <path>` or `--store <id>`'
         );
         expect(content).toContain(
-          'openspec status --change "<name>" --json --store "<id>"'
+          'keep it sticky on follow-ups (unscoped examples below are shorthand; CLI hints already carry it)'
         );
       }
 

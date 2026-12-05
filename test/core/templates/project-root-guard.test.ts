@@ -78,13 +78,14 @@ describe('project root guard', () => {
   // test/commands/store-root-selection.test.ts.
   it('names the machine-readable signal rather than a guess', () => {
     expect(PROJECT_ROOT_GUARD).toContain('openspec list --json');
-    // A selected store is a root, so the check has to carry the flag or it
-    // answers a question about the wrong directory.
-    expect(PROJECT_ROOT_GUARD).toContain('with `--store <id>` when a store is selected');
+    // A selected root or store is the root, so the check has to carry the flag
+    // or it answers a question about the wrong directory.
+    expect(PROJECT_ROOT_GUARD).toContain('`--root <path>` or `--store <id>`');
     expect(PROJECT_ROOT_GUARD).toContain('`"root": null`');
     // An agent that reads the non-zero exit as a broken CLI is one step from
     // hand-creating `openspec/` instead, which is the failure being guarded.
-    expect(PROJECT_ROOT_GUARD).toContain('also exits non-zero, which is that answer rather than a broken CLI');
+    expect(PROJECT_ROOT_GUARD).toContain('also exits non-zero');
+    expect(PROJECT_ROOT_GUARD).toContain('read the JSON rather than treating it as a broken CLI');
   });
 
   // A store-only project whose `store:` line names a store this machine has not
@@ -96,8 +97,8 @@ describe('project root guard', () => {
   // `openspec init`, in a project that is already set up.
   it('does not mistake an unregistered declared store for an uninitialized project', () => {
     expect(PROJECT_ROOT_GUARD).toContain('starts with `Declared in`');
-    expect(PROJECT_ROOT_GUARD).toContain('Do not treat it as uninitialized and skip the branches below');
-    expect(PROJECT_ROOT_GUARD).toContain("show the user that error's `message` and `fix`");
+    expect(PROJECT_ROOT_GUARD).toContain('`Invalid store declaration in`');
+    expect(PROJECT_ROOT_GUARD).toContain('Stop before writing and show its `message` and `fix`');
     expect(PROJECT_ROOT_GUARD.indexOf('starts with `Declared in`')).toBeLessThan(
       PROJECT_ROOT_GUARD.indexOf('**Auto-selected**')
     );
@@ -114,17 +115,19 @@ describe('project root guard', () => {
     expect(autoSelected).toContain('answer the request normally');
     // The reported bug is being asked to choose a setup path for a project the
     // user never said was an OpenSpec project.
-    expect(autoSelected).toContain('Do not ask them to set anything up');
+    expect(autoSelected).toContain('Do not mention or ask about OpenSpec setup');
     expect(autoSelected).not.toContain('openspec init');
     expect(autoSelected).not.toContain('--store <id>');
+    expect(autoSelected).not.toContain('--root <path>');
   });
 
   it('asks when the user named OpenSpec or this skill, or invoked it by name', () => {
     const explicit = branch('**Explicit OpenSpec request**');
 
-    expect(explicit).toContain('named OpenSpec, named this skill, or invoked this skill by name');
-    expect(explicit).toContain('Stop before writing and ask how to proceed');
+    expect(explicit).toContain('the user named OpenSpec or invoked this skill');
+    expect(explicit).toContain('stop before writing and ask');
     expect(explicit).toContain('`openspec init`');
+    expect(explicit).toContain('`--root <path>`');
     expect(explicit).toContain('`--store <id>`');
     expect(explicit).toContain('continue without OpenSpec');
     expect(explicit).toContain('Wait for their answer');
@@ -137,15 +140,15 @@ describe('project root guard', () => {
     for (const [label, body] of renderedBodies()) {
       if (!label.startsWith('command ')) continue;
       expect(body, label).toContain('**Explicit OpenSpec request**');
-      expect(body, label).toContain('Stop before writing and ask how to proceed');
+      expect(body, label).toContain('stop before writing and ask');
     }
   });
 
   it('never lets any branch create the root as a side effect', () => {
-    expect(PROJECT_ROOT_GUARD).toContain('In both branches, never create the root as a side effect');
-    expect(PROJECT_ROOT_GUARD).toContain('do not run `openspec init` until the user asks for it');
-    expect(PROJECT_ROOT_GUARD).toContain('do not hand-create `openspec/` files');
-    expect(PROJECT_ROOT_GUARD).toContain('do not let a command create it');
+    expect(PROJECT_ROOT_GUARD).toContain('Never create a root as a side effect');
+    expect(PROJECT_ROOT_GUARD).toContain('do not run `openspec init`');
+    expect(PROJECT_ROOT_GUARD).toContain('hand-create `openspec/` files');
+    expect(PROJECT_ROOT_GUARD).toContain('let a write command create one');
   });
 
   // A guard printed after the workflow has already scaffolded a change is no

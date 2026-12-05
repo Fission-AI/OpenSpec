@@ -19,6 +19,7 @@ import {
   readStoreRegistryState,
 } from './store/foundation.js';
 import { getStoreRootForBackend } from './store/registry.js';
+import { gitCommonDir } from './store/git.js';
 import { inspectRegisteredStore, type ResolvedOpenSpecRoot } from './root-selection.js';
 import { getSpecIds } from '../utils/item-discovery.js';
 import { FileSystemUtils } from '../utils/file-system.js';
@@ -474,6 +475,16 @@ export async function assembleReferenceIndex(
 
     if (inspection.canonicalRoot === resolvedRootPath) {
       continue; // Self-reference by path: silently omitted.
+    }
+
+    // Also omit when the resolved root is a linked Git worktree of the same
+    // repository as the referenced store (e.g. `--root /path/to/store-wt`).
+    const [resolvedGitCommon, candidateGitCommon] = await Promise.all([
+      gitCommonDir(resolvedRootPath),
+      gitCommonDir(inspection.canonicalRoot),
+    ]);
+    if (resolvedGitCommon && candidateGitCommon && resolvedGitCommon === candidateGitCommon) {
+      continue;
     }
 
     if (!includeSpecs) {

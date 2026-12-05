@@ -55,11 +55,6 @@ import {
   listRegisteredStores,
   unregisterStoreRegistration,
 } from './registry.js';
-import {
-  discoverStoreChanges,
-  pruneStoreWorktrees,
-  type PruneStoreWorktreesResult,
-} from './worktrees.js';
 
 const fs = nodeFs.promises;
 const execFileAsync = promisify(execFile);
@@ -1219,11 +1214,6 @@ async function inspectStore(entry: {
             }
           ));
         }
-
-        const worktreeDiscovery = await discoverStoreChanges(root);
-        if (worktreeDiscovery.diagnostics.length > 0) {
-          diagnostics.push(...worktreeDiscovery.diagnostics);
-        }
       }
     }
   }
@@ -1270,59 +1260,6 @@ export async function doctorStores(id?: string): Promise<StoreDoctorResult> {
     stores: await Promise.all(selected.map(inspectStore)),
     diagnostics: [],
   };
-}
-
-export interface StorePruneEntry extends PruneStoreWorktreesResult {
-  id: string;
-}
-
-export interface StorePruneResult {
-  stores: StorePruneEntry[];
-  dryRun: boolean;
-}
-
-export async function pruneStores(
-  id?: string,
-  options: { dryRun?: boolean; globalDataDir?: string } = {}
-): Promise<StorePruneResult> {
-  const selectedId = id !== undefined ? validateStoreId(id) : undefined;
-  const registry = await readStoreRegistryState(
-    options.globalDataDir ? { globalDataDir: options.globalDataDir } : {}
-  );
-
-  if (!registry) {
-    if (selectedId !== undefined) {
-      throw new StoreError(`Unknown store '${selectedId}'.`, 'store_not_found', {
-        target: 'store.id',
-        fix: 'Run openspec store list to see registered stores.',
-      });
-    }
-    return { stores: [], dryRun: options.dryRun === true };
-  }
-
-  const entries = listStoreRegistryEntries(registry);
-  const selected = selectedId
-    ? entries.filter((entry) => entry.id === selectedId)
-    : entries;
-
-  if (selectedId && selected.length === 0) {
-    throw new StoreError(`Unknown store '${selectedId}'.`, 'store_not_found', {
-      target: 'store.id',
-      fix: 'Run openspec store list to see registered stores.',
-    });
-  }
-
-  const results: StorePruneEntry[] = [];
-  for (const entry of selected) {
-    const storeRoot = getStoreRootForBackend(entry.backend);
-    if (!nodeFs.existsSync(storeRoot)) {
-      continue;
-    }
-    const pruned = await pruneStoreWorktrees(storeRoot, { dryRun: options.dryRun });
-    results.push({ id: entry.id, ...pruned });
-  }
-
-  return { stores: results, dryRun: options.dryRun === true };
 }
 
 export function normalizeStorePathForComparison(targetPath: string): string {
