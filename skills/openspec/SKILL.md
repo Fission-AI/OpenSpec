@@ -7,7 +7,7 @@ compatibility: Requires openspec CLI.
 metadata:
   author: openspec
   version: "1.0"
-  references: "eac6a9f83d3b"
+  references: "a34bfdfa3943"
 ---
 
 OpenSpec helps people and coding agents agree on what software should do, and keeps that agreement true as the code changes. Each change is planned as an update to the specs, reviewed before code is written, and merged into them once it is built.
@@ -54,4 +54,4 @@ For requests with several steps, such as "implement this change, then archive it
 
 **If this project does not use OpenSpec**
 
-If you picked this skill yourself and `openspec list --json` reports `"root": null`, set OpenSpec aside and answer the request normally. If the user asked for OpenSpec, offer to set it up with `openspec init`.
+Run `openspec context --all --json` to check for any connected planning locations or active changes. If you picked this skill yourself and `openspec list --json` reports `"root": null` with no matching connected location or active change, set OpenSpec aside and answer the request normally. If the user asked for OpenSpec and no planning location is connected yet, offer to set up this repo with `openspec init` or connect an existing planning repo with `openspec store register <path>`.

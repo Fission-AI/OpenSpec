@@ -35,9 +35,14 @@ import {
 } from './store/foundation.js';
 import { getStoreRootForBackend } from './store/registry.js';
 import { gitOriginUrl, repoNameFromGitUrl } from './store/git.js';
+import { discoverStoreChanges } from './store/worktrees.js';
 import { toKebabCase, isKebabId } from './id.js';
 import { inspectOpenSpecRoot } from './openspec-root.js';
-import { findRepoPlanningRootSync, type PlanningHome } from './planning-home.js';
+import {
+  findRepoPlanningRootSync,
+  hasGitBoundarySync,
+  type PlanningHome,
+} from './planning-home.js';
 import { classifyOpenSpecDir, storePointerProblem } from './project-config.js';
 import { getGlobalConfig } from './global-config.js';
 import { FileSystemUtils } from '../utils/file-system.js';
@@ -60,6 +65,12 @@ export interface ResolveOpenSpecRootOptions extends StoreSelectorOptions {
   globalDataDir?: string;
 }
 
+export interface ResolvedWorkspaceInfo {
+  isolated: true;
+  branch: string | null;
+  primaryPath: string;
+}
+
 export interface ResolvedOpenSpecRoot {
   path: string;
   changesDir: string;
@@ -68,6 +79,7 @@ export interface ResolvedOpenSpecRoot {
   defaultSchema: 'spec-driven';
   source: OpenSpecRootSource;
   storeId?: string;
+  workspace?: ResolvedWorkspaceInfo;
 }
 
 export interface RootSelectionDiagnostic {
@@ -119,7 +131,8 @@ function doctorFix(id: string): string {
 function makeRoot(
   rootPath: string,
   source: OpenSpecRootSource,
-  storeId?: string
+  storeId?: string,
+  workspace?: ResolvedWorkspaceInfo
 ): ResolvedOpenSpecRoot {
   return {
     path: rootPath,
@@ -129,6 +142,7 @@ function makeRoot(
     defaultSchema: 'spec-driven',
     source,
     ...(storeId ? { storeId } : {}),
+    ...(workspace ? { workspace } : {}),
   };
 }
 
@@ -289,6 +303,9 @@ function findQualifyingRootSync(startPath: string): string | null {
     const { hasPlanningShape, pointer } = classifyOpenSpecDir(candidate);
     if (hasPlanningShape || pointer.filePath) {
       return candidate;
+    }
+    if (hasGitBoundarySync(candidate)) {
+      return null;
     }
     const parent = path.dirname(candidate);
     if (parent === candidate) {
@@ -508,6 +525,9 @@ export interface RootOutput {
   path: string;
   source: OpenSpecRootSource;
   store_id?: string;
+  primary_path?: string;
+  branch?: string | null;
+  isolated?: true;
 }
 
 export function toRootOutput(root: ResolvedOpenSpecRoot): RootOutput {
@@ -515,7 +535,79 @@ export function toRootOutput(root: ResolvedOpenSpecRoot): RootOutput {
     path: root.path,
     source: root.source,
     ...(root.storeId ? { store_id: root.storeId } : {}),
+    ...(root.workspace
+      ? {
+          primary_path: root.workspace.primaryPath,
+          branch: root.workspace.branch,
+          isolated: true as const,
+        }
+      : {}),
   };
+}
+
+/**
+ * Returns a root scoped to an isolated store worktree, preserving source and
+ * store identity while recording the primary checkout path and branch.
+ */
+export function withIsolatedWorkspace(
+  root: ResolvedOpenSpecRoot,
+  workspacePath: string,
+  branch: string | null
+): ResolvedOpenSpecRoot {
+  const primaryPath = root.workspace?.primaryPath ?? root.path;
+  return makeRoot(workspacePath, root.source, root.storeId, {
+    isolated: true,
+    branch,
+    primaryPath,
+  });
+}
+
+/**
+ * Resolves the concrete workspace root for a specific change.
+ *
+ * When a Git-backed store has linked worktrees (e.g., isolated per-change
+ * worktrees under `.openspec-store/worktrees/<change>`), routes the command
+ * deterministically to the checkout that owns `<changeName>`. Fails closed on
+ * divergent copies (`ambiguous_change_workspace`) so writes never land in the
+ * wrong checkout.
+ */
+export async function resolveChangeRoot(
+  root: ResolvedOpenSpecRoot,
+  changeName: string
+): Promise<ResolvedOpenSpecRoot> {
+  if (root.workspace?.isolated) {
+    return root;
+  }
+
+  const discovery = await discoverStoreChanges(root.path);
+  if (!discovery.hasLinkedWorktrees) {
+    return root;
+  }
+
+  const match = discovery.activeChanges.get(changeName);
+  if (!match) {
+    return root;
+  }
+
+  if (match.ambiguous) {
+    const locations = match.conflictingWorkspaces
+      .map((entry) => `${entry.workspacePath}${entry.branch ? ` (${entry.branch})` : ''}`)
+      .join(', ');
+    throw new RootSelectionError(
+      `Change '${changeName}' has divergent copies across multiple workspaces: ${locations}. Reconcile or remove the duplicate checkout before continuing.`,
+      'ambiguous_change_workspace',
+      {
+        target: changeName,
+        fix: 'Inspect the listed checkouts, reconcile or remove the duplicate copy, then retry.',
+      }
+    );
+  }
+
+  if (match.workspacePath === root.path) {
+    return root;
+  }
+
+  return withIsolatedWorkspace(root, match.workspacePath, match.branch);
 }
 
 /**

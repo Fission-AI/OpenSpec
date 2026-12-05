@@ -8,12 +8,14 @@ import type { Ora } from 'ora';
 import chalk from 'chalk';
 import { getChangeDir } from '../../core/planning-home.js';
 import {
+  resolveChangeRoot,
   resolveRootForCommand,
   toPlanningHome,
   toRootOutput,
   withStoreFlag,
   isStoreSelectedRoot,
   findDeclaringProjectRoot,
+  type ResolvedOpenSpecRoot,
 } from '../../core/root-selection.js';
 import {
   loadChangeContext,
@@ -87,7 +89,6 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
   }
 
   try {
-    const planningHome = toPlanningHome(root);
     const projectRoot = root.path;
     const rootOutput = toRootOutput(root);
     const newChangeHint = withStoreFlag(root, 'openspec new change <name>');
@@ -107,14 +108,16 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
 
     // Single definition of "load one change's status" so the batch and
     // single-change payloads can never drift apart.
-    const loadStatus = (changeName: string): ChangeStatus =>
-      formatChangeStatus(
-        loadChangeContext(projectRoot, changeName, options.schema, {
-          changeDir: getChangeDir(planningHome, changeName),
-          planningHome,
+    const loadStatus = (changeName: string, targetRoot: ResolvedOpenSpecRoot = root): ChangeStatus => {
+      const targetHome = toPlanningHome(targetRoot);
+      return formatChangeStatus(
+        loadChangeContext(targetRoot.path, changeName, options.schema, {
+          changeDir: getChangeDir(targetHome, changeName),
+          planningHome: targetHome,
         }),
         statusOptions
       );
+    };
 
     // Handle no-changes case gracefully — status is informational,
     // so "no changes" is a valid state, not an error.
@@ -167,7 +170,8 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
             continue;
           }
           try {
-            entries.push(loadStatus(changeName));
+            const changeRoot = await resolveChangeRoot(root, changeName);
+            entries.push(loadStatus(changeName, changeRoot));
           } catch (error) {
             // One malformed change must not blank the sweep; carry its
             // diagnostic in place and keep going.
@@ -214,25 +218,29 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
       );
     }
 
+    const effectiveRoot = options.change
+      ? await resolveChangeRoot(root, options.change)
+      : root;
     const changeName = await validateChangeExists(
       options.change,
-      projectRoot,
-      root.changesDir,
+      effectiveRoot.path,
+      effectiveRoot.changesDir,
       { newChangeHint }
     );
 
     // Validate schema if explicitly provided
     if (options.schema) {
-      validateSchemaExists(options.schema, projectRoot);
+      validateSchemaExists(options.schema, effectiveRoot.path);
     }
 
     // loadChangeContext will auto-detect schema from metadata if not provided
-    const status = loadStatus(changeName);
+    const status = loadStatus(changeName, effectiveRoot);
+    const effectiveRootOutput = toRootOutput(effectiveRoot);
 
     spinner?.stop();
 
     if (options.json) {
-      console.log(JSON.stringify({ ...status, root: rootOutput }, null, 2));
+      console.log(JSON.stringify({ ...status, root: effectiveRootOutput }, null, 2));
       return;
     }
 

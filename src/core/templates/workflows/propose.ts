@@ -120,6 +120,7 @@ ${PROJECT_ROOT_GUARD}
       - The instructions JSON includes:
         - \`context\`: Project background (constraints for you - do NOT include in output)
         - \`rules\`: Artifact-specific rules (constraints for you - do NOT include in output)
+        - \`references\`: Optional read-only index of specs in referenced stores (fetch relevant specs with the provided \`fetch\` command; do not copy or duplicate canonical specs)
         - \`template\`: The structure to use for your output file
         - \`instruction\`: Schema-specific guidance for this artifact type
         - \`skipped\`/\`warning\`: present when the change declares skip_specs and this artifact must NOT be created - stop and pick another artifact
@@ -295,6 +296,7 @@ ${PROJECT_ROOT_GUARD}
       - The instructions JSON includes:
         - \`context\`: Project background (constraints for you - do NOT include in output)
         - \`rules\`: Artifact-specific rules (constraints for you - do NOT include in output)
+        - \`references\`: Optional read-only index of specs in referenced stores (fetch relevant specs with the provided \`fetch\` command; do not copy or duplicate canonical specs)
         - \`template\`: The structure to use for your output file
         - \`instruction\`: Schema-specific guidance for this artifact type
         - \`skipped\`/\`warning\`: present when the change declares skip_specs and this artifact must NOT be created - stop and pick another artifact

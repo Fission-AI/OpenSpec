@@ -339,6 +339,14 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Workflow schema to use',
             takesValue: true,
           },
+          {
+            name: 'in-place',
+            description: 'Create the change directly in the store checkout instead of an isolated worktree',
+          },
+          {
+            name: 'isolate',
+            description: 'Create the change in an isolated Git worktree and branch',
+          },
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],
@@ -442,12 +450,29 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           COMMON_FLAGS.json,
         ],
       },
+      {
+        name: 'prune',
+        description: 'Remove clean, merged isolated store workspaces',
+        acceptsPositional: true,
+        positionals: [{ name: 'id', optional: true }],
+        flags: [
+          {
+            name: 'dry-run',
+            description: 'Show what would be removed without making changes',
+          },
+          COMMON_FLAGS.json,
+        ],
+      },
     ],
   },
   {
     name: 'context',
     description: 'Print the working context for the resolved OpenSpec root',
     flags: [
+      {
+        name: 'all',
+        description: 'Discover all available planning locations, specs, and active changes',
+      },
       COMMON_FLAGS.json,
       COMMON_FLAGS.store,
       {

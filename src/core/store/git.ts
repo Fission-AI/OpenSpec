@@ -3,6 +3,7 @@ import * as nodeFs from 'node:fs';
 import * as path from 'node:path';
 import { promisify } from 'node:util';
 
+import { FileSystemUtils } from '../../utils/file-system.js';
 import { StoreError } from './errors.js';
 
 const fs = nodeFs.promises;
@@ -41,15 +42,17 @@ function execFileAsync(
   args: string[],
   options: { cwd?: string; env?: NodeJS.ProcessEnv } = {}
 ): Promise<{ stdout: string; stderr: string }> {
-  return rawExecFileAsync(file, args, { ...GIT_EXEC_OPTIONS, ...options });
+  const env = options.env ?? envWithoutGitRepoLocation();
+  return rawExecFileAsync(file, args, { ...GIT_EXEC_OPTIONS, ...options, env });
 }
 
 /** Same as execFileAsync, for commands that modify the user's repository. */
 function execGitWrite(
   args: string[],
-  options: { cwd?: string } = {}
+  options: { cwd?: string; env?: NodeJS.ProcessEnv } = {}
 ): Promise<{ stdout: string; stderr: string }> {
-  return rawExecFileAsync('git', args, { ...GIT_WRITE_EXEC_OPTIONS, ...options });
+  const env = options.env ?? envWithoutGitRepoLocation();
+  return rawExecFileAsync('git', args, { ...GIT_WRITE_EXEC_OPTIONS, ...options, env });
 }
 
 /**
@@ -340,4 +343,220 @@ export async function gitDirectoryHasTrackedFiles(
 ): Promise<boolean | null> {
   const stdout = await gitProbe(storeRoot, ['ls-files', '--', relativeDir]);
   return stdout === null ? null : stdout.trim().length > 0;
+}
+
+export async function gitCurrentBranch(repoDir: string): Promise<string | null> {
+  const stdout = await gitProbe(repoDir, ['symbolic-ref', '--short', 'HEAD']);
+  const branch = stdout?.trim();
+  return branch ? branch : null;
+}
+
+export async function gitHeadCommit(repoDir: string): Promise<string | null> {
+  const stdout = await gitProbe(repoDir, ['rev-parse', '--verify', '--quiet', 'HEAD']);
+  const sha = stdout?.trim();
+  return sha ? sha : null;
+}
+
+export async function gitTopLevel(dir: string): Promise<string | null> {
+  const stdout = await gitProbe(dir, ['rev-parse', '--show-toplevel']);
+  const top = stdout?.trim();
+  if (!top) return null;
+  try {
+    return FileSystemUtils.canonicalizeExistingPath(top);
+  } catch {
+    return path.resolve(top);
+  }
+}
+
+export async function gitCommonDir(repoDir: string): Promise<string | null> {
+  const stdout = await gitProbe(repoDir, ['rev-parse', '--git-common-dir']);
+  const raw = stdout?.trim();
+  if (!raw) return null;
+  const resolved = path.isAbsolute(raw) ? raw : path.resolve(repoDir, raw);
+  try {
+    return FileSystemUtils.canonicalizeExistingPath(resolved);
+  } catch {
+    return resolved;
+  }
+}
+
+export async function gitIsLinkedWorktree(repoRoot: string): Promise<boolean> {
+  try {
+    const stat = await fs.stat(path.join(repoRoot, '.git'));
+    return stat.isFile();
+  } catch {
+    return false;
+  }
+}
+
+export async function gitBranchExists(repoDir: string, branchName: string): Promise<boolean> {
+  try {
+    await execFileAsync('git', [
+      '-C',
+      repoDir,
+      'show-ref',
+      '--verify',
+      '--quiet',
+      `refs/heads/${branchName}`,
+    ]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function gitIsAncestor(
+  repoDir: string,
+  maybeAncestor: string,
+  descendant: string
+): Promise<boolean | null> {
+  try {
+    await execFileAsync('git', [
+      '-C',
+      repoDir,
+      'merge-base',
+      '--is-ancestor',
+      maybeAncestor,
+      descendant,
+    ]);
+    return true;
+  } catch (error) {
+    const exitCode = (error as { code?: number | string }).code;
+    return exitCode === 1 ? false : null;
+  }
+}
+
+export async function gitRevListCounts(
+  repoDir: string,
+  baseRef: string,
+  headRef: string
+): Promise<{ ahead: number; behind: number } | null> {
+  const stdout = await gitProbe(repoDir, [
+    'rev-list',
+    '--left-right',
+    '--count',
+    `${baseRef}...${headRef}`,
+  ]);
+  if (stdout === null) return null;
+  const match = stdout.trim().match(/^(\d+)\s+(\d+)$/);
+  if (!match) return null;
+  return { behind: Number(match[1]), ahead: Number(match[2]) };
+}
+
+/**
+ * Returns true if `relativePath` in `repoDir` has uncommitted/untracked changes
+ * OR differs at HEAD from `baseRef`. Returns null if git probing fails.
+ */
+export async function gitPathDiffersFromRef(
+  repoDir: string,
+  baseRef: string,
+  relativePath: string
+): Promise<boolean | null> {
+  const statusOut = await gitProbe(repoDir, ['status', '--porcelain', '--', relativePath]);
+  if (statusOut === null) return null;
+  if (statusOut.trim().length > 0) return true;
+
+  const diffOut = await gitProbe(repoDir, ['diff', '--name-only', baseRef, 'HEAD', '--', relativePath]);
+  if (diffOut === null) return null;
+  return diffOut.trim().length > 0;
+}
+
+export interface RawGitWorktree {
+  path: string;
+  head?: string;
+  branch: string | null;
+  bare: boolean;
+  prunable: boolean;
+  locked: boolean;
+}
+
+export async function gitWorktreeListPorcelain(repoDir: string): Promise<RawGitWorktree[] | null> {
+  const stdout = await gitProbe(repoDir, ['worktree', 'list', '--porcelain']);
+  if (stdout === null) return null;
+
+  const entries: RawGitWorktree[] = [];
+  let current: RawGitWorktree | null = null;
+
+  const flush = () => {
+    if (current) {
+      entries.push(current);
+      current = null;
+    }
+  };
+
+  for (const rawLine of stdout.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) {
+      flush();
+      continue;
+    }
+    if (line.startsWith('worktree ')) {
+      flush();
+      const wtPath = line.slice('worktree '.length);
+      current = {
+        path: wtPath,
+        branch: null,
+        bare: false,
+        prunable: false,
+        locked: false,
+      };
+      continue;
+    }
+    if (!current) continue;
+    if (line.startsWith('HEAD ')) {
+      current.head = line.slice('HEAD '.length);
+    } else if (line.startsWith('branch ')) {
+      const ref = line.slice('branch '.length);
+      current.branch = ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : ref;
+    } else if (line === 'bare') {
+      current.bare = true;
+    } else if (line === 'prunable' || line.startsWith('prunable ')) {
+      current.prunable = true;
+    } else if (line === 'locked' || line.startsWith('locked ')) {
+      current.locked = true;
+    }
+  }
+  flush();
+
+  return entries;
+}
+
+export async function gitWorktreeAdd(
+  repoRoot: string,
+  worktreePath: string,
+  branchName: string,
+  baseRef = 'HEAD'
+): Promise<void> {
+  await execGitWrite(['-C', repoRoot, 'worktree', 'add', '-b', branchName, worktreePath, baseRef]);
+}
+
+export async function gitWorktreeRemove(
+  repoRoot: string,
+  worktreePath: string,
+  options: { force?: boolean } = {}
+): Promise<void> {
+  const args = ['-C', repoRoot, 'worktree', 'remove'];
+  if (options.force) {
+    args.push('--force');
+  }
+  args.push(worktreePath);
+  await execGitWrite(args);
+}
+
+export async function gitWorktreePrune(repoRoot: string): Promise<void> {
+  await execGitWrite(['-C', repoRoot, 'worktree', 'prune']);
+}
+
+export async function gitDeleteBranch(
+  repoRoot: string,
+  branchName: string,
+  options: { force?: boolean } = {}
+): Promise<void> {
+  await execGitWrite([
+    '-C',
+    repoRoot,
+    'branch',
+    options.force ? '-D' : '-d',
+    branchName,
+  ]);
 }

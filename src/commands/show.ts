@@ -1,6 +1,8 @@
 import { isInteractive } from '../utils/interactive.js';
-import { getActiveChangeIds, getSpecIds } from '../utils/item-discovery.js';
+import { getSpecIds } from '../utils/item-discovery.js';
+import { getAvailableChanges } from './workflow/shared.js';
 import {
+  resolveChangeRoot,
   resolveRootForCommand,
   toRootOutput,
   withStoreFlag,
@@ -78,15 +80,16 @@ export class ShowCommand {
   ): Promise<void> {
     const { select } = await import('@inquirer/prompts');
     if (type === 'change') {
-      const changes = await getActiveChangeIds(root.path);
+      const changes = await getAvailableChanges(root.path, root.changesDir);
       if (changes.length === 0) {
         console.error('No changes found.');
         process.exitCode = 1;
         return;
       }
       const picked = await select<string>({ message: 'Pick a change', choices: changes.map(id => ({ name: id, value: id })) });
-      const cmd = new ChangeCommand(root.path);
-      await cmd.show(picked, this.delegateOptions(root, options) as any);
+      const effectiveRoot = await resolveChangeRoot(root, picked);
+      const cmd = new ChangeCommand(effectiveRoot.path);
+      await cmd.show(picked, this.delegateOptions(effectiveRoot, options) as any);
       return;
     }
 
@@ -112,13 +115,16 @@ export class ShowCommand {
     let changes: string[] = [];
     let specs: string[] = [];
     if (params.typeOverride === 'change') {
-      changes = await getActiveChangeIds(root.path);
+      changes = await getAvailableChanges(root.path, root.changesDir);
       isChange = changes.includes(itemName);
     } else if (params.typeOverride === 'spec') {
       specs = await getSpecIds(root.path);
       isSpec = specs.includes(itemName);
     } else {
-      [changes, specs] = await Promise.all([getActiveChangeIds(root.path), getSpecIds(root.path)]);
+      [changes, specs] = await Promise.all([
+        getAvailableChanges(root.path, root.changesDir),
+        getSpecIds(root.path),
+      ]);
       isChange = changes.includes(itemName);
       isSpec = specs.includes(itemName);
     }
@@ -179,8 +185,9 @@ export class ShowCommand {
 
     this.warnIrrelevantFlags(resolvedType, params.options);
     if (resolvedType === 'change') {
-      const cmd = new ChangeCommand(root.path);
-      await cmd.show(itemName, this.delegateOptions(root, params.options) as any);
+      const effectiveRoot = await resolveChangeRoot(root, itemName);
+      const cmd = new ChangeCommand(effectiveRoot.path);
+      await cmd.show(itemName, this.delegateOptions(effectiveRoot, params.options) as any);
       return;
     }
     const cmd = new SpecCommand(root.path);

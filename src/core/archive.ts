@@ -9,12 +9,14 @@ import chalk from 'chalk';
 import {
   emitStoreRootBanner,
   isRootSelectionError,
+  resolveChangeRoot,
   resolveOpenSpecRoot,
   toRootOutput,
   withStoreFlag,
   type ResolvedOpenSpecRoot,
   isStoreSelectedRoot,
 } from './root-selection.js';
+import { discoverStoreChanges } from './store/worktrees.js';
 import {
   findSpecUpdates,
   buildUpdatedSpec,
@@ -1313,11 +1315,14 @@ export class ArchiveCommand {
 
     if (json) {
       try {
-        const result = await this.run(changeName, options, root, true);
+        const effectiveRoot = changeName
+          ? await resolveChangeRoot(root, changeName)
+          : root;
+        const result = await this.run(changeName, options, effectiveRoot, true);
         if (!result) {
           return;
         }
-        console.log(JSON.stringify({ archive: result, root: toRootOutput(root) }, null, 2));
+        console.log(JSON.stringify({ archive: result, root: toRootOutput(effectiveRoot) }, null, 2));
       } catch (error) {
         this.printJsonFailure(root, toArchiveDiagnostic(error));
       }
@@ -1325,7 +1330,10 @@ export class ArchiveCommand {
     }
 
     emitStoreRootBanner(root);
-    await this.run(changeName, options, root, false);
+    const effectiveRoot = changeName
+      ? await resolveChangeRoot(root, changeName)
+      : root;
+    await this.run(changeName, options, effectiveRoot, false);
   }
 
   private printJsonFailure(root: ResolvedOpenSpecRoot | undefined, diagnostic: ArchiveDiagnostic): void {
@@ -1395,6 +1403,10 @@ export class ArchiveCommand {
       if (!selectedChange) {
         console.log('No change selected. Aborting.');
         return null;
+      }
+      const selectedRoot = await resolveChangeRoot(root, selectedChange);
+      if (selectedRoot.path !== root.path) {
+        return this.run(selectedChange, options, selectedRoot, json);
       }
       changeName = selectedChange;
     }
@@ -2327,6 +2339,12 @@ export class ArchiveCommand {
 
       if (!json) {
         console.log(`Change '${changeName}' archived as '${archiveName}'.`);
+        if (root.workspace?.isolated) {
+          const branchInfo = root.workspace.branch ? ` on branch '${root.workspace.branch}'` : '';
+          console.log(
+            `Isolated workspace preserved at ${root.path}${branchInfo} — review, commit, and push your planning changes, then run \`openspec store prune\` after merging.`
+          );
+        }
       }
 
       return {
@@ -2354,7 +2372,11 @@ export class ArchiveCommand {
     options: ArchiveOptions
   ): Promise<string | null> {
     const { select } = await import('@inquirer/prompts');
-    const changeDirs = await listActiveChangeNames(changesDir);
+    const localChangeDirs = await listActiveChangeNames(changesDir);
+    const discovery = await discoverStoreChanges(root.path);
+    const changeDirs = Array.from(
+      new Set([...localChangeDirs, ...discovery.activeChanges.keys()])
+    ).sort();
 
     if (changeDirs.length === 0) {
       console.log('No active changes found.');

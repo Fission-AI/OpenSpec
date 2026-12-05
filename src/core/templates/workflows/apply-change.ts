@@ -65,6 +65,7 @@ ${PROJECT_ROOT_GUARD}
    - Task list with status, source path, and source line
    - Dynamic instruction based on current state
    - Optional \`context\`: current required project instruction input from the selected root
+   - Optional \`references\`: read-only index of specs in referenced stores (fetch relevant specs with the provided \`fetch\` command when needed)
    - Optional \`operationGuidance\`: current advisory guidance for apply
    - \`missingArtifacts\` (when present): required artifact ids with no output
    - Optional \`lifecycle\` (\`before\`, \`completed\`, \`handling\`) or \`lifecycleError\`: project lifecycle actions for this run. Older CLIs omit both. When both are absent, skip every lifecycle step below.

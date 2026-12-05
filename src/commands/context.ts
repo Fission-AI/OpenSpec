@@ -20,6 +20,10 @@ import {
   type WorkingSet,
   type WorkingSetMember,
 } from '../core/working-set.js';
+import {
+  discoverPlanningContext,
+  type PlanningContextDiscovery,
+} from '../core/discovery.js';
 import { StoreError } from '../core/store/errors.js';
 import { emitFailure, printJson } from './shared-output.js';
 import { gatherRelationshipData } from './shared-gather.js';
@@ -154,7 +158,84 @@ function writeCodeWorkspace(
   console.error(summary);
 }
 
+function printHumanDiscovery(discovery: PlanningContextDiscovery): void {
+  console.log(`Available planning context from ${discovery.cwd}`);
+  if (discovery.gitRoot) {
+    const wtLabel = discovery.isGitWorktree ? ' (worktree)' : '';
+    const branchLabel = discovery.gitBranch ? ` [${discovery.gitBranch}]` : '';
+    console.log(`Workspace repo: ${discovery.gitRoot}${wtLabel}${branchLabel}`);
+  }
+  if (discovery.defaultLocation) {
+    console.log(
+      `Default location: ${discovery.defaultLocation.id} (${discovery.defaultLocation.reason})`
+    );
+  }
+
+  if (discovery.locations.length === 0) {
+    console.log('');
+    console.log('No planning locations available. Run `openspec init` or register a store with `openspec store register <path>`.');
+  } else {
+    for (const loc of discovery.locations) {
+      console.log('');
+      const flags: string[] = [loc.kind];
+      if (loc.isCurrentRepo) flags.push('current repo');
+      if (loc.isDeclaredByCurrentRepo) flags.push('declared');
+      if (loc.isReferenced) flags.push('referenced');
+      if (loc.originMatch) flags.push('origin match');
+      if (!loc.accessible) flags.push('inaccessible');
+      else if (!loc.writable) flags.push('read-only');
+      if (!loc.healthy && loc.accessible) flags.push('unhealthy');
+      console.log(`${loc.id} (${flags.join(', ')})  ${loc.path}`);
+
+      if (loc.changes.length > 0) {
+        console.log('  Active changes:');
+        for (const change of loc.changes) {
+          const branchInfo = change.isolated && change.branch ? ` [${change.branch}]` : '';
+          const ambig = change.ambiguous ? ' [AMBIGUOUS]' : '';
+          console.log(`    - ${change.name} (${change.status})${branchInfo}${ambig}`);
+        }
+      }
+
+      if (loc.specs.length > 0) {
+        console.log(`  Specs (${loc.specs.length}${loc.specsTruncated ? '+' : ''}):`);
+        for (const spec of loc.specs) {
+          console.log(`    - ${spec.id}${spec.summary ? `: ${spec.summary}` : ''}`);
+        }
+      }
+
+      if (loc.inactiveWorktrees.length > 0) {
+        console.log('  Other workspaces:');
+        for (const wt of loc.inactiveWorktrees) {
+          const stateNotes: string[] = [wt.state];
+          if (wt.isDirty) stateNotes.push('uncommitted');
+          if (wt.mergedIntoPrimary === false) stateNotes.push('unmerged');
+          else if (wt.mergedIntoPrimary === true && wt.isDirty === false) stateNotes.push('merged');
+          console.log(`    - ${wt.name} (${stateNotes.join(', ')})${wt.branch ? ` [${wt.branch}]` : ''}`);
+        }
+      }
+
+      for (const diag of loc.diagnostics) {
+        console.log(`  ${diag.severity === 'error' ? 'Error' : diag.severity === 'warning' ? 'Warning' : 'Note'}: ${diag.message}`);
+        if (diag.fix) {
+          console.log(`    Fix: ${diag.fix}`);
+        }
+      }
+    }
+  }
+
+  if (discovery.diagnostics.length > 0) {
+    console.log('');
+    for (const diag of discovery.diagnostics) {
+      console.log(`${diag.severity === 'error' ? 'Error' : 'Warning'}: ${diag.message}`);
+      if (diag.fix) {
+        console.log(`  Fix: ${diag.fix}`);
+      }
+    }
+  }
+}
+
 export interface ContextOptions {
+  all?: boolean;
   store?: string;
   storePath?: string;
   json?: boolean;
@@ -164,6 +245,27 @@ export interface ContextOptions {
 
 export async function contextCommand(options: ContextOptions): Promise<void> {
   try {
+    if (options.all) {
+      if (options.codeWorkspace) {
+        throw new StoreError(
+          '--all cannot be combined with --code-workspace.',
+          'context_invalid_options',
+          {
+            target: 'context.options',
+            fix: 'Run `openspec context --all` to discover available locations, or `openspec context --code-workspace <path>` for a specific root.',
+          }
+        );
+      }
+
+      const discovery = await discoverPlanningContext();
+      if (options.json) {
+        printJson(discovery);
+      } else {
+        printHumanDiscovery(discovery);
+      }
+      return;
+    }
+
     const root = await resolveRootForCommand(
       { store: options.store, storePath: options.storePath },
       { json: options.json, failurePayload: FAILURE_PAYLOAD, allowImplicitRoot: false }
