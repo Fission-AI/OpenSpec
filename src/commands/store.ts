@@ -23,6 +23,7 @@ import {
   type StoreMutationResult,
   type SetupStoreInput,
 } from '../core/store/index.js';
+import { listDeclaredStorePaths, type LocatedStorePath } from '../core/root-selection.js';
 import { isInteractive } from '../utils/interactive.js';
 
 export interface StoreSetupOptions {
@@ -55,6 +56,10 @@ interface StoreOutput {
   id: string;
   root: string;
   metadata_path?: string;
+  /** Config file declaring `root` for the project the command ran in. */
+  defined_in?: string;
+  /** The machine registration that `defined_in` takes the place of here. */
+  registered_root?: string;
 }
 
 interface StoreMutationOutput {
@@ -165,6 +170,29 @@ function toListOutput(result: StoreListResult): StoreListOutput {
     stores: result.stores.map(toStoreOutput),
     status: [],
   };
+}
+
+/**
+ * Lists what a command run here would actually use: a path the current
+ * project declares for a store takes the place of that store's registration.
+ */
+function withDeclaredPaths(
+  payload: StoreListOutput,
+  declared: LocatedStorePath[]
+): StoreListOutput {
+  const stores = payload.stores.map((store) => ({ ...store }));
+  for (const entry of declared) {
+    const existing = stores.find((store) => store.id === entry.id);
+    if (existing) {
+      existing.registered_root = existing.root;
+      existing.root = entry.absolutePath;
+      existing.defined_in = entry.definedIn;
+      delete existing.metadata_path;
+    } else {
+      stores.push({ id: entry.id, root: entry.absolutePath, defined_in: entry.definedIn });
+    }
+  }
+  return { ...payload, stores };
 }
 
 function toOpenSpecRootOutput(root: StoreInspection['openspecRoot']): OpenSpecRootOutput {
@@ -452,6 +480,9 @@ function printListHuman(payload: StoreListOutput): void {
   console.log(`${'ID'.padEnd(16)}Location`);
   for (const store of payload.stores) {
     console.log(`${store.id.padEnd(16)}${store.root}`);
+    if (store.defined_in) {
+      console.log(`${''.padEnd(16)}(for this project, declared in ${store.defined_in})`);
+    }
   }
 }
 
@@ -621,7 +652,10 @@ export class StoreCommand {
 
   async list(options: StoreJsonOptions = {}): Promise<void> {
     try {
-      const payload = toListOutput(await listStores());
+      const payload = withDeclaredPaths(
+        toListOutput(await listStores()),
+        listDeclaredStorePaths(process.cwd())
+      );
 
       if (options.json) {
         printJson(payload);

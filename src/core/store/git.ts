@@ -341,3 +341,22 @@ export async function gitDirectoryHasTrackedFiles(
   const stdout = await gitProbe(storeRoot, ['ls-files', '--', relativeDir]);
   return stdout === null ? null : stdout.trim().length > 0;
 }
+
+/**
+ * Whether `repoDir`'s ignore rules cover `targetPath`. Null when the answer
+ * is unknown: no repository, no Git, or a path outside the work tree.
+ */
+export async function gitPathIsIgnored(
+  repoDir: string,
+  targetPath: string
+): Promise<boolean | null> {
+  try {
+    await execFileAsync('git', ['-C', repoDir, 'check-ignore', '-q', '--', targetPath], {
+      env: envWithoutGitRepoLocation(),
+    });
+    return true;
+  } catch (error) {
+    // check-ignore exits 1 for "not ignored"; anything else is no answer.
+    return (error as { code?: unknown }).code === 1 ? false : null;
+  }
+}

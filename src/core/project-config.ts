@@ -474,6 +474,12 @@ export function readProjectConfig(projectRoot: string): ProjectConfig | null {
     if (raw.store !== undefined) {
       if (typeof raw.store === 'string') {
         config.store = raw.store;
+      } else if (
+        raw.store &&
+        typeof raw.store === 'object' &&
+        typeof (raw.store as Record<string, unknown>).id === 'string'
+      ) {
+        config.store = (raw.store as Record<string, unknown>).id as string;
       } else {
         console.warn(
           `Warning: ignoring invalid store: field in ${configPathForWarnings(projectRoot)} (must be a single store id string).`
@@ -659,6 +665,9 @@ export function suggestSchemas(
 export interface StorePointerRead {
   /** The declared store id, when present and a string. */
   value?: string;
+  /** Checkout location declared with the pointer (`store: {id, path}`),
+   * relative to the directory holding this openspec/. */
+  path?: string;
   /** Set when the pointer cannot be trusted: the config file could not be
    * read as YAML, or the store key is present but not a string. An empty
    * or comments-only config is NOT malformed - it simply has no pointer. */
@@ -695,6 +704,22 @@ export function readStorePointer(projectRoot: string): StorePointerRead {
     if (typeof value === 'string') {
       return { value, filePath: configPath };
     }
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      const map = value as Record<string, unknown>;
+      const known = new Set(['id', 'path']);
+      const validPath = map.path === undefined || (typeof map.path === 'string' && map.path.trim().length > 0);
+      if (
+        typeof map.id === 'string' &&
+        validPath &&
+        Object.keys(map).every((key) => known.has(key))
+      ) {
+        return {
+          value: map.id,
+          ...(typeof map.path === 'string' ? { path: map.path } : {}),
+          filePath: configPath,
+        };
+      }
+    }
     return { malformed: 'non_string', filePath: configPath };
   } catch {
     return { malformed: 'unparseable', filePath: configPath };
@@ -715,7 +740,7 @@ export function resolveConfigFilePath(projectRoot: string): string | null {
 export function storePointerProblem(reason: 'unparseable' | 'non_string'): string {
   return reason === 'unparseable'
     ? 'the config file could not be read as YAML'
-    : 'the store key must be a single store id string';
+    : 'the store key must be a store id, or a mapping with id and an optional path';
 }
 
 export interface OpenSpecDirClassification {

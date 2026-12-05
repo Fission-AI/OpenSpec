@@ -14,7 +14,7 @@ Each OpenSpec project keeps its config file at `openspec/config.yaml`, in the pr
 | `context` | string | No | Injected into every artifact, apply, and archive |
 | `rules` | map: artifact ID → list of strings | No | Extra rules added to one artifact's built-in guidance |
 | `operations` | map: operation → guidance list | No | Advisory guidance for apply and archive work |
-| `store` | string | No | Fallback OpenSpec root when this openspec/ is config-only |
+| `store` | string or map: `id`, `path` | No | Fallback OpenSpec root when this openspec/ is config-only |
 | `references` | list | No | Stores whose specs are indexed into instructions |
 | `skillsScope` | string: `project` | No | The team keeps OpenSpec's skills in this repo |
 | `lifecycle` | map: `actions`, `triggers` | No | Agent actions attached to workflow hooks |
@@ -62,9 +62,24 @@ Only `apply` and `archive` are read.
 
 A store id used as the OpenSpec root, consulted only when this openspec/ directory is config-only (no specs/ or changes/). It is a fallback, never an override. The full ladder is [Root resolution](../../multi-repo/stores.md#where-artifacts-get-created-when-using-stores).
 
+The value is a store id, or a map with `id` and an optional `path`:
+
+```yaml
+store:
+  id: team-plans
+  path: .planning
+```
+
+| Key | Effect |
+| --- | --- |
+| `id` | The store id. |
+| `path` | Where this project's copy of the store lives, relative to the folder that holds this openspec/. With a `path`, the store is read only from that location and the registry is never consulted for it. A missing copy fails with `store_checkout_missing` and shows the expected path. |
+
+A map with any other key, or an empty `path`, is rejected as a malformed pointer.
+
 ### references
 
-Store ids whose specs this project's work draws on. An index of each store's specs (id, summary, fetch command) is added to instructions output. Spec content is never inlined, and root resolution is never affected. An entry is a store id or a map with `id` and an optional `remote` clone source:
+Store ids whose specs this project's work draws on. An index of each store's specs (id, summary, fetch command) is added to instructions output. Spec content is never inlined, and root resolution is never affected. An entry is a store id or a map with `id`, an optional `remote` clone source:
 
 ```yaml
 references:

@@ -60,6 +60,8 @@ Preserve existing actions and triggers. Confirm the proposed configuration with 
 
 A store is a separate OpenSpec repository registered on this machine, for specs that live outside the code. \`openspec store --help\` lists its commands. Most commands accept \`--store <id>\` to work in a store instead of this project.
 
+For separate planning checkouts, declare the existing checkout in project config as \`store: { id: team-plans, path: .planning }\`. Run OpenSpec from the code worktree as usual. If the checkout is missing, show the expected path and stop. Leave creating the checkout and choosing its branch to the user and their Git tooling.
+
 ## Something is wrong
 
 - Run \`openspec doctor\` and read what it reports.

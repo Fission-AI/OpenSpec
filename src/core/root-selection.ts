@@ -38,7 +38,11 @@ import { gitOriginUrl, repoNameFromGitUrl } from './store/git.js';
 import { toKebabCase, isKebabId } from './id.js';
 import { inspectOpenSpecRoot } from './openspec-root.js';
 import { findRepoPlanningRootSync, type PlanningHome } from './planning-home.js';
-import { classifyOpenSpecDir, storePointerProblem } from './project-config.js';
+import {
+  classifyOpenSpecDir,
+  storePointerProblem,
+  type StorePointerRead,
+} from './project-config.js';
 import { getGlobalConfig } from './global-config.js';
 import { FileSystemUtils } from '../utils/file-system.js';
 
@@ -68,6 +72,21 @@ export interface ResolvedOpenSpecRoot {
   defaultSchema: 'spec-driven';
   source: OpenSpecRootSource;
   storeId?: string;
+  /** How the store id was turned into a directory. */
+  storeLocation?: StoreLocation;
+}
+
+/**
+ * Where a store id's checkout came from: a path the invoking project
+ * declares, the store checkout the command was run inside, or the
+ * machine-wide registry.
+ */
+export interface StoreLocation {
+  source: 'project' | 'enclosing' | 'registry';
+  /** Config file declaring the path (source 'project' only). */
+  definedIn?: string;
+  /** The declared path before symlinks are resolved (source 'project' only). */
+  declaredPath?: string;
 }
 
 export interface RootSelectionDiagnostic {
@@ -119,7 +138,8 @@ function doctorFix(id: string): string {
 function makeRoot(
   rootPath: string,
   source: OpenSpecRootSource,
-  storeId?: string
+  storeId?: string,
+  storeLocation?: StoreLocation
 ): ResolvedOpenSpecRoot {
   return {
     path: rootPath,
@@ -129,6 +149,7 @@ function makeRoot(
     defaultSchema: 'spec-driven',
     source,
     ...(storeId ? { storeId } : {}),
+    ...(storeLocation ? { storeLocation } : {}),
   };
 }
 
@@ -144,10 +165,47 @@ function canonicalDirectory(startPath: string): string {
   }
 }
 
+export interface LocatedStorePath {
+  id: string;
+  absolutePath: string;
+  definedIn: string;
+}
+
+/** The checkout explicitly selected by the nearest pointer-only project. */
+export function listDeclaredStorePaths(startPath: string): LocatedStorePath[] {
+  const projectRoot = findQualifyingRootSync(startPath);
+  if (!projectRoot) return [];
+  const { hasPlanningShape, pointer } = classifyOpenSpecDir(projectRoot);
+  if (hasPlanningShape || pointer.value === undefined || pointer.path === undefined || !pointer.filePath) {
+    return [];
+  }
+  return [{
+    id: pointer.value,
+    absolutePath: path.resolve(projectRoot, pointer.path),
+    definedIn: pointer.filePath,
+  }];
+}
+
+/** The nearest store checkout enclosing `startPath`, by its identity file. */
+function findEnclosingStoreRoot(startPath: string): string | null {
+  let current = canonicalDirectory(startPath);
+  for (;;) {
+    if (fs.existsSync(getStoreMetadataPath(current))) {
+      return current;
+    }
+    const parent = path.dirname(current);
+    if (parent === current) {
+      return null;
+    }
+    current = parent;
+  }
+}
+
 async function resolveStoreRoot(
   id: string,
   globalDataDir?: string,
-  source: OpenSpecRootSource = 'store'
+  source: OpenSpecRootSource = 'store',
+  startPath: string = process.cwd()
 ): Promise<ResolvedOpenSpecRoot> {
   try {
     validateStoreId(id);
@@ -155,6 +213,42 @@ async function resolveStoreRoot(
     fromStoreError(error);
   }
 
+  // 1. A path the invoking project declares. It is the only place this
+  //    project's commands may act for that id: a missing or wrong
+  //    checkout is an error, never a reason to try the registry.
+  const declared = listDeclaredStorePaths(startPath).find((entry) => entry.id === id);
+  if (declared) {
+    if (!fs.existsSync(declared.absolutePath)) {
+      const fix = `Put a checkout of store '${id}' at ${declared.absolutePath}, or update store.path in ${declared.definedIn}.`;
+      throw new RootSelectionError(
+        `Store '${id}' has no checkout at ${declared.absolutePath}, where ${declared.definedIn} places it. Nothing was written.`,
+        'store_checkout_missing',
+        { target: 'store.path', fix }
+      );
+    }
+    return inspectAndMakeRoot(id, declared.absolutePath, source, {
+      source: 'project',
+      definedIn: declared.definedIn,
+      declaredPath: declared.absolutePath,
+    });
+  }
+
+  // 2. The store checkout the command was run inside (#1714). Naming the
+  //    id of the checkout you are standing in never jumps to another one.
+  const enclosing = findEnclosingStoreRoot(startPath);
+  if (enclosing) {
+    let enclosingId: string | undefined;
+    try {
+      enclosingId = (await readOptionalStoreMetadataState(enclosing))?.id;
+    } catch (error) {
+      fromStoreError(error);
+    }
+    if (enclosingId === id) {
+      return inspectAndMakeRoot(id, enclosing, source, { source: 'enclosing' });
+    }
+  }
+
+  // 3. The machine-wide registry.
   let registry;
   try {
     registry = await readStoreRegistryState(globalDataDir ? { globalDataDir } : {});
@@ -188,34 +282,52 @@ async function resolveStoreRoot(
     );
   }
 
-  const storeRoot = getStoreRootForBackend(entry.backend);
+  return inspectAndMakeRoot(id, getStoreRootForBackend(entry.backend), source, {
+    source: 'registry',
+  });
+}
+
+async function inspectAndMakeRoot(
+  id: string,
+  storeRoot: string,
+  source: OpenSpecRootSource,
+  storeLocation: StoreLocation
+): Promise<ResolvedOpenSpecRoot> {
   const inspection = await inspectRegisteredStore(id, storeRoot);
+  // The registry has `store doctor`; a declared or enclosing checkout is
+  // fixed where it sits.
+  const fix =
+    storeLocation.source === 'registry'
+      ? doctorFix(id)
+      : storeLocation.source === 'project'
+        ? `Put a checkout of store '${id}' at ${storeRoot}, or correct the path in ${storeLocation.definedIn}.`
+        : `Repair the store checkout at ${storeRoot}.`;
 
   switch (inspection.kind) {
     case 'metadata_error':
       return fromStoreError(inspection.error);
     case 'metadata_missing':
-      // The doctor pointer lives in the message because human-mode command
-      // wrappers print only the message, not the fix field.
       throw new RootSelectionError(
-        `Store '${id}' is missing identity metadata at ${inspection.metadataPath}. ${doctorFix(id)}`,
+        `Store '${id}' is missing identity metadata at ${inspection.metadataPath}. ${fix}`,
         'store_identity_mismatch',
-        { target: 'store.metadata', fix: doctorFix(id) }
+        { target: 'store.metadata', fix }
       );
     case 'metadata_id_mismatch':
       throw new RootSelectionError(
-        `Store '${id}' metadata id '${inspection.actualId}' does not match its registered id. ${doctorFix(id)}`,
+        storeLocation.source === 'registry'
+          ? `Store '${id}' metadata id '${inspection.actualId}' does not match its registered id. ${fix}`
+          : `${storeRoot} is a checkout of store '${inspection.actualId}', not '${id}'. ${fix}`,
         'store_identity_mismatch',
-        { target: 'store.metadata', fix: doctorFix(id) }
+        { target: 'store.metadata', fix }
       );
     case 'unhealthy_root':
       throw new RootSelectionError(
-        `Store '${id}' does not have a healthy OpenSpec root at ${storeRoot}: ${inspection.problems} ${doctorFix(id)}`,
+        `Store '${id}' does not have a healthy OpenSpec root at ${storeRoot}: ${inspection.problems} ${fix}`,
         'unhealthy_store_root',
-        { target: 'openspec.root', fix: doctorFix(id) }
+        { target: 'openspec.root', fix }
       );
     case 'ok':
-      return makeRoot(inspection.canonicalRoot, source, id);
+      return makeRoot(inspection.canonicalRoot, source, id, storeLocation);
     default: {
       // Exhaustiveness guard: a new inspection kind must be handled
       // here explicitly, not fall through to an undefined root.
@@ -299,9 +411,27 @@ function findQualifyingRootSync(startPath: string): string | null {
   return null;
 }
 
+function assertValidStorePointer(pointer: StorePointerRead): void {
+  if (pointer.malformed) {
+    const problem = storePointerProblem(pointer.malformed);
+    throw new RootSelectionError(
+      `Invalid store declaration in ${pointer.filePath}: ${problem}.`,
+      'invalid_store_pointer',
+      {
+        target: 'store.pointer',
+        fix:
+          pointer.malformed === 'unparseable'
+            ? `Fix the YAML syntax in ${pointer.filePath}.`
+            : `Edit ${pointer.filePath} to fix store.id or store.path, or remove the store declaration.`,
+      }
+    );
+  }
+}
+
 async function resolveNearestOrDeclaredRoot(
   nearestRoot: string,
-  globalDataDir?: string
+  globalDataDir?: string,
+  startPath: string = nearestRoot
 ): Promise<ResolvedOpenSpecRoot> {
   const { hasPlanningShape, pointer } = classifyOpenSpecDir(nearestRoot);
 
@@ -314,28 +444,18 @@ async function resolveNearestOrDeclaredRoot(
     return makeRoot(nearestRoot, 'nearest');
   }
 
-  if (pointer.malformed) {
-    const problem = storePointerProblem(pointer.malformed);
-    throw new RootSelectionError(
-      `Invalid store declaration in ${pointer.filePath}: ${problem}.`,
-      'invalid_store_pointer',
-      {
-        target: 'store.pointer',
-        fix:
-          pointer.malformed === 'unparseable'
-            ? `Fix the YAML syntax in ${pointer.filePath}.`
-            : `Edit ${pointer.filePath} so the store key is a registered store id, or remove it.`,
-      }
-    );
-  }
+  assertValidStorePointer(pointer);
 
   if (pointer.value === undefined) {
     return makeRoot(nearestRoot, 'nearest');
   }
 
   try {
-    return await resolveStoreRoot(pointer.value, globalDataDir, 'declared');
+    return await resolveStoreRoot(pointer.value, globalDataDir, 'declared', startPath);
   } catch (error) {
+    if (error instanceof RootSelectionError && error.diagnostic.target === 'store.path') {
+      throw error; // Already names the declaring file.
+    }
     if (error instanceof RootSelectionError) {
       // Rewrap with the declaration origin. The unknown-store fix is
       // reshaped for the actual mistake: the user declared a pointer,
@@ -367,10 +487,11 @@ async function resolveNearestOrDeclaredRoot(
  */
 async function resolveDefaultStoreRoot(
   id: string,
-  globalDataDir?: string
+  globalDataDir?: string,
+  startPath: string = process.cwd()
 ): Promise<ResolvedOpenSpecRoot> {
   try {
-    return await resolveStoreRoot(id, globalDataDir, 'global_default');
+    return await resolveStoreRoot(id, globalDataDir, 'global_default', startPath);
   } catch (error) {
     if (error instanceof RootSelectionError) {
       const staleFix =
@@ -435,14 +556,18 @@ export async function resolveOpenSpecRoot(
     );
   }
 
-  if (options.store !== undefined) {
-    return resolveStoreRoot(options.store, options.globalDataDir);
-  }
-
   const startPath = options.startPath ?? process.cwd();
   const nearestRoot = findQualifyingRootSync(startPath);
+  if (options.store !== undefined) {
+    if (nearestRoot) {
+      const { hasPlanningShape, pointer } = classifyOpenSpecDir(nearestRoot);
+      if (!hasPlanningShape) assertValidStorePointer(pointer);
+    }
+    return resolveStoreRoot(options.store, options.globalDataDir, 'store', startPath);
+  }
+
   if (nearestRoot) {
-    return resolveNearestOrDeclaredRoot(nearestRoot, options.globalDataDir);
+    return resolveNearestOrDeclaredRoot(nearestRoot, options.globalDataDir, startPath);
   }
 
   // Machine-level fallback: a global defaultStore is consulted only after
@@ -450,7 +575,7 @@ export async function resolveOpenSpecRoot(
   // failed to resolve — it changes the failure path, never the precedence.
   const defaultStore = getGlobalConfig().defaultStore;
   if (defaultStore) {
-    return resolveDefaultStoreRoot(defaultStore, options.globalDataDir);
+    return resolveDefaultStoreRoot(defaultStore, options.globalDataDir, startPath);
   }
 
   let registry;
@@ -508,6 +633,7 @@ export interface RootOutput {
   path: string;
   source: OpenSpecRootSource;
   store_id?: string;
+  store_location?: { source: 'project' | 'enclosing'; defined_in?: string };
 }
 
 export function toRootOutput(root: ResolvedOpenSpecRoot): RootOutput {
@@ -515,6 +641,15 @@ export function toRootOutput(root: ResolvedOpenSpecRoot): RootOutput {
     path: root.path,
     source: root.source,
     ...(root.storeId ? { store_id: root.storeId } : {}),
+    // The registry is the default source, so it is left unsaid.
+    ...(root.storeLocation && root.storeLocation.source !== 'registry'
+      ? {
+          store_location: {
+            source: root.storeLocation.source,
+            ...(root.storeLocation.definedIn ? { defined_in: root.storeLocation.definedIn } : {}),
+          },
+        }
+      : {}),
   };
 }
 

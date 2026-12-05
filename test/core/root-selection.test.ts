@@ -389,7 +389,9 @@ describe('resolveOpenSpecRoot', () => {
         'invalid_store_pointer'
       );
       expect(error.message).toContain(path.join(nonString, 'openspec', 'config.yaml'));
-      expect(error.message).toContain('the store key must be a single store id string');
+      expect(error.message).toContain(
+        'the store key must be a store id, or a mapping with id and an optional path'
+      );
       expect(fs.existsSync(path.join(nonString, 'openspec', 'changes'))).toBe(false);
 
       const unparseable = createPointerDir('bad-yaml', 'store: [unclosed');
