@@ -6,6 +6,8 @@ record committed under results/; the printed tables are what README.md quotes.
 import csv, glob, json, os, statistics as st, sys
 from collections import defaultdict
 
+from resolution import resolved
+
 LAB = os.environ["LAB"]
 
 
@@ -26,11 +28,13 @@ for d in sorted(glob.glob(f"{LAB}/out/*/")):
     pick = lambda k: [j[k] for j in judges if isinstance(j.get(k), (int, float))]
     mean = lambda xs: round(st.mean(xs), 2) if xs else None
     prose = m.get("prose_touched", {})
+    hidden_broken = s["hidden_already_passing_broken"]
     rows.append({
         "run": s["run"], "task": s["task"], "arm": s["arm"], "agent": s["agent"], "rep": s["rep"],
-        "resolved": int(s["resolved"]), "f2p_pass": s["f2p_pass"], "f2p_total": s["f2p_total"],
+        "resolved": int(resolved(s["build_ok"], s["f2p_pass"], s["f2p_total"], hidden_broken, s["regressions"])),
+        "f2p_pass": s["f2p_pass"], "f2p_total": s["f2p_total"],
         "f2p_share": round(s["f2p_pass"] / s["f2p_total"], 3) if s["f2p_total"] else None,
-        "hidden_broken": s.get("hidden_already_passing_broken", 0),
+        "hidden_broken": hidden_broken,
         "regressions": s["regressions"], "build_ok": int(s["build_ok"]),
         "quality": mean(overall), "fit": mean(pick("requirement_fit")), "scope": mean(pick("scope")),
         "maintainability": mean(pick("maintainability")), "tests_score": mean(pick("tests")),

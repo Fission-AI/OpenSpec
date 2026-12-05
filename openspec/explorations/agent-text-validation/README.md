@@ -1,6 +1,6 @@
 # Does agent-facing text in OpenSpec earn its place?
 
-An audit of the text an agent can read in this repo, and 134 fresh agent sessions on 12 real OpenSpec issues to measure what that text changes.
+An exploratory audit and replay of 12 historical OpenSpec issues: 122 study sessions and a separate 12-run prose-versus-check probe.
 
 Files here:
 
@@ -12,47 +12,41 @@ Files here:
 
 ## What we found
 
-1. **Removing all prose did not change whether agents fixed the issue.** With specs, docs, planning notes, contributor guides and `AGENTS.md` files deleted, hidden-test results moved by 0.01 and blind quality by 0.2 on a 10-point scale. Both sit inside the pre-registered "not needed by agents" band.
-2. **Removing code comments on top of that changed nothing measurable** on the four tasks where we tried it.
+1. **Removing all prose made little difference to hidden-test share and blind quality in this sample.** Regression-free resolution was 18.75% without prose vs 25% with it (24 matched task-and-agent cells). The difference is descriptive, not proof that prose helps or that removing it is safe.
+2. **Removing code comments was inconclusive.** That comparison covered four tasks.
 3. **A check beat a prose rule 4 to 0.** The contributor guide said to add each new command to the startup test's list. Zero of 8 sessions without a check did it, with or without the prose. Once the test failed with a message that names the fix, 4 of 4 did.
-4. **The OpenSpec propose-then-apply workflow produced the same code for about twice the cost.** Same hidden-test results, same blind quality, 2.25 times the Claude cost and 1.3 times the Codex output. This measures agent output only. It says nothing about the value of a person reviewing the proposal.
+4. **Propose then apply cost 2.25× as much on Claude, with no clear improvement in this replay.** Hidden-test share and blind quality were similar. Regression-free resolution was 18.75% vs 25% (16 matched cells). Nobody reviewed the proposals, so this does not test whether early review catches wrong decisions.
 5. **Agents did miss two things that only prose could tell them, and neither shows up in a test.** All 12 merged fixes added a changeset, and 6 updated `docs-lab/`. In the unmodified repo, agents added a changeset in 6 of 36 runs and edited `docs-lab/` in 0. When they did update docs, they edited the old `docs/` tree, 6 times.
 6. **A short file fixed that only where it is loaded.** Codex loads `AGENTS.md` and followed it. Claude Code does not load `AGENTS.md`, so the same file did nothing there.
 7. **The text that hurt was text that was wrong, not text that was long.** The old `docs/` tree drew every doc edit away from the current one. Nobody opened `README_OLD.md`, the merge plan or the planning tree in 122 runs.
 
 ## Scorecard
 
-Each arm is compared with the unmodified repo (arm A) on the same task and agent, so task difficulty cancels out. A cell is one task with one agent.
+Each arm is compared with the unmodified repo (arm A) on matched task-and-agent cells. Repetitions are averaged within a cell first. These comparisons are descriptive.
 
 | Arm | Cells | Hidden-test share | Resolved | Blind quality (0 to 10) | Output tokens | Claude cost |
 |---|---|---|---|---|---|---|
-| Noise floor: A run 2 against A run 1 | 12 | 0.66 vs 0.65 | 0.42 vs 0.42 | 7.04 vs 7.04 | 0.98x | 0.99x |
-| C: all prose removed | 24 | 0.54 vs 0.54 | 0.27 vs 0.29 | 7.07 vs 7.27 | 0.93x | 0.98x |
+| Noise floor: A run 2 against A run 1 | 12 | 0.66 vs 0.65 | 0.33 vs 0.33 | 7.04 vs 7.04 | 0.98x | 0.99x |
+| C: all prose removed | 24 | 0.54 vs 0.54 | 0.19 vs 0.25 | 7.07 vs 7.27 | 0.93x | 0.98x |
 | N: prose and code comments removed | 8 | 0.75 vs 0.75 | 0.25 vs 0.25 | 7.38 vs 7.38 | 1.01x | 1.09x |
-| D: no prose except a 42-line guide | 12 | 0.65 vs 0.72 | 0.50 vs 0.58 | 7.58 vs 7.94 | 1.44x | 1.01x |
-| F: A plus a 6-line pointer file | 12 | 0.67 vs 0.72 | 0.58 vs 0.58 | 7.83 vs 7.94 | 1.08x | 1.01x |
-| W: A plus the OpenSpec workflow | 16 | 0.52 vs 0.50 | 0.31 vs 0.31 | 6.94 vs 6.91 | 1.71x | 2.25x |
-| P: A plus the real proposal | 2 | 0.18 vs 0.07 | 0 vs 0 | 7.00 vs 6.75 | 1.00x | 0.86x |
+| D: no prose except a 42-line guide | 12 | 0.65 vs 0.72 | 0.33 vs 0.38 | 7.58 vs 7.94 | 1.44x | 1.01x |
+| F: A plus a 6-line pointer file | 12 | 0.67 vs 0.72 | 0.50 vs 0.50 | 7.83 vs 7.94 | 1.08x | 1.01x |
+| W: A plus the OpenSpec workflow | 16 | 0.52 vs 0.50 | 0.19 vs 0.25 | 6.94 vs 6.91 | 1.71x | 2.25x |
+| P: A plus the real proposal | 2 | 0.18 vs 0.07 | 0.00 vs 0.00 | 7.00 vs 6.75 | 1.00x | 0.86x |
 
-D against C isolates the guide: no change in results, 2.15 times the Codex output tokens, 1.09 times the Claude output tokens. Per-agent tables are in [results/paired.md](results/paired.md).
+D against C isolates the guide: the same hidden-test share, 33.3% vs 37.5% regression-free resolution, 2.15× the Codex output tokens, and 1.09× the Claude output tokens. Per-agent tables are in [results/paired.md](results/paired.md).
 
 How to read the columns:
 
 - **Hidden-test share**: of the tests the real fix added that fail before it, the share the agent's patch passes.
-- **Resolved**: every one of those tests passes and no existing test broke.
+- **Resolved (regression-free)**: the build succeeds, at least one fail-to-pass test exists, all fail-to-pass tests pass, and no regressions are recorded in either the changed test files or the rest of the suite.
 - **Blind quality**: mean of two judges (Claude Opus 5.5 and Codex gpt-6.2-sol) who saw the issue, the merged fix and the patch, with prose files stripped so the arm could not be read off the diff. The judges agreed to within 0.85 points on average.
 
-## The pre-registered rules, applied
+## How to use these results
 
-| Text | Rule met | Why |
-|---|---|---|
-| All repo prose (C vs A) | Not needed by agents | Resolved moved 2 points and quality 0.2 on both models. The limits were 10 points and 0.5. It adds about 7% output tokens, under the 15% cost limit |
-| Code comments (N vs C) | Not needed by agents, weak evidence | No change, but only 8 cells |
-| 42-line guide (D vs C) | Costs more than it gives for Codex | No change in results, 2.15 times the Codex output. For Claude the cost rise is under the limit |
-| OpenSpec workflow (W vs A) | Costs more than it gives, for agent output alone | No change in results, 2.25 times the Claude cost |
-| Provided proposal (P vs A) | No rule met | Two runs |
+The pre-registered decision rules are in [PREREGISTRATION.md](PREREGISTRATION.md). They are not evidence that the approaches are equivalent. The original scorer counted a successful build and all fail-to-pass tests, but not regressions. After finding the mismatch, we recalculated the stricter outcome described above from the saved data. It also checks regressions outside the changed test files, so treat it as a post-hoc sensitivity analysis, not a new pre-registered result. Eleven of 122 saved runs changed from resolved to not resolved; no runs were repeated.
 
-"Not needed by agents" is a statement about fixing an issue with tests. The rules say nothing about people, and finding 5 shows what the tests cannot see.
+The strongest practical result here is narrow: one actionable failing check got followed more reliably than one prose rule. The broader choices about docs and workflow remain open.
 
 ## Where text helped
 
@@ -110,7 +104,7 @@ These are supported by the audit and point in the direction of the eval, but the
 2. **Retire or mark `docs/`.** It is the largest source of misdirected edits. Removing it, or a banner on each page, would do more than any instruction.
 3. **Move procedure from skill prose into the CLI.** About half the lines in propose and archive tell the agent to do something the CLI could do. The archive skill re-implements `openspec archive`. 38 of 42 skill-text commits since September were fixes to that kind of prose.
 4. **Run `openspec validate` inside the planning skills.** Format rules are prose until archive time, although the validator already enforces them.
-5. **Make the workflow optional by task size.** On issue-sized work it doubled cost with no gain in the code. A fast path that skips artifacts for bug fixes matches how the contributing guide already treats them.
+5. **Make the workflow optional by task size.** In this replay it increased Claude cost without a clear improvement in measured output. A fast path that skips artifacts for bug fixes matches how the contributing guide already treats them.
 6. **Decide what a spec is for.** 6 in 10 sampled scenarios restate a test, 1 in 4 is stale, 7 of 47 specs fail `--strict`, and bug fixes are told not to touch them. Either specs become checked (generated from or linked to tests) or they shrink to the intent no test can hold.
 7. **Share the block repeated across skills.** One 2,950-byte block appears in 12 skills.
 
@@ -118,7 +112,7 @@ These are supported by the audit and point in the direction of the eval, but the
 
 - **Human value.** Nothing here measures whether a proposal helps a reviewer catch a wrong design before code exists. That is the main claim for the workflow and it is untested.
 - **Large features.** 9 of 12 tasks are bug fixes or small features. Outside evidence suggests specs help most on multi-file features ([research.md](research.md)).
-- **Small effects.** Quality dropped in 12 of 24 cells and rose in 6 when prose was removed. That is not distinguishable from noise at this size. The design can rule out effects of about 15 points and cannot rule out 5.
+- **Small effects.** Quality dropped in 12 of 24 cells and rose in 6 when prose was removed. The sample is too small to establish equivalence or rule out modest effects.
 - **Hidden tests favor the maintainers' design.** On feature tasks they import internal names, so every arm scores low. Comparisons within a task are still fair.
 - **Training exposure.** The models may have seen OpenSpec source. The fixes are recent, so exposure to these fixes is unlikely.
 - **One repo, two agents, one model each.**

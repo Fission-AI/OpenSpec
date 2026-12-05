@@ -7,6 +7,8 @@ out/<run-id>/score.json.
 """
 import json, os, re, shutil, subprocess, sys
 
+from resolution import resolved
+
 LAB, REPO = os.environ["LAB"], os.environ["REPO"]
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROSE = re.compile(r"^(openspec/|docs/|docs-lab/|\.agents/|\.claude/|\.changeset/|[^/]+\.md$|test/AGENTS\.md)")
@@ -101,7 +103,7 @@ def main(run_id):
         "apply_ok": apply_ok, "build_ok": build.returncode == 0,
         "f2p_total": len(f2p), "f2p_pass": len(f2p_pass),
         "hidden_total": len(hid), "hidden_pass": len(hid_pass),
-        "resolved": bool(f2p) and len(f2p_pass) == len(f2p) and build.returncode == 0,
+        "resolved": resolved(build.returncode == 0, len(f2p_pass), len(f2p), len(hidden_broken), len(regress)),
         "hidden_already_passing_broken": len(hidden_broken),
         "regressions": len(regress), "regression_names": [" > ".join(k) for k in regress][:15],
         "docs_only_regressions": sum("docs-claims" in k[0] or "parity" in k[0] for k in regress),
