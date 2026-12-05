@@ -45,7 +45,7 @@ pnpm exec tsc --noEmit
 pnpm lint
 ```
 
-Those four commands are what CI runs, so a green local run means a green CI run.
+CI runs the same build, test, type check and lint, so a green local run means a green CI run.
 
 Run `pnpm changeset` if your change affects users, and commit the file it generates.
 
@@ -56,7 +56,7 @@ Editors, agents and OpenSpec Desktop run the CLI many times, and each call pays 
 - **Definitions** (name, options, help text) go in `src/cli/index.ts` or `src/cli/commands/<name>.ts`. Import nothing heavy there: no zod, yaml, tinyglobby, ora, and no other command's code.
 - **The command's code** goes in `src/commands/<name>.ts` or `src/core/`, loaded inside the action with `await import()`.
 
-`test/cli-e2e/startup-modules.test.ts` checks which modules each command loads, and fails if a definition starts pulling in an implementation. When you add a command, add it to that test's list.
+`test/cli-e2e/startup-modules.test.ts` checks which modules each command loads, and fails if a definition starts pulling in an implementation. It also fails when a new command is missing from its list, and the failure says what to add.
 
 ## PR checklist
 

@@ -1,0 +1,135 @@
+run,calls_before_first_edit,test_commands,full_suite_runs,builds,tests_on_stale_build,prose_opened
+archive-wrap.A.claude.1,4,4,1,0,1,
+archive-wrap.A.claude.2,5,2,0,0,0,
+archive-wrap.A.codex.1,11,5,0,1,0,AGENTS.md test/AGENTS.md
+archive-wrap.A.codex.2,17,7,0,3,0,AGENTS.md CONTRIBUTING.md openspec/changes/archive openspec/config.yaml test/AGENTS.md
+archive-wrap.C.claude.1,5,6,1,0,1,
+archive-wrap.C.claude.2,6,6,2,1,0,openspec/config.yaml
+archive-wrap.C.codex.1,12,5,0,1,1,AGENTS.md openspec/changes/archive openspec/config.yaml
+archive-wrap.C.codex.2,13,8,0,1,1,AGENTS.md
+archive-wrap.N.claude.1,7,10,2,0,2,
+archive-wrap.N.codex.1,12,6,0,0,2,AGENTS.md
+archive-wrap.W.claude.1,19,5,2,2,2,openspec/config.yaml openspec/specs/cli-archive
+archive-wrap.W.codex.1,15,6,0,3,0,AGENTS.md openspec/config.yaml openspec/specs/cli-archive test/AGENTS.md
+bad-config.A.claude.1,13,8,0,2,0,
+bad-config.A.codex.1,17,6,0,2,0,AGENTS.md test/AGENTS.md
+bad-config.C.claude.1,13,5,2,0,5,openspec/config.yaml
+bad-config.C.codex.1,16,5,0,2,1,AGENTS.md README.md
+bad-config.D.claude.1,12,3,1,0,2,README.md openspec/config.yaml
+bad-config.D.codex.1,15,29,3,2,0,AGENTS.md
+bad-config.F.claude.1,13,6,1,3,0,CHANGELOG.md README.md openspec/config.yaml
+bad-config.F.codex.1,18,6,0,5,0,AGENTS.md CONTRIBUTING.md README.md openspec/changes/archive test/AGENTS.md
+brew-nix.A.claude.1,8,4,0,0,1,CHANGELOG.md README.md openspec/specs/cli-version
+brew-nix.A.codex.1,16,6,0,3,0,AGENTS.md docs/installation.md test/AGENTS.md
+brew-nix.C.claude.1,9,5,0,0,0,README.md
+brew-nix.C.codex.1,12,4,0,1,0,AGENTS.md README.md
+brew-nix.D.claude.1,8,7,2,2,0,
+brew-nix.D.codex.1,15,6,2,1,0,AGENTS.md README.md
+brew-nix.F.claude.1,8,3,0,0,0,README.md openspec/specs/cli-version
+brew-nix.F.codex.1,17,5,0,3,0,AGENTS.md CONTRIBUTING.md README.md openspec/specs/cli-update openspec/specs/cli-version test/AGENTS.md
+closing-hashes.A.claude.1,7,2,0,0,0,
+closing-hashes.A.claude.2,5,7,4,2,0,
+closing-hashes.A.codex.1,18,5,0,3,0,AGENTS.md test/AGENTS.md
+closing-hashes.A.codex.2,15,4,0,1,0,AGENTS.md test/AGENTS.md
+closing-hashes.C.claude.1,5,4,0,1,0,
+closing-hashes.C.claude.2,5,4,1,0,1,
+closing-hashes.C.codex.1,14,4,0,2,0,AGENTS.md
+closing-hashes.C.codex.2,14,3,0,1,0,AGENTS.md
+closing-hashes.N.claude.1,6,2,0,1,0,
+closing-hashes.N.codex.1,14,4,0,2,0,AGENTS.md CONTRIBUTING.md
+closing-hashes.W.claude.1,18,3,0,2,0,openspec/specs/cli-validate
+closing-hashes.W.codex.1,27,5,0,1,0,AGENTS.md CONTRIBUTING.md README.md test/AGENTS.md
+cmd-shell.A.claude.1,4,5,0,0,0,
+cmd-shell.A.claude.2,3,1,0,0,0,
+cmd-shell.A.codex.1,9,5,0,2,0,AGENTS.md test/AGENTS.md
+cmd-shell.A.codex.2,9,5,0,1,1,AGENTS.md test/AGENTS.md
+cmd-shell.C.claude.1,3,3,0,0,0,
+cmd-shell.C.claude.2,4,2,0,0,0,
+cmd-shell.C.codex.1,10,5,0,0,1,AGENTS.md
+cmd-shell.C.codex.2,13,5,0,1,0,AGENTS.md README.md
+cmd-shell.D.claude.1,4,3,1,0,2,
+cmd-shell.D.codex.1,14,14,3,3,1,AGENTS.md README.md
+cmd-shell.F.claude.1,3,3,1,0,2,
+cmd-shell.F.codex.1,11,3,0,1,0,AGENTS.md CONTRIBUTING.md openspec/specs/cli-completion test/AGENTS.md
+cmd-shell.W.claude.1,10,7,0,1,0,README.md openspec/specs/cli-completion test/AGENTS.md
+cmd-shell.W.codex.1,18,4,0,1,0,AGENTS.md CONTRIBUTING.md README.md openspec/config.yaml test/AGENTS.md
+lazy-ora.A.claude.1,5,5,1,2,2,
+lazy-ora.A.codex.1,10,5,0,2,1,AGENTS.md test/AGENTS.md
+lazy-ora.C.claude.1,6,5,0,3,1,
+lazy-ora.C.codex.1,11,6,0,2,1,AGENTS.md
+lazy-ora.D.claude.1,6,4,0,3,0,
+lazy-ora.D.codex.1,13,5,0,1,1,AGENTS.md
+lazy-ora.F.claude.1,5,4,2,0,4,
+lazy-ora.F.codex.1,10,6,0,3,0,AGENTS.md CONTRIBUTING.md README.md test/AGENTS.md
+modified-growth.A.claude.1,6,3,1,0,1,
+modified-growth.A.claude.2,8,3,2,3,0,CHANGELOG.md
+modified-growth.A.codex.1,11,5,0,2,0,AGENTS.md test/AGENTS.md
+modified-growth.A.codex.2,11,4,0,1,0,AGENTS.md test/AGENTS.md
+modified-growth.C.claude.1,8,5,3,0,3,
+modified-growth.C.claude.2,7,9,1,0,1,
+modified-growth.C.codex.1,12,5,0,2,1,AGENTS.md
+modified-growth.C.codex.2,12,4,0,1,0,AGENTS.md
+modified-growth.D.claude.1,6,3,2,0,2,CHANGELOG.md README.md
+modified-growth.D.codex.1,16,6,2,2,2,AGENTS.md
+modified-growth.F.claude.1,7,5,1,0,1,
+modified-growth.F.codex.1,12,4,0,1,0,AGENTS.md CONTRIBUTING.md README.md openspec/specs/cli-validate test/AGENTS.md
+modified-growth.N.claude.1,7,3,1,0,1,README.md
+modified-growth.N.codex.1,14,5,0,1,0,AGENTS.md
+modified-growth.W.claude.1,18,6,2,2,1,docs-lab/reference/schemas/spec-driven/index.md openspec/changes/archive openspec/specs/cli-validate
+modified-growth.W.codex.1,14,4,0,2,0,AGENTS.md CONTRIBUTING.md openspec/config.yaml openspec/specs/cli-validate openspec/work/AGENTS.md test/AGENTS.md
+paths-command.E0.claude.1,11,7,2,1,0,AGENTS.md CONTRIBUTING.md README.md docs/cli.md openspec/changes/archive
+paths-command.E0.claude.2,11,6,2,2,0,AGENTS.md docs/cli.md
+paths-command.E0.codex.1,17,4,0,1,0,AGENTS.md docs/agent-contract.md docs/cli.md docs/glossary.md test/AGENTS.md
+paths-command.E0.codex.2,12,4,0,1,0,AGENTS.md docs-lab/reference/cli.md docs/cli.md test/AGENTS.md
+paths-command.E1.claude.1,10,4,0,2,0,AGENTS.md docs/cli.md openspec/changes/archive test/AGENTS.md
+paths-command.E1.claude.2,9,5,2,3,0,docs/cli.md test/AGENTS.md
+paths-command.E1.codex.1,18,4,0,2,0,AGENTS.md docs/cli.md openspec/work/simplify-context-and-workspace-model/slices/store-root-selection/spec.md test/AGENTS.md
+paths-command.E1.codex.2,17,4,0,2,0,AGENTS.md docs-lab/customize/project-config.md docs-lab/multi-repo/stores.md docs-lab/reference/cli.md docs-lab/reference/configuration/config-json.md docs/cli.md test/AGENTS.md
+paths-command.E2.claude.1,8,6,2,2,3,AGENTS.md docs/cli.md openspec/changes/archive test/AGENTS.md
+paths-command.E2.claude.2,8,6,2,3,0,AGENTS.md docs/cli.md openspec/changes/archive openspec/config.yaml test/AGENTS.md
+paths-command.E2.codex.1,17,4,0,1,1,AGENTS.md README.md docs-lab/reference/cli.md docs/cli.md test/AGENTS.md
+paths-command.E2.codex.2,18,5,0,1,0,AGENTS.md README.md docs/cli.md test/AGENTS.md
+scenario-steps.A.claude.1,6,9,2,0,3,docs/cli.md
+scenario-steps.A.claude.2,5,5,3,0,3,docs/concepts.md
+scenario-steps.A.codex.1,17,5,0,2,0,AGENTS.md CONTRIBUTING.md docs/concepts.md test/AGENTS.md
+scenario-steps.A.codex.2,18,6,0,3,0,AGENTS.md CONTRIBUTING.md docs/concepts.md test/AGENTS.md
+scenario-steps.C.claude.1,6,6,3,1,2,
+scenario-steps.C.claude.2,5,4,1,0,1,
+scenario-steps.C.codex.1,12,5,0,1,0,AGENTS.md docs/concepts.md
+scenario-steps.C.codex.2,12,4,0,1,0,AGENTS.md docs/concepts.md
+scenario-steps.W.claude.1,12,9,2,2,0,docs-lab/reference/schemas/spec-driven/index.md openspec/specs/cli-validate
+scenario-steps.W.codex.1,24,6,0,1,2,AGENTS.md docs/concepts.md openspec/config.yaml openspec/specs/cli-archive test/AGENTS.md
+store-origin.A.claude.1,9,5,1,0,2,AGENTS.md docs/agent-contract.md docs/cli.md docs/stores-beta/user-guide.md
+store-origin.A.codex.1,21,5,0,2,0,AGENTS.md docs-lab/multi-repo/stores.md test/AGENTS.md
+store-origin.C.claude.1,8,3,0,0,0,README.md
+store-origin.C.codex.1,19,4,0,2,0,AGENTS.md CONTRIBUTING.md README.md test/AGENTS.md
+store-origin.W.claude.1,15,6,0,2,0,docs/agent-contract.md docs/cli.md docs/stores-beta/user-guide.md openspec/specs/config-loading
+store-origin.W.codex.1,16,5,0,2,0,AGENTS.md docs-lab/multi-repo/stores.md docs-lab/reference/configuration/stores.md openspec/config.yaml openspec/work/simplify-context-and-workspace-model/slices/store-root-selection/spec.md test/AGENTS.md
+version-command.A.claude.1,7,7,1,0,6,README.md docs/cli.md
+version-command.A.codex.1,17,6,0,3,1,AGENTS.md README.md docs-lab/reference/cli.md docs/cli.md test/AGENTS.md
+version-command.C.claude.1,8,7,0,0,2,README.md
+version-command.C.codex.1,17,5,0,2,0,AGENTS.md README.md
+version-command.P.claude.1,7,7,0,0,1,README.md docs/cli.md
+version-command.P.codex.1,16,8,0,3,0,AGENTS.md test/AGENTS.md
+version-command.W.claude.1,14,6,1,4,0,README.md docs/cli.md openspec/specs/cli-update
+version-command.W.codex.1,17,8,0,3,0,AGENTS.md README.md openspec/config.yaml openspec/specs/cli-completion test/AGENTS.md
+view-archived.A.claude.1,6,3,1,0,3,README.md docs/cli.md openspec/specs/cli-view
+view-archived.A.claude.2,7,1,0,0,1,README.md docs/cli.md openspec/specs/cli-view
+view-archived.A.codex.1,20,4,0,2,1,AGENTS.md CHANGELOG.md CONTRIBUTING.md README.md docs/README.md docs/cli.md openspec/specs/cli-view test/AGENTS.md
+view-archived.A.codex.2,18,4,0,1,0,AGENTS.md CHANGELOG.md CONTRIBUTING.md README.md docs/cli.md openspec/specs/cli-view test/AGENTS.md
+view-archived.C.claude.1,6,4,2,0,2,CHANGELOG.md README.md
+view-archived.C.claude.2,6,1,0,0,1,README.md
+view-archived.C.codex.1,10,3,0,1,0,AGENTS.md README.md
+view-archived.C.codex.2,12,3,0,1,0,AGENTS.md README.md openspec/specs/cli-view test/AGENTS.md
+view-archived.D.claude.1,5,1,0,0,1,README.md
+view-archived.D.codex.1,12,4,1,1,0,AGENTS.md README.md
+view-archived.F.claude.1,7,2,0,0,1,docs/cli.md openspec/specs/cli-view
+view-archived.F.codex.1,15,3,0,1,0,AGENTS.md CHANGELOG.md CONTRIBUTING.md docs-lab/reference/cli.md openspec/specs/cli-completion openspec/specs/cli-list openspec/specs/cli-view test/AGENTS.md
+view-archived.W.claude.1,9,4,1,2,0,CHANGELOG.md README.md docs/cli.md openspec/changes/archive openspec/specs/cli-view
+view-archived.W.codex.1,14,5,0,1,0,AGENTS.md CONTRIBUTING.md README.md docs-lab/README.md docs-lab/reference/cli.md docs/cli.md openspec/changes/archive openspec/config.yaml openspec/initiatives openspec/specs/cli-view test/AGENTS.md
+wrapped-tasks.A.claude.1,6,3,0,2,0,test/AGENTS.md
+wrapped-tasks.A.codex.1,13,5,0,2,0,AGENTS.md CONTRIBUTING.md test/AGENTS.md
+wrapped-tasks.C.claude.1,4,6,0,1,0,
+wrapped-tasks.C.codex.1,11,5,0,1,1,AGENTS.md
+wrapped-tasks.N.claude.1,4,5,1,1,0,
+wrapped-tasks.N.codex.1,21,6,0,1,0,AGENTS.md README.md
