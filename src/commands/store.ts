@@ -438,6 +438,9 @@ function printListHuman(payload: StoreListOutput): void {
 
 function formatMetadataHuman(store: StoreDoctorOutput['stores'][number]): string {
   if (store.metadata.valid === true) return 'ok';
+  if (store.metadata.valid === false) {
+    return store.metadata.present === false ? 'missing' : 'invalid';
+  }
   if (store.metadata.present === false) return 'none (local alias)';
   if (store.metadata.present === null) return 'unknown';
   return 'invalid';

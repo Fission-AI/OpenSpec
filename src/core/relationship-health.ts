@@ -127,7 +127,7 @@ export function inspectRelationships(input: InspectRelationshipsInput): Relation
     ) {
       storeStatus.push(
         makeStoreDiagnostic(
-          'info',
+          'warning',
           'store_registered_remote_divergence',
           `The checkout's origin (${sanitizeInline(input.storeFacts.originUrl, 200)}) differs from the origin observed at registration (${sanitizeInline(input.storeFacts.registeredRemote, 200)}).`,
           {

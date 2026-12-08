@@ -40,6 +40,7 @@ import {
   assertGitCommitIdentity,
   commitStoreFiles,
   gitDirectoryHasTrackedFiles,
+  gitFileEverCommitted,
   gitHasCommits,
   gitHasRemote,
   gitHasUncommittedChanges,
@@ -1148,9 +1149,23 @@ async function inspectStore(entry: {
     try {
       const parsed = await readOptionalStoreMetadataState(root);
       if (!parsed) {
-        // Optional committed identity: alias-only registration is healthy when
-        // the OpenSpec root itself is healthy.
-        metadata = { present: false, valid: null, remote: null };
+        const metadataDirKind = await pathKind(getStoreMetadataDir(root));
+        if (metadataDirKind === 'directory') {
+          metadata = { present: false, valid: false, remote: null };
+          diagnostics.push(makeStoreDiagnostic(
+            'error',
+            'store_metadata_missing',
+            `Found ${STORE_METADATA_DIR_NAME}/ directory without ${metadataPath}; committed store metadata may have been deleted.`,
+            {
+              target: 'store.metadata',
+              fix: `Restore ${metadataPath} or remove the empty ${STORE_METADATA_DIR_NAME}/ directory if you intend to use this root as a local alias.`,
+            }
+          ));
+        } else {
+          // Optional committed identity: alias-only registration is healthy when
+          // the OpenSpec root itself is healthy.
+          metadata = { present: false, valid: null, remote: null };
+        }
       } else if (parsed.id !== entry.id) {
         metadata = { present: true, valid: false, id: parsed.id, remote: null };
         diagnostics.push(makeStoreDiagnostic(
@@ -1197,13 +1212,30 @@ async function inspectStore(entry: {
       git.originUrl = await gitOriginUrl(root);
 
       if (
+        metadata.present === false &&
+        metadata.valid === null &&
+        git.hasCommits === true &&
+        (await gitFileEverCommitted(root, `${STORE_METADATA_DIR_NAME}/store.yaml`)) === true
+      ) {
+        diagnostics.push(makeStoreDiagnostic(
+          'warning',
+          'store_metadata_removed',
+          `${STORE_METADATA_DIR_NAME}/store.yaml previously existed in this repository's Git history but is now missing; this store is currently operating as a local alias only.`,
+          {
+            target: 'store.metadata',
+            fix: `Restore ${STORE_METADATA_DIR_NAME}/store.yaml from Git if committed team identity is expected.`,
+          }
+        ));
+      }
+
+      if (
         !metadata.remote &&
         entry.backend.remote &&
         git.originUrl &&
         entry.backend.remote !== git.originUrl
       ) {
         diagnostics.push(makeStoreDiagnostic(
-          'info',
+          'warning',
           'store_registered_remote_divergence',
           `The checkout's origin (${git.originUrl}) differs from the origin observed at registration (${entry.backend.remote}).`,
           {

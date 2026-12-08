@@ -703,8 +703,49 @@ describe('store command', { timeout: 30_000 }, () => {
     expect(parseJson(doctor).stores[0].status).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          severity: 'info',
+          severity: 'warning',
           code: 'store_registered_remote_divergence',
+        }),
+      ])
+    );
+  });
+
+  it('detects disappeared store metadata (empty .openspec-store/ dir and Git-removed store.yaml)', async () => {
+    const storeRoot = mkdir('committed-store');
+    const setup = await runCLI(
+      ['store', 'setup', 'committed-store', '--path', storeRoot, '--json'],
+      { cwd: tempDir, env }
+    );
+    expect(setup.exitCode).toBe(0);
+
+    // 1. Delete only store.yaml, leaving .openspec-store/ directory behind -> fails closed + doctor error.
+    fs.rmSync(getStoreMetadataPath(storeRoot));
+    const doctorHalfDeleted = await runCLI(['store', 'doctor', 'committed-store', '--json'], {
+      cwd: tempDir,
+      env,
+    });
+    expect(doctorHalfDeleted.exitCode).toBe(0);
+    expect(parseJson(doctorHalfDeleted).stores[0].status).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          severity: 'error',
+          code: 'store_metadata_missing',
+        }),
+      ])
+    );
+
+    // 2. Remove the entire .openspec-store/ directory -> Git history detects previously committed store.yaml.
+    fs.rmSync(path.join(storeRoot, '.openspec-store'), { recursive: true, force: true });
+    const doctorFullyRemoved = await runCLI(['store', 'doctor', 'committed-store', '--json'], {
+      cwd: tempDir,
+      env,
+    });
+    expect(doctorFullyRemoved.exitCode).toBe(0);
+    expect(parseJson(doctorFullyRemoved).stores[0].status).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          severity: 'warning',
+          code: 'store_metadata_removed',
         }),
       ])
     );

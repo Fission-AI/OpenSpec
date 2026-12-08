@@ -199,6 +199,17 @@ describe('resolveOpenSpecRoot', () => {
     expect(resolved.path).toBe(storeRoot);
   });
 
+  it('rejects a registered store when .openspec-store/ exists without store.yaml', async () => {
+    const storeRoot = await registerStore('team-context', { healthyRoot: true, metadataId: null });
+    fs.mkdirSync(path.join(storeRoot, '.openspec-store'), { recursive: true });
+
+    const error = await expectRootSelectionError(
+      resolveOpenSpecRoot({ store: 'team-context', globalDataDir }),
+      'store_identity_mismatch'
+    );
+    expect(error.diagnostic.fix).toContain('store doctor');
+  });
+
   it('rejects an unhealthy registered root without store.yaml with unhealthy_store_root', async () => {
     await registerStore('team-context', { healthyRoot: false, metadataId: null });
 

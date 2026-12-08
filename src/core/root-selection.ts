@@ -27,6 +27,8 @@ import * as path from 'node:path';
 
 import { StoreError } from './store/errors.js';
 import {
+  getStoreMetadataDir,
+  getStoreMetadataPath,
   listStoreRegistryEntries,
   readStoreRegistryState,
   readOptionalStoreMetadataState,
@@ -193,6 +195,12 @@ async function resolveStoreRoot(
   switch (inspection.kind) {
     case 'metadata_error':
       return fromStoreError(inspection.error);
+    case 'metadata_missing_in_dir':
+      throw new RootSelectionError(
+        `Store '${id}' has a .openspec-store/ directory without ${inspection.metadataPath}; committed store metadata may have been deleted. ${doctorFix(id)}`,
+        'store_identity_mismatch',
+        { target: 'store.metadata', fix: doctorFix(id) }
+      );
     case 'metadata_id_mismatch':
       throw new RootSelectionError(
         `Store '${id}' metadata id '${inspection.actualId}' does not match its registered id. ${doctorFix(id)}`,
@@ -240,6 +248,7 @@ async function resolveStoreRoot(
 export type RegisteredStoreInspection =
   | { kind: 'ok'; canonicalRoot: string; identity: 'committed' | 'local_alias' }
   | { kind: 'metadata_error'; error: unknown }
+  | { kind: 'metadata_missing_in_dir'; metadataPath: string }
   | { kind: 'metadata_id_mismatch'; actualId: string }
   | {
       kind: 'pointer_root';
@@ -259,6 +268,21 @@ export async function inspectRegisteredStore(
     metadata = await readOptionalStoreMetadataState(storeRoot);
   } catch (error) {
     return { kind: 'metadata_error', error };
+  }
+
+  // A leftover `.openspec-store/` directory without `store.yaml` indicates
+  // deleted/broken committed metadata rather than an ordinary alias-only root.
+  if (!metadata) {
+    try {
+      if (fs.statSync(getStoreMetadataDir(storeRoot)).isDirectory()) {
+        return {
+          kind: 'metadata_missing_in_dir',
+          metadataPath: getStoreMetadataPath(storeRoot),
+        };
+      }
+    } catch {
+      // No `.openspec-store/` directory — normal alias-only root.
+    }
   }
 
   if (metadata && metadata.id !== id) {
