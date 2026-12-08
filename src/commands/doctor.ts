@@ -85,9 +85,9 @@ async function gatherHealth(
   }
 
   // The 3.4-recorded inert-pointer wrong turn: the resolved root is the
-  // STORE; re-walk to the pointer directory and read ITS config.
+  // STORE; inspect the actual pointer repo that declared it.
   if (root.source === 'declared') {
-    const pointerRoot = findRepoPlanningRootSync(process.cwd());
+    const pointerRoot = root.declaredFrom ?? findRepoPlanningRootSync(process.cwd());
     if (pointerRoot) {
       const pointerConfig = readProjectConfig(pointerRoot);
       const fields: string[] = [];

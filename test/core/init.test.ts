@@ -564,7 +564,7 @@ describe('InitCommand', () => {
       for (const content of applyVariants) {
         expect(content).not.toContain('/opsx:');
         expect(content).toContain('recovery step from the CLI’s `instruction` field');
-        expect(content).toContain('Keep the selected store');
+        expect(content).toContain('Keep the selected `--root` or `--store` flag');
       }
 
       const syncFiles = [

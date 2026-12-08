@@ -47,7 +47,7 @@ ${PROJECT_ROOT_GUARD}
 
 1. **Get active changes**
 
-   Run \`openspec list --json\` to get all active changes.
+   Run \`openspec list --json\` (or \`openspec context --all --json\` if changes may live across Git worktrees or external roots) to get all active changes.
 
    If no active changes exist, inform user and stop.
 
@@ -425,7 +425,7 @@ ${PROJECT_ROOT_GUARD}
 
 1. **Get active changes**
 
-   Run \`openspec list --json\` to get all active changes.
+   Run \`openspec list --json\` (or \`openspec context --all --json\` if changes may live across Git worktrees or external roots) to get all active changes.
 
    If no active changes exist, inform user and stop.
 

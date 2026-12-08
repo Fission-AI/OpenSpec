@@ -24,8 +24,8 @@
  */
 export const PROJECT_ROOT_GUARD = `**Project check:** Before writing anything (\`new change\`, \`archive\`, \`sync specs\`, or an artifact), run \`openspec list --json\` (with \`--root <path>\` or \`--store <id>\` when targeting another root) and check \`root\`. A \`"root": null\` response also exits non-zero—read the JSON rather than treating it as a broken CLI.
 
-- **Broken store declaration**: if a \`status\` error starts with \`Declared in\` or \`Invalid store declaration in\`, this project declares a store this machine cannot resolve. Stop before writing and show its \`message\` and \`fix\`.
+- **Broken store declaration**: if a JSON \`status\` error starts with \`Declared in\` or \`Invalid store declaration in\`, this project declares a store this machine cannot resolve. Stop before writing and show its \`message\` and \`fix\`.
 - **Auto-selected** (no root, and you picked this skill without the user naming OpenSpec or invoking it): stop using OpenSpec and answer the request normally. Do not mention or ask about OpenSpec setup.
-- **Explicit OpenSpec request** (no root, and the user named OpenSpec or invoked this skill): stop before writing and ask whether to initialize this repo (\`openspec init\`), target an existing root/store (\`--root <path>\` / \`--store <id>\`), or continue without OpenSpec. Wait for their answer.
+- **Explicit OpenSpec request** (no root, and the user named OpenSpec or invoked this skill): stop before writing and ask in plain language (without exposing raw CLI flags) whether to initialize this repo (\`openspec init\`), target an existing root/store (\`--root <path>\` / \`--store <id>\`), or continue without OpenSpec. Wait for their answer.
 
 Never create a root as a side effect: do not run \`openspec init\`, hand-create \`openspec/\` files, or let a write command create one until the user asks.`;

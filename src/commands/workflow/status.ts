@@ -104,9 +104,8 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
     const external = isExternalRoot(root);
     // An external root holds planning artifacts only; the project declaring its
     // store is where implementation edits go (#2013).
-    const implementationRoot = root.storeId
-      ? findDeclaringProjectRoot(root.storeId)
-      : null;
+    const implementationRoot =
+      root.declaredFrom ?? (root.storeId ? findDeclaringProjectRoot(root.storeId) : null);
     const statusOptions = {
       ...storeOptions,
       ...(external && !root.storeId ? { externalRoot: true } : {}),

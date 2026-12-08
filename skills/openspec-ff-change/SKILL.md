@@ -11,13 +11,13 @@ metadata:
 
 Fast-forward through artifact creation - generate everything needed to start implementation in one go.
 
-**Planning root:** Commands use the nearest local `openspec/` root by default. To target another root or store, pass `--root <path>` or `--store <id>` on `new change`, `status`, `instructions`, `lifecycle actions`, `list`, `show`, `validate`, `archive`, `doctor`, `context`, `schemas`, `view` and keep it sticky on follow-ups (unscoped examples below are shorthand; CLI hints already carry it). Run `openspec context --all --json` when multiple planning locations may exist, no local `openspec/` is present, or finding an existing change across locations. For independent work in a shared external Git repo, create a Git worktree (`git -C <repo> worktree add <path> -b <branch>`) and pass `--root <path>`; to continue a change, pass its `rootPath` with `--root`. Ask one plain-language question when ambiguous; stop on missing or unhealthy roots.
+**Planning root:** Commands use the nearest local `openspec/` root by default. To target another root or store, pass `--root <path>` or `--store <id>` on `new change`, `status`, `instructions`, `lifecycle actions`, `list`, `show`, `validate`, `archive`, `doctor`, `context`, `schemas`, `view` and keep it sticky on follow-ups (unscoped examples below are shorthand; CLI hints already carry it). Run `openspec context --all --json` when multiple planning locations may exist, no local `openspec/` is present, or finding an existing change across checkouts or worktrees. For new independent work in a shared external Git repo, create a Git worktree at an absolute path outside the repo (e.g., `git -C <repo> worktree add <repo>-<change> -b <branch>`) and pass `--root <repo>-<change>` on every command; to continue a change, pass its `rootPath` with `--root`. Ask one plain-language question when ambiguous; stop on missing or unhealthy roots.
 
 **Project check:** Before writing anything (`new change`, `archive`, `sync specs`, or an artifact), run `openspec list --json` (with `--root <path>` or `--store <id>` when targeting another root) and check `root`. A `"root": null` response also exits non-zero—read the JSON rather than treating it as a broken CLI.
 
-- **Broken store declaration**: if a `status` error starts with `Declared in` or `Invalid store declaration in`, this project declares a store this machine cannot resolve. Stop before writing and show its `message` and `fix`.
+- **Broken store declaration**: if a JSON `status` error starts with `Declared in` or `Invalid store declaration in`, this project declares a store this machine cannot resolve. Stop before writing and show its `message` and `fix`.
 - **Auto-selected** (no root, and you picked this skill without the user naming OpenSpec or invoking it): stop using OpenSpec and answer the request normally. Do not mention or ask about OpenSpec setup.
-- **Explicit OpenSpec request** (no root, and the user named OpenSpec or invoked this skill): stop before writing and ask whether to initialize this repo (`openspec init`), target an existing root/store (`--root <path>` / `--store <id>`), or continue without OpenSpec. Wait for their answer.
+- **Explicit OpenSpec request** (no root, and the user named OpenSpec or invoked this skill): stop before writing and ask in plain language (without exposing raw CLI flags) whether to initialize this repo (`openspec init`), target an existing root/store (`--root <path>` / `--store <id>`), or continue without OpenSpec. Wait for their answer.
 
 Never create a root as a side effect: do not run `openspec init`, hand-create `openspec/` files, or let a write command create one until the user asks.
 
@@ -38,7 +38,7 @@ Never create a root as a side effect: do not run `openspec init`, hand-create `o
 
    If the user is continuing an existing change, skip to step 3.
 
-   Use `openspec instructions create --json` (with `--store <id>` for a selected store) as the **Project check** for creation. Follow the root and error rules above. If an older CLI returns JSON without a `root` field, use `openspec list --json` for the check and continue without lifecycle actions.
+   Use `openspec instructions create --json` (with `--root <path>` or `--store <id>` when targeting another root) as the **Project check** for creation. Follow the root and error rules above. If an older CLI returns JSON without a `root` field, use `openspec list --json` for the check and continue without lifecycle actions.
 
    If `lifecycleError` is present, report its `issues` and `fix` and stop before creating any files. If `lifecycle.before` is present, handle those actions once following `lifecycle.handling`.
 

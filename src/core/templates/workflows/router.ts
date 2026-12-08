@@ -55,11 +55,11 @@ Configure \`lifecycle\` in the project's \`openspec/config.yaml\`, or in the sel
 
 Choose \`on\` based on when the user wants the action to run. Use \`change.create.before\` or \`change.create.completed\` for creation, \`change.apply.before\` or \`change.apply.completed\` for implementation, and \`change.archive.before\` or \`change.archive.completed\` for archiving. Create completes before the first planning artifact. Use \`auto\` to run the action automatically or \`suggest\` to ask first.
 
-Preserve existing actions and triggers. Confirm the proposed configuration with the user before editing. Validate it with \`openspec lifecycle actions\`, adding \`--store <id>\` for a selected store.
+Preserve existing actions and triggers. Confirm the proposed configuration with the user before editing. Validate it with \`openspec lifecycle actions\`, adding \`--root <path>\` or \`--store <id>\` when targeting another root.
 
 ## Stores & external roots
 
-Any directory containing \`openspec/\` (another repo, a Git worktree, or a plain folder) can be targeted directly with \`--root <path>\` without registering it. A store is a standalone OpenSpec repository registered on this machine for friendly naming (\`--store <id>\`) and cross-location discovery (\`openspec context --all\`). Connect an existing planning repo once with \`openspec store register <path>\` (add \`--yes\` if it does not yet have \`.openspec-store/store.yaml\`), or create a new one with \`openspec store setup\`. To isolate independent changes in a shared external Git repo, create a standard Git worktree (\`git -C <repo> worktree add <path> -b <branch>\`), pass \`--root <path>\`, and remove the worktree with \`git worktree remove\` after merging. \`openspec store --help\` lists all store commands.
+Any directory containing \`openspec/\` (another repo, a Git worktree, or a plain folder) can be targeted directly with \`--root <path>\` without registering it. A store is a standalone OpenSpec repository registered on this machine for friendly naming (\`--store <id>\`) and cross-location discovery (\`openspec context --all\`). Connect an existing planning repo once with \`openspec store register <path>\` (add \`--yes\` if it does not yet have \`.openspec-store/store.yaml\`), or create a new one with \`openspec store setup\`. To isolate independent changes in a shared external Git repo, create a standard Git worktree at an absolute path outside the repo (\`git -C <repo> worktree add <repo>-<change> -b <branch>\`), pass \`--root <repo>-<change>\`, and remove the worktree with \`git worktree remove\` after merging. \`openspec store --help\` lists all store commands.
 
 ## Something is wrong
 

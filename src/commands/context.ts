@@ -29,6 +29,13 @@ import { emitFailure, printJson } from './shared-output.js';
 import { gatherRelationshipData } from './shared-gather.js';
 
 const FAILURE_PAYLOAD = { root: null, members: [] };
+const DISCOVERY_FAILURE_PAYLOAD = { cwd: null, defaultLocation: null, locations: [] };
+
+const REASON_LABELS: Record<string, string> = {
+  nearest: 'current repo',
+  declared: 'declared by this repo',
+  global_default: 'global default',
+};
 
 async function gatherWorkingSet(
   root: ResolvedOpenSpecRoot
@@ -161,8 +168,10 @@ function writeCodeWorkspace(
 function printHumanDiscovery(discovery: PlanningContextDiscovery): void {
   console.log(`Available planning context from ${discovery.cwd}`);
   if (discovery.defaultLocation) {
+    const reasonLabel =
+      REASON_LABELS[discovery.defaultLocation.reason] ?? discovery.defaultLocation.reason;
     console.log(
-      `Default location: ${discovery.defaultLocation.id} (${discovery.defaultLocation.reason})`
+      `Default location: ${discovery.defaultLocation.id} (${reasonLabel})`
     );
   }
 
@@ -232,15 +241,16 @@ export interface ContextOptions {
 }
 
 export async function contextCommand(options: ContextOptions): Promise<void> {
+  const failurePayload = options.all ? DISCOVERY_FAILURE_PAYLOAD : FAILURE_PAYLOAD;
   try {
     if (options.all) {
-      if (options.codeWorkspace) {
+      if (options.codeWorkspace || options.root || options.store || options.storePath) {
         throw new StoreError(
-          '--all cannot be combined with --code-workspace.',
+          '--all cannot be combined with --root, --store, --store-path, or --code-workspace.',
           'context_invalid_options',
           {
             target: 'context.options',
-            fix: 'Run `openspec context --all` to discover available locations, or `openspec context --code-workspace <path>` for a specific root.',
+            fix: 'Run `openspec context --all` alone to discover all available locations, or target one root without `--all`.',
           }
         );
       }
@@ -278,6 +288,6 @@ export async function contextCommand(options: ContextOptions): Promise<void> {
       }
     }
   } catch (error) {
-    emitFailure(options.json, FAILURE_PAYLOAD, error, 'context_failed');
+    emitFailure(options.json, failurePayload, error, 'context_failed');
   }
 }

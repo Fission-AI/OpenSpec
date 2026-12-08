@@ -55,8 +55,9 @@ ${CONTINUE_SCOPE_NOTE}
 
    If a name is provided, use it. Otherwise:
    - Infer from conversation context if the user mentioned a change
+   - If multiple locations or Git worktrees may exist, run \`openspec context --all --json\` to find active changes across checkouts and bind the chosen change's \`rootPath\` with \`--root\`
    - Auto-select if only one active change exists
-   - If ambiguous, run \`openspec list --json\` to get available changes sorted by most recently modified, and ask the user to select one
+   - If ambiguous, run \`openspec list --json\` (or \`openspec context --all --json\`) to get available changes sorted by most recently modified, and ask the user to select one
 
    When prompting, present the top 3-4 most recently modified changes as options, showing:
    - Change name
@@ -155,8 +156,9 @@ ${CONTINUE_SCOPE_NOTE}
 
    If a name is provided, use it. Otherwise:
    - Infer from conversation context if the user mentioned a change
+   - If multiple locations or Git worktrees may exist, run \`openspec context --all --json\` to find active changes across checkouts and bind the chosen change's \`rootPath\` with \`--root\`
    - Auto-select if only one active change exists
-   - If ambiguous, run \`openspec list --json\` to get available changes sorted by most recently modified, and ask the user to select one
+   - If ambiguous, run \`openspec list --json\` (or \`openspec context --all --json\`) to get available changes sorted by most recently modified, and ask the user to select one
 
    When prompting, present the top 3-4 most recently modified changes as options, showing:
    - Change name

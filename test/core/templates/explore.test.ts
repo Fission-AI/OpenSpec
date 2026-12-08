@@ -339,7 +339,7 @@ describe('explore templates', () => {
   // The `--store` reminder repeats on five steps and says "confirmed" only to
   // mean "the store id you already resolved", which is not a consent rule.
   const STORE_REMINDER =
-    /\(append the confirmed `--store "<id>"` only for a registered standalone store\)/g;
+    /\(append the selected `--root "<path>"` or `--store "<id>"` when targeting another root\)/g;
 
   function consentSentences(body: string, requireCaptureTopic: boolean): string[] {
     return body
@@ -393,12 +393,12 @@ describe('explore templates', () => {
     }
   });
 
-  it('retains the selected store throughout the capture transition (#668, #720)', () => {
+  it('retains the selected root or store throughout the capture transition (#668, #720)', () => {
     for (const [label, body] of bodies) {
       const transition = newChangeTransition(body, label);
       const scaffold = transition.indexOf('1. Run `openspec new change "<name>"`');
       const retainStore = transition.indexOf(
-        'Keep the selected `--store <id>` on every applicable follow-up `status` and `instructions` command'
+        'Keep the selected `--root <path>` or `--store <id>` on every applicable follow-up `status` and `instructions` command'
       );
       const initialStatus = transition.indexOf(
         '2. Run `openspec status --change "<name>" --json`'
@@ -409,7 +409,7 @@ describe('explore templates', () => {
       expect(
         occurrenceCount(
           transition,
-          '(append the confirmed `--store "<id>"` only for a registered standalone store)'
+          '(append the selected `--root "<path>"` or `--store "<id>"` when targeting another root)'
         ),
         label
       ).toBe(5);
@@ -558,7 +558,7 @@ describe('explore templates', () => {
       );
 
       expect(transition, label).toContain(
-        'run `openspec instructions "<prerequisite-id>" --change "<name>" --json` (append the confirmed `--store "<id>"` only for a registered standalone store) for that prerequisite whether it is `ready` or `blocked`'
+        'run `openspec instructions "<prerequisite-id>" --change "<name>" --json` (append the selected `--root "<path>"` or `--store "<id>"` when targeting another root) for that prerequisite whether it is `ready` or `blocked`'
       );
       expect(transition, label).toContain(
         'record a deliberate skip instead when the condition does not apply'
@@ -576,7 +576,7 @@ describe('explore templates', () => {
       expect(transition, label).toContain('remember it, and do not reconsider it');
       expect(transition, label).toContain('Dependencies are enablers, not gates');
       expect(transition, label).toContain(
-        'run `openspec instructions "<artifact-id>" --change "<name>" --json` (append the confirmed `--store "<id>"` only for a registered standalone store) despite the blocked status'
+        'run `openspec instructions "<artifact-id>" --change "<name>" --json` (append the selected `--root "<path>"` or `--store "<id>"` when targeting another root) despite the blocked status'
       );
       expect(transition, label).toContain(
         'only when those recorded conditional skips are its sole missing dependencies'

@@ -316,7 +316,7 @@ describe('apply skill template generates valid per-target invocations', () => {
   it('uses the CLI recovery from the blocked state before implementation resumes', () => {
     const blocked = skill.slice(skill.indexOf('If `state: "blocked"`'), skill.indexOf('If `state: "all_done"`'));
     expect(blocked).toContain('recovery step from the CLI’s `instruction` field');
-    expect(blocked).toContain('Keep the selected store');
+    expect(blocked).toContain('Keep the selected `--root` or `--store` flag');
   });
 
   const cases = [

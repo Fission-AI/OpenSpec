@@ -2,12 +2,20 @@ import * as nodeFs from 'node:fs';
 import * as path from 'node:path';
 
 import { FileSystemUtils } from '../utils/file-system.js';
-import { getActiveChangeIds } from '../utils/item-discovery.js';
-import { formatTaskStatus, getTaskProgressForChange } from '../utils/task-progress.js';
+import { getActiveChangeIds, getSpecIds } from '../utils/item-discovery.js';
+import {
+  formatTaskStatus,
+  getTaskProgressDetailForChange,
+  type SchemaGlobCache,
+} from '../utils/task-progress.js';
 import { getGlobalConfig } from './global-config.js';
 import { inspectOpenSpecRoot } from './openspec-root.js';
 import { classifyOpenSpecDir, storePointerProblem } from './project-config.js';
-import { collectSpecEntries, type ReferenceSpecEntry } from './references.js';
+import {
+  extractFirstPurposeLine,
+  sanitizeInline,
+  type ReferenceSpecEntry,
+} from './references.js';
 import {
   findQualifyingRootSync,
   inspectRegisteredStore,
@@ -20,15 +28,16 @@ import {
   type StoreRegistryEntry,
 } from './store/foundation.js';
 import {
-  gitHeadCommit,
-  gitIsLinkedWorktree,
-  gitPathDiffersFromRef,
+  gitCommonDir,
   gitWorktreeListPorcelain,
   isGitRepositoryAtRoot,
 } from './store/git.js';
 import { getStoreRootForBackend } from './store/registry.js';
 
 const fs = nodeFs.promises;
+const MAX_SPECS_PER_LOCATION = 100;
+const LOCATION_CONCURRENCY = 4;
+const SPEC_READ_CONCURRENCY = 16;
 
 export interface DiscoveredChangeEntry {
   name: string;
@@ -60,7 +69,7 @@ export interface DiscoveredPlanningLocation {
   diagnostics: StoreDiagnostic[];
 }
 
-export type DefaultLocationReason = 'nearest' | 'declared' | 'global_default' | 'only_store';
+export type DefaultLocationReason = 'nearest' | 'declared' | 'global_default';
 
 export interface DefaultLocationSummary {
   id: string;
@@ -89,6 +98,26 @@ function canonicalOrResolved(targetPath: string): string {
   }
 }
 
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+
+  async function worker(): Promise<void> {
+    while (nextIndex < items.length) {
+      const index = nextIndex++;
+      results[index] = await fn(items[index]);
+    }
+  }
+
+  const workers = Array.from({ length: Math.min(limit, items.length) }, () => worker());
+  await Promise.all(workers);
+  return results;
+}
+
 async function hasAccess(targetPath: string, mode: number): Promise<boolean> {
   try {
     await fs.access(targetPath, mode);
@@ -96,6 +125,23 @@ async function hasAccess(targetPath: string, mode: number): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+async function collectBoundedSpecs(rootPath: string): Promise<ReferenceSpecEntry[]> {
+  const specIds = (await getSpecIds(rootPath)).slice(0, MAX_SPECS_PER_LOCATION);
+  return mapWithConcurrency(specIds, SPEC_READ_CONCURRENCY, async (specId) => {
+    let summary = '';
+    try {
+      const content = await fs.readFile(
+        path.join(rootPath, 'openspec', 'specs', specId, 'spec.md'),
+        'utf-8'
+      );
+      summary = sanitizeInline(extractFirstPurposeLine(content));
+    } catch {
+      // Unreadable spec file: index the id with an empty summary.
+    }
+    return { id: specId, summary };
+  });
 }
 
 function diagnosticForStoreInspection(
@@ -139,18 +185,19 @@ async function buildChangeEntry(
   rootPath: string,
   name: string,
   branch: string | null,
-  isWorktree: boolean
+  isWorktree: boolean,
+  schemaGlobCache: SchemaGlobCache
 ): Promise<DiscoveredChangeEntry> {
   const changesDir = path.join(rootPath, 'openspec', 'changes');
-  const progress = await getTaskProgressForChange(changesDir, name, rootPath);
+  const detail = await getTaskProgressDetailForChange(changesDir, name, rootPath, schemaGlobCache);
   return {
     name,
     rootPath,
     branch,
     isWorktree,
-    status: formatTaskStatus(progress),
-    completedTasks: progress.completed,
-    totalTasks: progress.total,
+    status: formatTaskStatus(detail),
+    completedTasks: detail.completed,
+    totalTasks: detail.total,
   };
 }
 
@@ -163,9 +210,20 @@ async function inspectLocation(input: {
 }): Promise<DiscoveredPlanningLocation> {
   const locationPath = canonicalOrResolved(input.rawPath);
   const diagnostics: StoreDiagnostic[] = [];
-  const exists = nodeFs.existsSync(locationPath);
-  const accessible = exists && (await hasAccess(locationPath, nodeFs.constants.R_OK));
-  const writable = exists && (await hasAccess(locationPath, nodeFs.constants.W_OK));
+
+  let stat: nodeFs.Stats | null = null;
+  try {
+    stat = await fs.stat(locationPath);
+  } catch {
+    stat = null;
+  }
+
+  const exists = stat !== null;
+  const isDirectory = stat?.isDirectory() ?? false;
+  const accessible =
+    isDirectory && (await hasAccess(locationPath, nodeFs.constants.R_OK | nodeFs.constants.X_OK));
+  const writable =
+    isDirectory && (await hasAccess(locationPath, nodeFs.constants.W_OK | nodeFs.constants.X_OK));
 
   if (!exists) {
     diagnostics.push(
@@ -180,6 +238,15 @@ async function inspectLocation(input: {
               ? `Restore the checkout at ${locationPath} or run openspec store unregister ${input.id}.`
               : 'Verify the repository path.',
         }
+      )
+    );
+  } else if (!isDirectory) {
+    diagnostics.push(
+      makeStoreDiagnostic(
+        'error',
+        'location_not_directory',
+        `Planning location '${input.id}' at ${locationPath} is not a directory.`,
+        { target: locationPath, fix: 'Point this location at an OpenSpec directory.' }
       )
     );
   } else if (!accessible) {
@@ -204,17 +271,28 @@ async function inspectLocation(input: {
 
   let healthy = false;
   if (accessible) {
-    if (input.kind === 'store') {
-      const storeInspection = await inspectRegisteredStore(input.id, locationPath);
-      if (storeInspection.kind === 'ok') {
-        healthy = true;
+    try {
+      if (input.kind === 'store') {
+        const storeInspection = await inspectRegisteredStore(input.id, locationPath);
+        if (storeInspection.kind === 'ok') {
+          healthy = true;
+        } else {
+          diagnostics.push(diagnosticForStoreInspection(input.id, storeInspection));
+        }
       } else {
-        diagnostics.push(diagnosticForStoreInspection(input.id, storeInspection));
+        const rootInspection = await inspectOpenSpecRoot(locationPath);
+        healthy = rootInspection.healthy;
+        diagnostics.push(...rootInspection.diagnostics);
       }
-    } else {
-      const rootInspection = await inspectOpenSpecRoot(locationPath);
-      healthy = rootInspection.healthy;
-      diagnostics.push(...rootInspection.diagnostics);
+    } catch (error) {
+      diagnostics.push(
+        makeStoreDiagnostic(
+          'error',
+          'location_inspection_failed',
+          error instanceof Error ? error.message : String(error),
+          { target: locationPath, fix: 'Check filesystem permissions on openspec/ inside this location.' }
+        )
+      );
     }
   }
 
@@ -223,48 +301,50 @@ async function inspectLocation(input: {
   const worktrees: DiscoveredWorktreeSummary[] = [];
 
   if (accessible && healthy) {
-    specs = await collectSpecEntries(locationPath);
+    specs = await collectBoundedSpecs(locationPath);
 
-    let primaryBranch: string | null = null;
-    const rawWorktrees =
-      (await isGitRepositoryAtRoot(locationPath)) && !(await gitIsLinkedWorktree(locationPath))
-        ? ((await gitWorktreeListPorcelain(locationPath)) ?? [])
-        : [];
-    const linkedWorktrees: Array<{ path: string; branch: string | null }> = [];
+    // Symmetrically enumerate all Git worktrees regardless of whether this
+    // location is the primary checkout or a linked worktree itself.
+    const rawWorktrees = (await isGitRepositoryAtRoot(locationPath))
+      ? ((await gitWorktreeListPorcelain(locationPath)) ?? [])
+      : [];
+
+    const checkouts: Array<{ path: string; branch: string | null; isWorktree: boolean }> = [];
+    const seenPaths = new Set<string>();
+    const primaryWorktreePath =
+      rawWorktrees.length > 0 ? canonicalOrResolved(rawWorktrees[0].path) : locationPath;
+
     for (const wt of rawWorktrees) {
       if (wt.bare || wt.prunable || !nodeFs.existsSync(wt.path)) continue;
       const wtPath = canonicalOrResolved(wt.path);
-      if (wtPath === locationPath) {
-        primaryBranch = wt.branch;
-      } else {
-        linkedWorktrees.push({ path: wtPath, branch: wt.branch });
+      if (seenPaths.has(wtPath)) continue;
+      seenPaths.add(wtPath);
+
+      const isLinked = wtPath !== primaryWorktreePath;
+      checkouts.push({ path: wtPath, branch: wt.branch, isWorktree: isLinked });
+      if (isLinked) {
         worktrees.push({ path: wtPath, branch: wt.branch });
       }
     }
 
-    const primaryChanges = await getActiveChangeIds(locationPath);
-    const primarySet = new Set(primaryChanges);
-    for (const name of primaryChanges) {
-      changes.push(await buildChangeEntry(locationPath, name, primaryBranch, false));
+    if (checkouts.length === 0) {
+      checkouts.push({ path: locationPath, branch: null, isWorktree: false });
     }
 
-    // Lazily fetch primary HEAD only when a linked worktree shares a change name
-    // with the primary checkout so untouched inherited copies are skipped.
-    let primaryHead: string | null | undefined;
-    for (const wt of linkedWorktrees) {
-      for (const name of await getActiveChangeIds(wt.path)) {
-        if (primarySet.has(name)) {
-          if (primaryHead === undefined) {
-            primaryHead = await gitHeadCommit(locationPath);
-          }
-          if (primaryHead) {
-            const relChangePath = path.posix.join('openspec', 'changes', name);
-            if ((await gitPathDiffersFromRef(wt.path, primaryHead, relChangePath)) === false) {
-              continue;
-            }
-          }
-        }
-        changes.push(await buildChangeEntry(wt.path, name, wt.branch, true));
+    // Report every active change actually present on disk in each checkout
+    // without inferring equivalence or authority between worktrees.
+    const schemaGlobCache: SchemaGlobCache = new Map();
+    for (const checkout of checkouts) {
+      for (const name of await getActiveChangeIds(checkout.path)) {
+        changes.push(
+          await buildChangeEntry(
+            checkout.path,
+            name,
+            checkout.branch,
+            checkout.isWorktree,
+            schemaGlobCache
+          )
+        );
       }
     }
 
@@ -291,16 +371,26 @@ function selectDefaultLocation(
   locations: DiscoveredPlanningLocation[],
   canonicalLocal: string | null,
   declaredStoreId: string | null,
+  hasMalformedPointer: boolean,
   configuredDefaultStore: string | undefined
 ): DefaultLocationSummary | null {
   const toSummary = (
     loc: DiscoveredPlanningLocation,
-    reason: DefaultLocationReason
-  ): DefaultLocationSummary => ({ id: loc.id, kind: loc.kind, path: loc.path, reason });
+    reason: DefaultLocationReason,
+    overridePath?: string
+  ): DefaultLocationSummary => ({
+    id: loc.id,
+    kind: loc.kind,
+    path: overridePath ?? loc.path,
+    reason,
+  });
 
   if (canonicalLocal) {
-    const localLoc = locations.find((l) => l.isCurrentRepo);
-    return localLoc ? toSummary(localLoc, 'nearest') : null;
+    const localLoc = locations.find((l) => l.isCurrentRepo && l.healthy);
+    return localLoc ? toSummary(localLoc, 'nearest', canonicalLocal) : null;
+  }
+  if (hasMalformedPointer) {
+    return null;
   }
   if (declaredStoreId) {
     const declared = locations.find((l) => l.kind === 'store' && l.id === declaredStoreId && l.healthy);
@@ -312,15 +402,14 @@ function selectDefaultLocation(
     );
     return globalDef ? toSummary(globalDef, 'global_default') : null;
   }
-  const healthyStores = locations.filter((l) => l.kind === 'store' && l.healthy);
-  return healthyStores.length === 1 ? toSummary(healthyStores[0], 'only_store') : null;
+  return null;
 }
 
 /**
  * Purely read-only discovery of all planning locations available from
  * `startPath`: current repo's `openspec/` (if present), any declared `store:`,
  * and all registered stores on this machine — along with their specs, active
- * changes (including in linked Git worktrees, each with its concrete
+ * changes across checkouts and Git worktrees (each with its concrete
  * `rootPath`), accessibility/writability, and diagnostics.
  */
 export async function discoverPlanningContext(
@@ -350,12 +439,14 @@ export async function discoverPlanningContext(
   const nearestRoot = findQualifyingRootSync(startPath);
   let localPlanningRoot: string | null = null;
   let declaredStoreId: string | null = null;
+  let hasMalformedPointer = false;
 
   if (nearestRoot) {
     const { hasPlanningShape, pointer } = classifyOpenSpecDir(nearestRoot);
     if (hasPlanningShape || (!pointer.malformed && pointer.value === undefined)) {
       localPlanningRoot = nearestRoot;
     } else if (pointer.malformed) {
+      hasMalformedPointer = true;
       diagnostics.push(
         makeStoreDiagnostic(
           'error',
@@ -398,22 +489,27 @@ export async function discoverPlanningContext(
   }
 
   const canonicalLocal = localPlanningRoot ? canonicalOrResolved(localPlanningRoot) : null;
+  const localGitCommonDir = canonicalLocal ? await gitCommonDir(canonicalLocal) : null;
   let localMatchedStore = false;
 
-  const locations = await Promise.all(
-    registryEntries.map((entry) => {
-      const rawPath = getStoreRootForBackend(entry.backend);
-      const isCurrentRepo = canonicalLocal !== null && canonicalOrResolved(rawPath) === canonicalLocal;
-      if (isCurrentRepo) localMatchedStore = true;
-      return inspectLocation({
-        id: entry.id,
-        kind: 'store',
-        rawPath,
-        isCurrentRepo,
-        isDeclaredByCurrentRepo: declaredStoreId === entry.id,
-      });
-    })
-  );
+  const locations = await mapWithConcurrency(registryEntries, LOCATION_CONCURRENCY, async (entry) => {
+    const rawPath = getStoreRootForBackend(entry.backend);
+    const samePath = canonicalLocal !== null && canonicalOrResolved(rawPath) === canonicalLocal;
+    const sameGitRepo =
+      !samePath &&
+      localGitCommonDir !== null &&
+      (await gitCommonDir(rawPath)) === localGitCommonDir;
+    const isCurrentRepo = samePath || sameGitRepo;
+    if (isCurrentRepo) localMatchedStore = true;
+
+    return inspectLocation({
+      id: entry.id,
+      kind: 'store',
+      rawPath,
+      isCurrentRepo,
+      isDeclaredByCurrentRepo: declaredStoreId === entry.id,
+    });
+  });
 
   if (canonicalLocal && !localMatchedStore) {
     locations.unshift(
@@ -433,6 +529,7 @@ export async function discoverPlanningContext(
       locations,
       canonicalLocal,
       declaredStoreId,
+      hasMalformedPointer,
       configuredDefaultStore
     ),
     locations,

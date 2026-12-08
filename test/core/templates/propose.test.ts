@@ -209,11 +209,12 @@ describe('propose project context', () => {
     return body.slice(body.indexOf('**Load project context**'), body.indexOf('**Determine the workflow schema**'));
   }
 
-  it('reads the resolved root from the create read and keeps explicit store selection', () => {
+  it('reads the resolved root from the create read and keeps explicit root or store selection', () => {
     for (const [label, body] of proposeBodies) {
       const section = contextSection(body);
       expect(section, label).toContain('`openspec instructions create --json`');
-      expect(section, label).toContain('`openspec instructions create --json --store "<store-id>"`');
+      expect(section, label).toContain('`--root "<path>"`');
+      expect(section, label).toContain('`--store "<store-id>"`');
       expect(section, label).toContain('returned `root.path`');
     }
   });
@@ -250,12 +251,13 @@ describe('propose project context', () => {
     }
   });
 
-  it('preserves the selected store on resolution failures', () => {
+  it('preserves the selected root or store on resolution failures', () => {
     for (const [label, body] of proposeBodies) {
       const section = contextSection(body);
+      expect(section, label).toContain('`no_root_with_registered_stores`');
       expect(section, label).toContain('For any other root failure, stop');
       expect(section, label).toContain('do not fall back to the current directory');
-      expect(section, label).toContain('run later OpenSpec commands without the selected store');
+      expect(section, label).toContain('run later OpenSpec commands without the selected root or store');
     }
   });
 
@@ -429,7 +431,7 @@ describe('propose schema selection', () => {
         /^\s*openspec new change "<name>" --schema "<schema-name>"\s*$/m
       );
       expect(createSection, label).toContain(
-        'If a registered store is selected, append `--store "<store-id>"` to that command and each later OpenSpec command shown below that accepts `--store`'
+        'If targeting another root or store, append `--root "<path>"` or `--store "<store-id>"` to that command and each later OpenSpec command shown below that accepts it'
       );
       expect(createSection, label).not.toContain('every follow-up command');
     }
@@ -450,18 +452,13 @@ describe('propose schema selection', () => {
         contextCommand
       );
       expect(schemaSection, label).toContain('from the current working directory');
-      expect(schemaSection, label).toContain(
-        '`openspec context --json --store "<store-id>"`'
-      );
-      expect(schemaSection, label).toContain(
-        'run `openspec schemas --json` with its working directory'
-      );
+      expect(schemaSection, label).toContain('`--root "<path>"`');
+      expect(schemaSection, label).toContain('`--store "<store-id>"`');
+      expect(schemaSection, label).toContain('run `openspec schemas --json`');
       expect(schemaSection, label).toContain('returned `root.path`');
       expect(schemaSection, label).toContain('local `store:` pointer');
       expect(schemaSection, label).toContain('global `defaultStore`');
-      expect(schemaSection, label).toContain(
-        'append `--store "<store-id>"` to `openspec schemas --json` as well'
-      );
+      expect(schemaSection, label).toContain('passing the same `--root` / `--store` flag');
       expect(schemaSection, label).not.toContain('`schemas` does not accept `--store`');
       expect(schemaSection, label).toContain('If context fails, stop as described in the context-loading step');
       expect(schemaSection, label).toContain('do not fall back to the current directory');

@@ -182,8 +182,10 @@ export function readLifecycleConfigForRoot(
   root: ResolvedOpenSpecRoot,
   startPath: string = process.cwd()
 ): LifecycleConfigRead {
-  if (root.storeId) {
-    const pointerRepo = findDeclaringProjectRoot(root.storeId, startPath);
+  // Only inspect a pointer repo when this command actually resolved via a store
+  // pointer or `--store`/`global_default` (not when `--root` bypassed `cwd`).
+  if (root.storeId && root.source !== 'root') {
+    const pointerRepo = root.declaredFrom ?? findDeclaringProjectRoot(root.storeId, startPath);
     const filePath = pointerRepo ? resolveConfigFilePath(pointerRepo) : null;
     if (filePath && hasLifecycleKey(filePath)) {
       return {

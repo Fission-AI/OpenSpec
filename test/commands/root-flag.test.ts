@@ -308,4 +308,45 @@ describe('universal --root <path> addressing and boundaries (#2357)', () => {
     const data = JSON.parse(res.stdout);
     expect(data.root).toBeNull();
   });
+
+  it('preserves source=root on minimal config-only --root directories and isolates non-Git roots inside an enclosing Git repo', async () => {
+    const monorepo = path.join(tempDir, 'monorepo');
+    fs.mkdirSync(monorepo, { recursive: true });
+    git(monorepo, ['init', '-b', 'main']);
+
+    // Minimal config-only root (no specs/ or changes/ yet, no store: pointer)
+    const minimalRoot = path.join(monorepo, 'pkg-minimal');
+    fs.mkdirSync(path.join(minimalRoot, 'openspec'), { recursive: true });
+    fs.writeFileSync(path.join(minimalRoot, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
+
+    // A non-Git registered store inside the same enclosing Git repo
+    const noGitStore = path.join(monorepo, 'nested-store');
+    createOpenSpecRoot(noGitStore);
+    expect(
+      (
+        await runCLI(
+          ['store', 'register', noGitStore, '--id', 'nested-store', '--yes', '--json'],
+          { cwd: tempDir, env }
+        )
+      ).exitCode
+    ).toBe(0);
+
+    // Targeting minimalRoot via --root must keep source='root', preserve --root in hints,
+    // and NOT falsely inherit nested-store's store_id via the enclosing monorepo .git!
+    const created = await runCLI(['new', 'change', 'add-foo', '--root', minimalRoot, '--json'], {
+      cwd: tempDir,
+      env,
+    });
+    expect(created.exitCode, created.stderr).toBe(0);
+    const createdJson = JSON.parse(created.stdout);
+    expect(createdJson.root).toEqual({ source: 'root', path: minimalRoot });
+
+    const statusRes = await runCLI(['status', '--change', 'add-foo', '--root', minimalRoot, '--json'], {
+      cwd: tempDir,
+      env,
+    });
+    expect(statusRes.exitCode, statusRes.stderr).toBe(0);
+    const statusJson = JSON.parse(statusRes.stdout);
+    expect(statusJson.nextSteps[0]).toContain(`--root ${minimalRoot}`);
+  }, 20_000);
 });

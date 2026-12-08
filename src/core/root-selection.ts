@@ -34,7 +34,12 @@ import {
   validateStoreId,
 } from './store/foundation.js';
 import { getStoreRootForBackend } from './store/registry.js';
-import { gitCommonDir, gitOriginUrl, repoNameFromGitUrl } from './store/git.js';
+import {
+  gitCommonDir,
+  gitIsLinkedWorktree,
+  gitOriginUrl,
+  repoNameFromGitUrl,
+} from './store/git.js';
 import { toKebabCase, isKebabId } from './id.js';
 import { inspectOpenSpecRoot } from './openspec-root.js';
 import {
@@ -74,6 +79,8 @@ export interface ResolvedOpenSpecRoot {
   defaultSchema: 'spec-driven';
   source: OpenSpecRootSource;
   storeId?: string;
+  /** Canonical path of the repo whose `openspec/config.yaml` declared `store:`. */
+  declaredFrom?: string;
 }
 
 export interface RootSelectionDiagnostic {
@@ -309,9 +316,11 @@ export function findQualifyingRootSync(startPath: string): string | null {
 }
 
 /**
- * Infers a registered store id for an explicit `--root <path>` purely read-only
- * via canonical path, `.openspec-store/store.yaml`, or shared Git common dir
- * (linked worktree of a store). Never fails root resolution.
+ * Infers a registered store id for an explicit `--root <path>` purely read-only:
+ * 1. Canonical path equals a registered store's canonical path, OR
+ * 2. `canonicalRoot` is a linked Git worktree sharing `gitCommonDir` with a
+ *    registered Git store (guarded by `isGitRepositoryAtRoot` inside `gitCommonDir`).
+ * Never fails root resolution and never spawns git for non-worktree local roots.
  */
 async function inferRegisteredStoreIdForPath(
   canonicalRoot: string,
@@ -333,17 +342,14 @@ async function inferRegisteredStoreIdForPath(
     }
   }
 
-  const metadata = await readOptionalStoreMetadataState(canonicalRoot).catch(() => null);
-  if (metadata && entries.some((entry) => entry.id === metadata.id)) {
-    return metadata.id;
-  }
-
-  const rootCommonDir = await gitCommonDir(canonicalRoot);
-  if (rootCommonDir) {
-    for (const entry of entries) {
-      const entryRoot = getStoreRootForBackend(entry.backend);
-      if (fs.existsSync(entryRoot) && (await gitCommonDir(entryRoot)) === rootCommonDir) {
-        return entry.id;
+  if (await gitIsLinkedWorktree(canonicalRoot)) {
+    const rootCommonDir = await gitCommonDir(canonicalRoot);
+    if (rootCommonDir) {
+      for (const entry of entries) {
+        const entryRoot = getStoreRootForBackend(entry.backend);
+        if ((await gitCommonDir(entryRoot)) === rootCommonDir) {
+          return entry.id;
+        }
       }
     }
   }
@@ -392,8 +398,8 @@ async function resolveExplicitPathRoot(
   const canonicalRoot = FileSystemUtils.canonicalizeExistingPath(resolved);
   const { hasPlanningShape, pointer } = classifyOpenSpecDir(canonicalRoot);
 
-  // If the explicit path is a config-only pointer repo, follow its declared store.
-  if (!hasPlanningShape && pointer.filePath) {
+  // If the explicit path is a config-only pointer repo with a `store:` key, follow it.
+  if (!hasPlanningShape && (pointer.value !== undefined || pointer.malformed)) {
     return resolveNearestOrDeclaredRoot(canonicalRoot, globalDataDir);
   }
 
@@ -451,7 +457,8 @@ async function resolveNearestOrDeclaredRoot(
   }
 
   try {
-    return await resolveStoreRoot(pointer.value, globalDataDir, 'declared');
+    const resolved = await resolveStoreRoot(pointer.value, globalDataDir, 'declared');
+    return { ...resolved, declaredFrom: nearestRoot };
   } catch (error) {
     if (error instanceof RootSelectionError) {
       // Rewrap with the declaration origin. The unknown-store fix is
@@ -651,9 +658,9 @@ export function toRootOutput(root: ResolvedOpenSpecRoot): RootOutput {
 }
 
 /**
- * A store-selected root — explicit `--store`, a declared pointer, or the
- * global default. Cross-root behavior (absolute paths, --store hints,
- * suppressed noun-form suggestions) keys on this, never on `source` directly.
+ * True when the resolved root is associated with a registered store
+ * (`--store`, declared pointer, global default, or `--root` matching a store /
+ * its linked Git worktree).
  */
 export function isStoreSelectedRoot(
   root: ResolvedOpenSpecRoot
@@ -704,7 +711,11 @@ export function isExternalRoot(
   if (root.source === 'root') {
     const cwd = canonicalDirectory(startPath);
     const rel = path.relative(root.path, cwd);
-    return rel !== '' && (rel.startsWith('..') || path.isAbsolute(rel));
+    return (
+      rel === '..' ||
+      rel.startsWith(`..${path.sep}`) ||
+      path.isAbsolute(rel)
+    );
   }
   return false;
 }
@@ -724,7 +735,10 @@ export function emitStoreRootBanner(root: ResolvedOpenSpecRoot): void {
 }
 
 function formatFlagPath(targetPath: string): string {
-  return /\s/.test(targetPath) ? `"${targetPath}"` : targetPath;
+  if (!/[\s"'`$()&;|<>?*[\]!\\]/.test(targetPath)) {
+    return targetPath;
+  }
+  return `'${targetPath.replace(/'/g, "'\\''")}'`;
 }
 
 /**

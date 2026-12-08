@@ -25,13 +25,13 @@ When the user is ready to implement, they must start the apply workflow explicit
 
 ---
 
-**Planning root:** Commands use the nearest local `openspec/` root by default. To target another root or store, pass `--root <path>` or `--store <id>` on `new change`, `status`, `instructions`, `lifecycle actions`, `list`, `show`, `validate`, `archive`, `doctor`, `context`, `schemas`, `view` and keep it sticky on follow-ups (unscoped examples below are shorthand; CLI hints already carry it). Run `openspec context --all --json` when multiple planning locations may exist, no local `openspec/` is present, or finding an existing change across locations. For independent work in a shared external Git repo, create a Git worktree (`git -C <repo> worktree add <path> -b <branch>`) and pass `--root <path>`; to continue a change, pass its `rootPath` with `--root`. Ask one plain-language question when ambiguous; stop on missing or unhealthy roots.
+**Planning root:** Commands use the nearest local `openspec/` root by default. To target another root or store, pass `--root <path>` or `--store <id>` on `new change`, `status`, `instructions`, `lifecycle actions`, `list`, `show`, `validate`, `archive`, `doctor`, `context`, `schemas`, `view` and keep it sticky on follow-ups (unscoped examples below are shorthand; CLI hints already carry it). Run `openspec context --all --json` when multiple planning locations may exist, no local `openspec/` is present, or finding an existing change across checkouts or worktrees. For new independent work in a shared external Git repo, create a Git worktree at an absolute path outside the repo (e.g., `git -C <repo> worktree add <repo>-<change> -b <branch>`) and pass `--root <repo>-<change>` on every command; to continue a change, pass its `rootPath` with `--root`. Ask one plain-language question when ambiguous; stop on missing or unhealthy roots.
 
 **Project check:** Before writing anything (`new change`, `archive`, `sync specs`, or an artifact), run `openspec list --json` (with `--root <path>` or `--store <id>` when targeting another root) and check `root`. A `"root": null` response also exits non-zero—read the JSON rather than treating it as a broken CLI.
 
-- **Broken store declaration**: if a `status` error starts with `Declared in` or `Invalid store declaration in`, this project declares a store this machine cannot resolve. Stop before writing and show its `message` and `fix`.
+- **Broken store declaration**: if a JSON `status` error starts with `Declared in` or `Invalid store declaration in`, this project declares a store this machine cannot resolve. Stop before writing and show its `message` and `fix`.
 - **Auto-selected** (no root, and you picked this skill without the user naming OpenSpec or invoking it): stop using OpenSpec and answer the request normally. Do not mention or ask about OpenSpec setup.
-- **Explicit OpenSpec request** (no root, and the user named OpenSpec or invoked this skill): stop before writing and ask whether to initialize this repo (`openspec init`), target an existing root/store (`--root <path>` / `--store <id>`), or continue without OpenSpec. Wait for their answer.
+- **Explicit OpenSpec request** (no root, and the user named OpenSpec or invoked this skill): stop before writing and ask in plain language (without exposing raw CLI flags) whether to initialize this repo (`openspec init`), target an existing root/store (`--root <path>` / `--store <id>`), or continue without OpenSpec. Wait for their answer.
 
 Never create a root as a side effect: do not run `openspec init`, hand-create `openspec/` files, or let a write command create one until the user asks.
 
@@ -52,7 +52,7 @@ Never create a root as a side effect: do not run `openspec init`, hand-create `o
 
 2. **Load project context**
 
-   Run `openspec instructions create --json` from the current working directory (or `openspec instructions create --json --store "<store-id>"` when a registered store was explicitly selected). Use the returned `root.path` as the authoritative OpenSpec root. If it reports `no_openspec_root`, stop without creating or changing any files and follow the **Project check** above for how this workflow was reached. Offer `openspec init` only for an explicit OpenSpec request, and wait for the user to request initialization. Do not initialize automatically or run `openspec new change`. After initialization, rerun this check before continuing. For any other root failure, stop and report the error; do not fall back to the current directory or run later OpenSpec commands without the selected store.
+   Run `openspec instructions create --json` from the current working directory (or with `--root "<path>"` / `--store "<store-id>"` when targeting another root or store). Use the returned `root.path` as the authoritative OpenSpec root. If it reports `no_openspec_root` or `no_root_with_registered_stores`, stop without creating or changing any files and follow the **Project check** above for how this workflow was reached. Offer `openspec init` only for an explicit OpenSpec request, and wait for the user to request initialization. Do not initialize automatically or run `openspec new change`. After initialization, rerun this check before continuing. For any other root failure, stop and report the error; do not fall back to the current directory or run later OpenSpec commands without the selected root or store.
 
    If the JSON has no `root` field, the CLI predates `instructions create` and reports a change or artifact error instead. Run `openspec context --json` the same way, apply the root checks above to its result, and continue without early project context or lifecycle actions. Each artifact's instructions still carry `context`.
 
@@ -68,7 +68,7 @@ Never create a root as a side effect: do not run `openspec init`, hand-create `o
 
    **Use a different schema only if the user:**
    - Explicitly requests a specific schema by name → use `--schema <schema-name>`
-   - Asks to "show workflows" or asks "what workflows" exist → resolve the authoritative root by running `openspec context --json` from the current working directory. If the user explicitly selected a registered store, use `openspec context --json --store "<store-id>"`. Then run `openspec schemas --json` with its working directory set to the returned `root.path` and let them choose. This preserves roots selected by a local `store:` pointer or the global `defaultStore`; when a registered store was explicitly selected, append `--store "<store-id>"` to `openspec schemas --json` as well. If context fails, stop as described in the context-loading step; do not fall back to the current directory.
+   - Asks to "show workflows" or asks "what workflows" exist → resolve the authoritative root by running `openspec context --json` from the current working directory (with `--root "<path>"` or `--store "<store-id>"` when targeting another root or store). Then run `openspec schemas --json` against that root (passing the same `--root` / `--store` flag, or with its working directory set to the returned `root.path`) and let them choose. This preserves roots selected by a local `store:` pointer or the global `defaultStore`. If context fails, stop as described in the context-loading step; do not fall back to the current directory.
 
    Otherwise, omit `--schema` to preserve the configured default.
 
@@ -78,7 +78,7 @@ Never create a root as a side effect: do not run `openspec init`, hand-create `o
 
    If `lifecycleError` is present, report its `issues` and `fix` and stop before creating any files. If `lifecycle.before` is present, handle those actions once following `lifecycle.handling`.
 
-   Choose one schema form below. If a registered store is selected, append `--store "<store-id>"` to that command and each later OpenSpec command shown below that accepts `--store`.
+   Choose one schema form below. If targeting another root or store, append `--root "<path>"` or `--store "<store-id>"` to that command and each later OpenSpec command shown below that accepts it.
 
    Using the configured default:
    ```bash

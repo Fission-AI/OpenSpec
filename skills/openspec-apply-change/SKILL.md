@@ -11,13 +11,13 @@ metadata:
 
 Implement tasks from an OpenSpec change.
 
-**Planning root:** Commands use the nearest local `openspec/` root by default. To target another root or store, pass `--root <path>` or `--store <id>` on `new change`, `status`, `instructions`, `lifecycle actions`, `list`, `show`, `validate`, `archive`, `doctor`, `context`, `schemas`, `view` and keep it sticky on follow-ups (unscoped examples below are shorthand; CLI hints already carry it). Run `openspec context --all --json` when multiple planning locations may exist, no local `openspec/` is present, or finding an existing change across locations. For independent work in a shared external Git repo, create a Git worktree (`git -C <repo> worktree add <path> -b <branch>`) and pass `--root <path>`; to continue a change, pass its `rootPath` with `--root`. Ask one plain-language question when ambiguous; stop on missing or unhealthy roots.
+**Planning root:** Commands use the nearest local `openspec/` root by default. To target another root or store, pass `--root <path>` or `--store <id>` on `new change`, `status`, `instructions`, `lifecycle actions`, `list`, `show`, `validate`, `archive`, `doctor`, `context`, `schemas`, `view` and keep it sticky on follow-ups (unscoped examples below are shorthand; CLI hints already carry it). Run `openspec context --all --json` when multiple planning locations may exist, no local `openspec/` is present, or finding an existing change across checkouts or worktrees. For new independent work in a shared external Git repo, create a Git worktree at an absolute path outside the repo (e.g., `git -C <repo> worktree add <repo>-<change> -b <branch>`) and pass `--root <repo>-<change>` on every command; to continue a change, pass its `rootPath` with `--root`. Ask one plain-language question when ambiguous; stop on missing or unhealthy roots.
 
 **Project check:** Before writing anything (`new change`, `archive`, `sync specs`, or an artifact), run `openspec list --json` (with `--root <path>` or `--store <id>` when targeting another root) and check `root`. A `"root": null` response also exits non-zero—read the JSON rather than treating it as a broken CLI.
 
-- **Broken store declaration**: if a `status` error starts with `Declared in` or `Invalid store declaration in`, this project declares a store this machine cannot resolve. Stop before writing and show its `message` and `fix`.
+- **Broken store declaration**: if a JSON `status` error starts with `Declared in` or `Invalid store declaration in`, this project declares a store this machine cannot resolve. Stop before writing and show its `message` and `fix`.
 - **Auto-selected** (no root, and you picked this skill without the user naming OpenSpec or invoking it): stop using OpenSpec and answer the request normally. Do not mention or ask about OpenSpec setup.
-- **Explicit OpenSpec request** (no root, and the user named OpenSpec or invoked this skill): stop before writing and ask whether to initialize this repo (`openspec init`), target an existing root/store (`--root <path>` / `--store <id>`), or continue without OpenSpec. Wait for their answer.
+- **Explicit OpenSpec request** (no root, and the user named OpenSpec or invoked this skill): stop before writing and ask in plain language (without exposing raw CLI flags) whether to initialize this repo (`openspec init`), target an existing root/store (`--root <path>` / `--store <id>`), or continue without OpenSpec. Wait for their answer.
 
 Never create a root as a side effect: do not run `openspec init`, hand-create `openspec/` files, or let a write command create one until the user asks.
 
@@ -29,8 +29,9 @@ Never create a root as a side effect: do not run `openspec init`, hand-create `o
 
    If a name is provided, use it. Otherwise:
    - Infer from conversation context if the user mentioned a change
+   - If multiple locations or Git worktrees may exist, run `openspec context --all --json` to find active changes across checkouts and bind the chosen change's `rootPath` with `--root`
    - Auto-select if only one active change exists
-   - If ambiguous, run `openspec list --json` to get available changes and ask the user to select one
+   - If ambiguous, run `openspec list --json` (or `openspec context --all --json`) to get available changes and ask the user to select one
 
    Always announce: "Using change: <name>" and how to override (e.g., `openspec-apply-change <other>`).
 
@@ -62,7 +63,7 @@ Never create a root as a side effect: do not run `openspec init`, hand-create `o
 
    **Handle states:**
    - If `state: "blocked"`: show the message and pause implementation. Skip lifecycle actions.
-     - If `missingArtifacts` is non-empty: show the missing artifacts and the recovery step from the CLI’s `instruction` field. Keep the selected store on any follow-up command.
+     - If `missingArtifacts` is non-empty: show the missing artifacts and the recovery step from the CLI’s `instruction` field. Keep the selected `--root` or `--store` flag on any follow-up command.
      - Otherwise, follow the CLI instruction to create or repair the schema-configured tracking file from existing planning artifacts. Do not assume another artifact is ready or start implementation while blocked.
    - If `state: "all_done"`: report that all tracked tasks are complete and suggest review or verification as appropriate before archiving. Skip `lifecycle.before`. If `lifecycle.completed` is present, read every `contextFiles` path first, then handle it following `lifecycle.handling`. If `lifecycleError` is present, report it and finish.
    - Otherwise: proceed to implementation

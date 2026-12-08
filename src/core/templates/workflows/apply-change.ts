@@ -9,7 +9,7 @@ import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
 
 const BLOCKED_STATE_HANDOFF =
-  'show the missing artifacts and the recovery step from the CLI’s `instruction` field. Keep the selected store on any follow-up command.';
+  'show the missing artifacts and the recovery step from the CLI’s `instruction` field. Keep the selected `--root` or `--store` flag on any follow-up command.';
 
 /** The archive handoff shown once every task is done. */
 const ARCHIVE_HANDOFF =
@@ -39,8 +39,9 @@ ${PROJECT_ROOT_GUARD}
 
    If a name is provided, use it. Otherwise:
    - Infer from conversation context if the user mentioned a change
+   - If multiple locations or Git worktrees may exist, run \`openspec context --all --json\` to find active changes across checkouts and bind the chosen change's \`rootPath\` with \`--root\`
    - Auto-select if only one active change exists
-   - If ambiguous, run \`openspec list --json\` to get available changes and ask the user to select one
+   - If ambiguous, run \`openspec list --json\` (or \`openspec context --all --json\`) to get available changes and ask the user to select one
 
    Always announce: "Using change: <name>" and how to override (e.g., \`/opsx:apply <other>\`).
 

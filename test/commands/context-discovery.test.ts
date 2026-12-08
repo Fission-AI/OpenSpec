@@ -249,7 +249,7 @@ describe('multi-location planning discovery (`openspec context --all`) (#2357)',
     expect(humanRes.stdout).toContain('inaccessible');
   }, 20_000);
 
-  it('reports only_store when one healthy store is connected and cwd has no openspec/', async () => {
+  it('leaves defaultLocation null when cwd has no openspec/ and no global defaultStore is set (no phantom only_store)', async () => {
     // Unregister platform-specs so only team-plans remains
     const unreg = await runCLI(['store', 'unregister', 'platform-specs', '--json'], {
       cwd: tempDir,
@@ -263,11 +263,94 @@ describe('multi-location planning discovery (`openspec context --all`) (#2357)',
     const res = await runCLI(['context', '--all', '--json'], { cwd: plainDir, env });
     expect(res.exitCode).toBe(0);
     const data = JSON.parse(res.stdout);
+    // Aligns with resolveOpenSpecRoot: normal CLI commands refuse implicit store selection
+    expect(data.defaultLocation).toBeNull();
+    expect(data.locations.map((l: any) => l.id)).toEqual(['team-plans']);
+  }, 20_000);
+
+  it('discovers sibling worktrees symmetrically whether invoked from primary checkout or a linked worktree', async () => {
+    const localRepo = path.join(tempDir, 'local-app');
+    fs.mkdirSync(localRepo, { recursive: true });
+    git(localRepo, ['init', '-b', 'main']);
+    createOpenSpecRoot(localRepo);
+    git(localRepo, ['add', '-A']);
+    git(localRepo, ['commit', '-m', 'Init local OpenSpec']);
+
+    const wt1 = path.join(tempDir, 'local-app-wt-1');
+    const wt2 = path.join(tempDir, 'local-app-wt-2');
+    git(localRepo, ['worktree', 'add', '-b', 'feat/a', wt1, 'HEAD']);
+    git(localRepo, ['worktree', 'add', '-b', 'feat/b', wt2, 'HEAD']);
+
+    expect(
+      (await runCLI(['new', 'change', 'feat-a', '--root', wt1, '--json'], { cwd: tempDir, env })).exitCode
+    ).toBe(0);
+    expect(
+      (await runCLI(['new', 'change', 'feat-b', '--root', wt2, '--json'], { cwd: tempDir, env })).exitCode
+    ).toBe(0);
+
+    const fromPrimary = JSON.parse(
+      (await runCLI(['context', '--all', '--json'], { cwd: localRepo, env })).stdout
+    );
+    const fromLinked = JSON.parse(
+      (await runCLI(['context', '--all', '--json'], { cwd: wt1, env })).stdout
+    );
+
+    const primaryLocal = fromPrimary.locations.find((l: any) => l.id === 'local');
+    const linkedLocal = fromLinked.locations.find((l: any) => l.id === 'local');
+
+    expect(primaryLocal.changes.map((c: any) => ({ name: c.name, rootPath: c.rootPath, branch: c.branch }))).toEqual(
+      linkedLocal.changes.map((c: any) => ({ name: c.name, rootPath: c.rootPath, branch: c.branch }))
+    );
+    expect(linkedLocal.worktrees.map((w: any) => w.path).sort()).toEqual([wt1, wt2].sort());
+  }, 25_000);
+
+  it('deduplicates a linked Git worktree of a registered store without adding a duplicate local location', async () => {
+    const storeWt = path.join(tempDir, 'team-plans-wt');
+    git(teamStore, ['worktree', 'add', '-b', 'plan/wt-test', storeWt, 'HEAD']);
+    expect(
+      (await runCLI(['new', 'change', 'wt-change', '--root', storeWt, '--json'], { cwd: tempDir, env })).exitCode
+    ).toBe(0);
+
+    const res = await runCLI(['context', '--all', '--json'], { cwd: storeWt, env });
+    expect(res.exitCode).toBe(0);
+    const data = JSON.parse(res.stdout);
+
+    expect(data.locations.map((l: any) => l.id).sort()).toEqual(['platform-specs', 'team-plans']);
+    expect(data.locations.find((l: any) => l.id === 'team-plans').isCurrentRepo).toBe(true);
     expect(data.defaultLocation).toEqual({
       id: 'team-plans',
       kind: 'store',
-      path: teamStore,
-      reason: 'only_store',
+      path: storeWt,
+      reason: 'nearest',
     });
+  }, 20_000);
+
+  it('rejects conflicting --all + --root / --store flags and degrades gracefully on non-directory store path', async () => {
+    const conflictRoot = await runCLI(['context', '--all', '--root', teamStore, '--json'], {
+      cwd: tempDir,
+      env,
+    });
+    expect(conflictRoot.exitCode).toBe(1);
+    expect(JSON.parse(conflictRoot.stdout).status[0].code).toBe('context_invalid_options');
+
+    const conflictStore = await runCLI(['context', '--all', '--store', 'team-plans', '--json'], {
+      cwd: tempDir,
+      env,
+    });
+    expect(conflictStore.exitCode).toBe(1);
+    expect(JSON.parse(conflictStore.stdout).status[0].code).toBe('context_invalid_options');
+
+    // Replace platformStore directory with a regular file — must degrade to diagnostic, not crash
+    fs.rmSync(platformStore, { recursive: true, force: true });
+    fs.writeFileSync(platformStore, 'not-a-directory\n');
+
+    const res = await runCLI(['context', '--all', '--json'], { cwd: tempDir, env });
+    expect(res.exitCode).toBe(0);
+    const data = JSON.parse(res.stdout);
+    const brokenLoc = data.locations.find((l: any) => l.id === 'platform-specs');
+    expect(brokenLoc.accessible).toBe(false);
+    expect(brokenLoc.diagnostics).toEqual(
+      expect.arrayContaining([expect.objectContaining({ code: 'location_not_directory' })])
+    );
   }, 20_000);
 });

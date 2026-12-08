@@ -345,13 +345,10 @@ export async function gitDirectoryHasTrackedFiles(
   return stdout === null ? null : stdout.trim().length > 0;
 }
 
-export async function gitHeadCommit(repoDir: string): Promise<string | null> {
-  const stdout = await gitProbe(repoDir, ['rev-parse', '--verify', '--quiet', 'HEAD']);
-  const sha = stdout?.trim();
-  return sha ? sha : null;
-}
-
 export async function gitCommonDir(repoDir: string): Promise<string | null> {
+  if (!(await isGitRepositoryAtRoot(repoDir))) {
+    return null;
+  }
   const stdout = await gitProbe(repoDir, ['rev-parse', '--git-common-dir']);
   const raw = stdout?.trim();
   if (!raw) return null;
@@ -371,24 +368,6 @@ export async function gitIsLinkedWorktree(repoRoot: string): Promise<boolean> {
   }
 }
 
-/**
- * Returns true if `relativePath` in `repoDir` has uncommitted/untracked changes
- * OR differs at HEAD from `baseRef`. Returns null if git probing fails.
- */
-export async function gitPathDiffersFromRef(
-  repoDir: string,
-  baseRef: string,
-  relativePath: string
-): Promise<boolean | null> {
-  const statusOut = await gitProbe(repoDir, ['status', '--porcelain', '--', relativePath]);
-  if (statusOut === null) return null;
-  if (statusOut.trim().length > 0) return true;
-
-  const diffOut = await gitProbe(repoDir, ['diff', '--name-only', baseRef, 'HEAD', '--', relativePath]);
-  if (diffOut === null) return null;
-  return diffOut.trim().length > 0;
-}
-
 export interface RawGitWorktree {
   path: string;
   branch: string | null;
@@ -397,28 +376,27 @@ export interface RawGitWorktree {
 }
 
 export async function gitWorktreeListPorcelain(repoDir: string): Promise<RawGitWorktree[] | null> {
-  const stdout = await gitProbe(repoDir, ['worktree', 'list', '--porcelain']);
+  const stdout = await gitProbe(repoDir, ['worktree', 'list', '--porcelain', '-z']);
   if (stdout === null) return null;
 
   const entries: RawGitWorktree[] = [];
   let current: RawGitWorktree | null = null;
 
-  for (const rawLine of stdout.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line) {
+  for (const record of stdout.split('\0')) {
+    if (!record) {
       if (current) entries.push(current);
       current = null;
-    } else if (line.startsWith('worktree ')) {
+    } else if (record.startsWith('worktree ')) {
       if (current) entries.push(current);
-      current = { path: line.slice('worktree '.length), branch: null, bare: false, prunable: false };
+      current = { path: record.slice('worktree '.length), branch: null, bare: false, prunable: false };
     } else if (!current) {
       continue;
-    } else if (line.startsWith('branch ')) {
-      const ref = line.slice('branch '.length);
+    } else if (record.startsWith('branch ')) {
+      const ref = record.slice('branch '.length);
       current.branch = ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : ref;
-    } else if (line === 'bare') {
+    } else if (record === 'bare') {
       current.bare = true;
-    } else if (line === 'prunable' || line.startsWith('prunable ')) {
+    } else if (record === 'prunable' || record.startsWith('prunable ')) {
       current.prunable = true;
     }
   }
