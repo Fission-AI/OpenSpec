@@ -447,7 +447,7 @@ program
       // postAction telemetry flush, as the upgrade paths above already do.
       await failWithError(error, {
         enabled: options?.dryRun && options?.json,
-        payload: { changes: [], notes: [], failures: [] },
+        payload: { changes: [], notes: [], failures: [], asks: false },
         fallbackCode: 'update_error',
       });
     }

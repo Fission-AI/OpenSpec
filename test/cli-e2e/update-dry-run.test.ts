@@ -28,7 +28,7 @@ describe('openspec update --dry-run --json over a pipe', () => {
 
     expect(result.exitCode).toBe(1);
     const document = JSON.parse(result.stdout);
-    expect(document).toMatchObject({ changes: [], notes: [], failures: [] });
+    expect(document).toMatchObject({ changes: [], notes: [], failures: [], asks: false });
     expect(document.status).toEqual([
       expect.objectContaining({ severity: 'error', code: 'update_error' }),
     ]);
@@ -46,6 +46,7 @@ describe('openspec update --dry-run --json over a pipe', () => {
     const result = await runCLI(['update', '--dry-run', '--json'], { cwd: project, env });
 
     expect(result.exitCode).toBe(0);
+    expect(typeof JSON.parse(result.stdout).asks).toBe('boolean');
     expect(JSON.parse(result.stdout).changes).toContainEqual({
       path: '.agents/skills/openspec-propose/SKILL.md',
       action: 'update',

@@ -148,6 +148,8 @@ export class UpdateCommand {
   private readonly dryRun: boolean;
   private editedGlobalPromptsReported = false;
   private recorder: UpdatePlanRecorder | null = null;
+  /** Whether a dry run reached a question that a run at a terminal puts to the user. */
+  private asks = false;
   /** Whether OpenSpec's skills are installed for this machine. */
   private hasGlobalSkills = false;
   /** The workflows the project update settled on, for the global refresh that follows it. */
@@ -171,7 +173,25 @@ export class UpdateCommand {
       throw new Error('plan() requires the update command to be constructed with dryRun: true');
     }
     await this.execute(projectPath);
-    return this.recorder?.getPlan() ?? { changes: [], notes: [], failures: [] };
+    return {
+      ...(this.recorder?.getPlan() ?? { changes: [], notes: [], failures: [] }),
+      asks: this.asks,
+    };
+  }
+
+  /**
+   * Whether to put a question to the user now. Called only where the update
+   * has one to ask, so every prompt goes through here: `--force` answers it,
+   * a dry run records that a terminal run would ask and carries on as a
+   * non-interactive run does, and a real run asks only at a terminal.
+   */
+  private asksUser(): boolean {
+    if (this.force) return false;
+    if (this.dryRun) {
+      this.asks = true;
+      return false;
+    }
+    return isInteractive();
   }
 
   /** Prints progress on a real run, stays quiet while planning. */
@@ -211,6 +231,7 @@ export class UpdateCommand {
     if (!this.dryRun) rememberProject(resolvedProjectPath);
     this.settledWorkflows = undefined;
     this.removedGlobalSkills = undefined;
+    this.asks = false;
 
     // With the global skills installed, update works from anywhere; a project is optional.
     // The home folder holds the global skills, so it is never updated as a project of its own.
@@ -227,35 +248,36 @@ export class UpdateCommand {
       (hasProjectSkills ||
         keepsProjectSkills(resolvedProjectPath) ||
         findLegacyToolMigrations(resolvedProjectPath).length > 0);
-    if (hasProject && !this.dryRun && isInteractive() && !this.force) {
+    if (hasProjectSkills && !keepsProjectSkills(resolvedProjectPath) && this.asksUser()) {
       const { select, confirm } = await import('@inquirer/prompts');
-      const { InitCommand } = await import('./init.js');
-      if (hasProjectSkills && !keepsProjectSkills(resolvedProjectPath)) {
-        const scope = await select({
-          message: 'Where should OpenSpec keep this project’s skills?',
-          choices: [
-            { name: 'Keep in this project   Keep the skills in this repo.', value: 'project' },
-            { name: 'Switch to global       Install the skills globally, for every project on this machine.', value: 'global' },
-          ],
-          default: 'project',
-        });
-        if (scope === 'project') {
-          // A config that can't be written must not stop the update: the choice is asked again next time.
-          const saved = await rememberProjectSkills(resolvedProjectPath).catch(() => undefined);
-          console.log(
-            saved
-              ? `Commit ${FileSystemUtils.toPosixPath(path.relative(resolvedProjectPath, saved))} to keep this choice for the team.`
-              : 'Could not save this choice in openspec/config.yaml. Add "skillsScope: project" to it by hand to stop being asked.'
-          );
-        } else {
-          const cloud = await isCopilotCloudEnabled(resolvedProjectPath);
-          if (!cloud || await confirm({ message: 'Turn off hosted Copilot for this repo to switch to global skills?', default: false })) {
-            await new InitCommand({ scope, tools: getConfiguredToolsForProfileSync(resolvedProjectPath).join(','), copilotCloud: cloud ? false : undefined }).execute(resolvedProjectPath);
-            return;
-          }
+      const scope = await select({
+        message: 'Where should OpenSpec keep this project’s skills?',
+        choices: [
+          { name: 'Keep in this project   Keep the skills in this repo.', value: 'project' },
+          { name: 'Switch to global       Install the skills globally, for every project on this machine.', value: 'global' },
+        ],
+        default: 'project',
+      });
+      if (scope === 'project') {
+        // A config that can't be written must not stop the update: the choice is asked again next time.
+        const saved = await rememberProjectSkills(resolvedProjectPath).catch(() => undefined);
+        console.log(
+          saved
+            ? `Commit ${FileSystemUtils.toPosixPath(path.relative(resolvedProjectPath, saved))} to keep this choice for the team.`
+            : 'Could not save this choice in openspec/config.yaml. Add "skillsScope: project" to it by hand to stop being asked.'
+        );
+      } else {
+        const cloud = await isCopilotCloudEnabled(resolvedProjectPath);
+        if (!cloud || await confirm({ message: 'Turn off hosted Copilot for this repo to switch to global skills?', default: false })) {
+          const { InitCommand } = await import('./init.js');
+          await new InitCommand({ scope, tools: getConfiguredToolsForProfileSync(resolvedProjectPath).join(','), copilotCloud: cloud ? false : undefined }).execute(resolvedProjectPath);
+          return;
         }
-      } else if (!keepsOwnSkills && !this.hasGlobalSkills && process.env.OPENSPEC_SKILLS_SCOPE !== 'project' &&
-        await confirm({ message: 'Set up OpenSpec skills for your coding tools on this machine?', default: false })) {
+      }
+    } else if (hasProject && !keepsOwnSkills && !this.hasGlobalSkills && process.env.OPENSPEC_SKILLS_SCOPE !== 'project' && this.asksUser()) {
+      const { confirm } = await import('@inquirer/prompts');
+      if (await confirm({ message: 'Set up OpenSpec skills for your coding tools on this machine?', default: false })) {
+        const { InitCommand } = await import('./init.js');
         await new InitCommand({ scope: 'global' }).execute(resolvedProjectPath);
         return;
       }
@@ -409,9 +431,7 @@ export class UpdateCommand {
     if (this.dryRun) {
       await this.planLegacyToolMoves(resolvedProjectPath, 'before-generation');
     }
-    const declinedMigrations = this.dryRun
-      ? []
-      : await this.offerConsentedLegacyMigrations(resolvedProjectPath);
+    const declinedMigrations = await this.offerConsentedLegacyMigrations(resolvedProjectPath);
 
     // Use detected tool directories to preserve existing opsx skills/commands.
     const detectedTools = getAvailableTools(resolvedProjectPath, this.view);
@@ -1249,7 +1269,7 @@ export class UpdateCommand {
 
       this.log(chalk.yellow(legacyMigrationNotice(migration)));
 
-      if (!this.force && isInteractive()) {
+      if (this.asksUser()) {
         const { confirm } = await import('@inquirer/prompts');
         let shouldMigrate: boolean;
         try {
@@ -1277,6 +1297,9 @@ export class UpdateCommand {
           continue;
         }
       }
+
+      // A dry run has planned these moves already (planLegacyToolMoves).
+      if (this.dryRun) continue;
 
       for (const applied of migrateLegacyToolDirs(projectPath, [migration.toolId])) {
         if (hasMovableContent(applied)) {
@@ -1326,9 +1349,6 @@ export class UpdateCommand {
       }
     }
 
-    // A dry run plans a non-interactive update, so it never prompts.
-    const canPrompt = !this.dryRun && isInteractive();
-
     // Files every earlier release generated in this project and nobody has
     // touched hold nothing to lose, so removing them needs neither --force nor
     // a prompt. Prompts in the home folder are shared by every project on the
@@ -1337,11 +1357,13 @@ export class UpdateCommand {
     const projectDetection = omitGlobalLegacyPromptFiles(detection);
     const hasProjectRemovals = hasRepoLocalLegacyRemovals(detection);
     const hasGlobalPrompts = detection.globalSlashCommandFiles.length > 0;
-    const onlyReleasedOutput =
+    const unedited =
       !this.force &&
       hasProjectRemovals &&
-      !(canPrompt && hasGlobalPrompts) &&
       (await legacyCleanupDeletesOnlyReleasedOutput(projectPath, detection));
+    // Anything else is a question for the user.
+    const canPrompt = (hasGlobalPrompts || !unedited) && this.asksUser();
+    const onlyReleasedOutput = unedited && !canPrompt;
     if (onlyReleasedOutput) {
       this.log(
         chalk.dim('These are unchanged files from an earlier OpenSpec release, so update removes them.')
