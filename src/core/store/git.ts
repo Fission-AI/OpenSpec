@@ -368,15 +368,6 @@ export async function gitIsLinkedWorktree(repoRoot: string): Promise<boolean> {
   }
 }
 
-export async function gitCurrentBranch(repoDir: string): Promise<string | null> {
-  if (!(await isGitRepositoryAtRoot(repoDir))) {
-    return null;
-  }
-  const stdout = await gitProbe(repoDir, ['symbolic-ref', '--short', '-q', 'HEAD']);
-  const branch = stdout?.trim();
-  return branch ? branch : null;
-}
-
 export async function gitTopLevel(dir: string): Promise<string | null> {
   const stdout = await gitProbe(dir, ['rev-parse', '--show-toplevel']);
   const raw = stdout?.trim();

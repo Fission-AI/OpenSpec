@@ -16,7 +16,7 @@ export interface RootsOptions {
   json?: boolean;
 }
 
-const FAILURE_PAYLOAD = { cwd: null, resolution: null, roots: [] };
+const FAILURE_PAYLOAD = { resolution: null, roots: [] };
 
 function formatChangeLine(change: DiscoveredChangeSummary): string {
   const tasks =
@@ -28,23 +28,13 @@ function formatChangeLine(change: DiscoveredChangeSummary): string {
 
 function formatRootTags(root: DiscoveredRootEntry): string {
   const tags: string[] = [];
-  if (root.git.is_repository) {
-    tags.push(root.git.branch ? `branch: ${root.git.branch}` : 'detached HEAD');
-    if (root.git.worktree_count > 1) {
-      tags.push(`${root.git.worktree_count} worktrees`);
+  if (root.branch !== undefined) {
+    tags.push(root.branch ? `branch: ${root.branch}` : 'detached HEAD');
+    if (root.worktrees && root.worktrees.length > 1) {
+      tags.push(`${root.worktrees.length} worktrees`);
     }
-  } else {
-    tags.push('non-git');
   }
-  if (!root.accessible) {
-    tags.push('inaccessible');
-  } else if (!root.healthy) {
-    tags.push('unhealthy');
-  } else if (!root.writable) {
-    tags.push('read-only');
-  } else {
-    tags.push('ok');
-  }
+  tags.push(root.healthy ? 'ok' : 'unhealthy');
   return tags.join(', ');
 }
 
@@ -90,7 +80,7 @@ function printHumanRoots(result: DiscoverRootsResult): void {
     const label = root.store_id ? `${root.store_id}  ${root.path}` : root.path;
     console.log(`  [${root.relationship}] ${label}  (${formatRootTags(root)})`);
 
-    if (root.references.length > 0) {
+    if (root.references && root.references.length > 0) {
       console.log(`    References: ${root.references.join(', ')}`);
     }
 
@@ -99,12 +89,8 @@ function printHumanRoots(result: DiscoverRootsResult): void {
       for (const wt of root.worktrees) {
         const wtBranch = wt.branch ? `[${wt.branch}]` : '[detached]';
         const markers: string[] = [];
-        if (wt.is_current) markers.push('current');
-        if (wt.is_main) markers.push('main');
-        if (!wt.accessible) markers.push('inaccessible');
-        else if (!wt.healthy) markers.push('unhealthy');
-        else if (!wt.writable) markers.push('read-only');
-        else markers.push('ok');
+        if (wt.current) markers.push('current');
+        markers.push(wt.healthy ? 'ok' : 'unhealthy');
         console.log(`      - ${wt.path}  ${wtBranch}  (${markers.join(', ')})`);
         if (wt.changes && wt.changes.length > 0) {
           for (const change of wt.changes) {

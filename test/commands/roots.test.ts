@@ -81,7 +81,7 @@ describe('openspec roots discovery and beta deprecations', () => {
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it('orders declared, referenced, and available roots with worktree changes and bounded specs', async () => {
+  it('orders declared, referenced, and available roots with compact non-redundant output', async () => {
     const teamPlans = path.join(tempDir, 'team-plans');
     const upstreamSpecs = path.join(tempDir, 'upstream-specs');
     const unrelatedStore = path.join(tempDir, 'unrelated-store');
@@ -104,7 +104,10 @@ describe('openspec roots discovery and beta deprecations', () => {
 
     createOpenSpecRoot(upstreamSpecs);
     writeSpec(upstreamSpecs, 'tokens', 'Shared OAuth token format.');
+    await writeStoreMetadataState(upstreamSpecs, { version: 1, id: 'upstream-specs' });
+
     createOpenSpecRoot(unrelatedStore);
+    await writeStoreMetadataState(unrelatedStore, { version: 1, id: 'unrelated-store' });
 
     await writeStoreRegistryState(
       {
@@ -144,34 +147,29 @@ describe('openspec roots discovery and beta deprecations', () => {
     ]);
 
     const declared = json.roots[0];
-    expect(declared.identity).toBe('committed');
+    expect(declared.healthy).toBe(true);
+    expect(declared.branch).toBe('main');
     expect(declared.references).toEqual(['upstream-specs']);
-    expect(declared.git).toEqual({
-      is_repository: true,
-      branch: 'main',
-      is_linked_worktree: false,
-      worktree_count: 2,
-    });
+    // Changes live on each worktree when multiple worktrees exist (no top-level duplication).
+    expect(declared.changes).toBeUndefined();
     expect(declared.worktrees).toHaveLength(2);
     const wtByPath = Object.fromEntries(declared.worktrees.map((w: any) => [w.path, w]));
-    expect(wtByPath[teamPlans].is_main).toBe(true);
-    expect(wtByPath[teamPlans].changes.map((c: any) => c.name)).toEqual(['main-change']);
-    expect(wtByPath[teamPlansWt].is_main).toBe(false);
+    expect(wtByPath[teamPlans].changes).toEqual([
+      { name: 'main-change', status: 'in-progress', completed_tasks: 1, total_tasks: 2 },
+    ]);
     expect(wtByPath[teamPlansWt].branch).toBe('feat/add-sso');
-    expect(wtByPath[teamPlansWt].changes).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          name: 'add-sso',
-          status: 'complete',
-          completed_tasks: 2,
-          total_tasks: 2,
-        }),
-      ])
-    );
+    expect(wtByPath[teamPlansWt].changes).toEqual([
+      { name: 'add-sso', status: 'complete', completed_tasks: 2, total_tasks: 2 },
+      { name: 'main-change', status: 'in-progress', completed_tasks: 1, total_tasks: 2 },
+    ]);
     expect(declared.specs).toEqual([{ id: 'auth', summary: 'Handles user authentication.' }]);
 
+    // Non-Git single-checkout roots omit `branch`, `worktrees`, and empty `references`.
     const upstream = json.roots[1];
-    expect(upstream.identity).toBe('local_alias');
+    expect(upstream.branch).toBeUndefined();
+    expect(upstream.worktrees).toBeUndefined();
+    expect(upstream.references).toBeUndefined();
+    expect(upstream.changes).toEqual([]);
     expect(upstream.specs).toEqual([{ id: 'tokens', summary: 'Shared OAuth token format.' }]);
 
     // Human mode renders cleanly with worktrees, changes, and specs.
@@ -218,20 +216,20 @@ describe('openspec roots discovery and beta deprecations', () => {
       path: linkedWt,
       store_id: 'planning-repo',
     });
-    // Deduplicated into a single repository group, not duplicated as primary + linked.
     expect(json.roots).toHaveLength(1);
     expect(json.roots[0].relationship).toBe('current');
     expect(json.roots[0].path).toBe(linkedWt);
+    expect(json.roots[0].branch).toBe('feat/independent-plan');
     expect(json.roots[0].store_id).toBe('planning-repo');
-    expect(json.roots[0].git.is_linked_worktree).toBe(true);
-    expect(json.roots[0].worktrees.find((w: any) => w.path === linkedWt).is_current).toBe(true);
-    expect(json.roots[0].worktrees.find((w: any) => w.path === planningRepo).is_current).toBe(false);
+    expect(json.roots[0].worktrees.find((w: any) => w.path === linkedWt).current).toBe(true);
+    expect(json.roots[0].worktrees.find((w: any) => w.path === planningRepo).current).toBe(false);
   });
 
   it('exits 0 with structured diagnostics on unconfigured dirs, broken pointers, and unhealthy roots', async () => {
     const healthyStore = path.join(tempDir, 'healthy-store');
     const missingStore = path.join(tempDir, 'missing-store');
     createOpenSpecRoot(healthyStore);
+    await writeStoreMetadataState(healthyStore, { version: 1, id: 'healthy-store' });
 
     await writeStoreRegistryState(
       {
@@ -251,10 +249,10 @@ describe('openspec roots discovery and beta deprecations', () => {
     expect(bareResult.exitCode).toBe(0);
     const bareJson = parseJson(bareResult);
     expect(bareJson.resolution).toEqual({ state: 'unconfigured', origin: 'none' });
+    expect(bareJson.status).toEqual([]);
     expect(bareJson.roots.map((r: any) => r.store_id)).toEqual(['healthy-store', 'missing-store']);
-    expect(bareJson.roots[1].accessible).toBe(false);
     expect(bareJson.roots[1].healthy).toBe(false);
-    expect(bareJson.roots[1].status[0].code).toBe('root_missing');
+    expect(bareJson.roots[1].status[0].code).toBe('openspec_store_root_missing');
 
     // 2. Broken declared pointer: exits 0 with structured broken resolution + diagnostic.
     const brokenRepo = path.join(tempDir, 'broken-repo');
@@ -266,13 +264,10 @@ describe('openspec roots discovery and beta deprecations', () => {
     expect(brokenJson.resolution).toEqual({
       state: 'broken',
       origin: 'declared',
-      store_id: 'ghost-store',
-      declared_from: brokenRepo,
     });
     expect(brokenJson.status[0]).toEqual(
       expect.objectContaining({ severity: 'error', code: 'unknown_store' })
     );
-    // Still discovers all other registered roots!
     expect(brokenJson.roots).toHaveLength(2);
   });
 
