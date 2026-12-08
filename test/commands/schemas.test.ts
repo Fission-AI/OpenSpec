@@ -90,7 +90,7 @@ describe('openspec schemas root selection', () => {
 
   function parseFailure(result: RunCLIResult): FailureOutput {
     const parsed = JSON.parse(result.stdout) as FailureOutput;
-    expect(Object.keys(parsed).sort()).toEqual(['root', 'schemas', 'status']);
+    expect(Object.keys(parsed).sort()).toEqual(['resolution', 'root', 'schemas', 'status']);
     expect(parsed.schemas).toEqual([]);
     expect(parsed.root).toBeNull();
     expect(parsed.status).toHaveLength(1);

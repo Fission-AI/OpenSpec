@@ -1,12 +1,12 @@
 import { isInteractive } from '../utils/interactive.js';
 import { getActiveChangeIds, getSpecIds } from '../utils/item-discovery.js';
 import {
+  isNonLocalRoot,
   resolveRootForCommand,
   toRootOutput,
   withStoreFlag,
   type ResolvedOpenSpecRoot,
   type RootOutput,
-  isStoreSelectedRoot,
 } from '../core/root-selection.js';
 import { ChangeCommand } from './change.js';
 import { SpecCommand } from './spec.js';
@@ -21,6 +21,7 @@ interface ShowExecuteOptions {
   json?: boolean;
   type?: string;
   noInteractive?: boolean;
+  root?: string;
   store?: string;
   storePath?: string;
   [k: string]: any;
@@ -167,8 +168,8 @@ export class ShowCommand {
         return;
       }
       console.error(`Ambiguous item '${itemName}' matches both a change and a spec.`);
-      // The noun-form commands are cwd-based and cannot reach a selected store.
-      if (isStoreSelectedRoot(root)) {
+      // The noun-form commands are cwd-based and cannot reach a selected store or --root.
+      if (isNonLocalRoot(root)) {
         console.error('Pass --type change|spec.');
       } else {
         console.error('Pass --type change|spec, or use: openspec change show / openspec spec show');
@@ -190,8 +191,8 @@ export class ShowCommand {
   private printNonInteractiveHint(root: ResolvedOpenSpecRoot): void {
     console.error('Nothing to show. Try one of:');
     console.error(`  ${withStoreFlag(root, 'openspec show <item>')}`);
-    if (isStoreSelectedRoot(root)) {
-      // The noun-form commands are cwd-based and cannot reach a selected store.
+    if (isNonLocalRoot(root)) {
+      // The noun-form commands are cwd-based and cannot reach a selected store or --root.
       console.error(`  ${withStoreFlag(root, 'openspec show <item> --type change')}`);
       console.error(`  ${withStoreFlag(root, 'openspec show <item> --type spec')}`);
     } else {

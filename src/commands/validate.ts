@@ -9,11 +9,11 @@ import { Validator } from '../core/validation/validator.js';
 import type { ValidationIssue } from '../core/validation/types.js';
 import { VALIDATION_MESSAGES } from '../core/validation/constants.js';
 import {
+  isNonLocalRoot,
   resolveRootForCommand,
   toRootOutput,
   withStoreFlag,
   type ResolvedOpenSpecRoot,
-  isStoreSelectedRoot,
 } from '../core/root-selection.js';
 import { canRenderSpinner, isInteractive, resolveNoInteractive } from '../utils/interactive.js';
 import { getSpecIds } from '../utils/item-discovery.js';
@@ -42,6 +42,7 @@ interface ExecuteOptions {
   noInteractive?: boolean;
   interactive?: boolean; // Commander sets this to false when --no-interactive is used
   concurrency?: string;
+  root?: string;
   store?: string;
   storePath?: string;
 }
@@ -291,8 +292,8 @@ export class ValidateCommand {
         return;
       }
       console.error(`Ambiguous item '${itemName}' matches both a change and a spec.`);
-      // The noun-form commands are cwd-based and cannot reach a selected store.
-      if (isStoreSelectedRoot(root)) {
+      // The noun-form commands are cwd-based and cannot reach a selected store or --root.
+      if (isNonLocalRoot(root)) {
         console.error('Pass --type change|spec.');
       } else {
         console.error('Pass --type change|spec, or use: openspec change validate / openspec spec validate');
@@ -462,9 +463,8 @@ export class ValidateCommand {
     if (firstFailure?.type === 'config') {
       console.log(`Details: ${withStoreFlag(root, 'openspec lifecycle actions')}`);
     } else if (firstFailure) {
-      const storeFlag = isStoreSelectedRoot(root) ? ` --store ${root.storeId}` : '';
       console.log(
-        `Details: openspec validate ${firstFailure.id} --type ${firstFailure.type}${storeFlag}`
+        `Details: ${withStoreFlag(root, `openspec validate ${firstFailure.id} --type ${firstFailure.type}`)}`
       );
     }
   }

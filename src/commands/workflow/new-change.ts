@@ -13,6 +13,7 @@ import path from 'path';
 import { createChange, validateChangeName } from '../../utils/change-utils.js';
 import { formatChangeLocation } from '../../core/planning-home.js';
 import {
+  isNonLocalRoot,
   resolveRootForCommand,
   RootSelectionError,
   toPlanningHome,
@@ -20,7 +21,6 @@ import {
   withStoreFlag,
   type ResolvedOpenSpecRoot,
   type RootOutput,
-  isStoreSelectedRoot,
 } from '../../core/root-selection.js';
 import { readProjectConfig } from '../../core/project-config.js';
 import { printJson, statusFromError, validateSchemaExists } from './shared.js';
@@ -33,6 +33,7 @@ export interface NewChangeOptions {
   description?: string;
   goal?: string;
   schema?: string;
+  root?: string;
   store?: string;
   storePath?: string;
   initiative?: string;
@@ -79,7 +80,7 @@ function printCreatedChangeHuman(
   // A relative path is only honest when the root is where the user
   // stands; a distant ancestor root gets the absolute path.
   const location =
-    !isStoreSelectedRoot(root) && root.path === process.cwd()
+    !isNonLocalRoot(root) && root.path === process.cwd()
       ? formatChangeLocation(toPlanningHome(root), payload.change.id)
       : payload.change.path;
   console.log(`Created change '${payload.change.id}' at ${location}/`);

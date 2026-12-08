@@ -27,6 +27,7 @@ import { COMMON_FLAGS } from '../core/completions/shared-flags.js';
 // ./commands/ only define commands (names, options, help), so `--version`,
 // `--help`, and each command load no other command's implementation.
 
+const ROOT_OPTION_DESCRIPTION = COMMON_FLAGS.root.description;
 const STORE_OPTION_DESCRIPTION = COMMON_FLAGS.store.description;
 
 // Deliberate rejection path: --store-path stays registered (hidden) so the
@@ -477,9 +478,10 @@ program
   .option('--all', 'Show both active and archived changes')
   .option('--sort <order>', 'Sort order: "recent" (default) or "name"', 'recent')
   .option('--json', 'Output as JSON (for programmatic use)')
+  .option('--root <path>', ROOT_OPTION_DESCRIPTION)
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
   .addOption(hiddenStorePathOption())
-  .action(async (options?: { specs?: boolean; changes?: boolean; archived?: boolean; all?: boolean; sort?: string; json?: boolean; store?: string; storePath?: string }) => {
+  .action(async (options?: { specs?: boolean; changes?: boolean; archived?: boolean; all?: boolean; sort?: string; json?: boolean; root?: string; store?: string; storePath?: string }) => {
     try {
       if (options?.specs && (options.archived || options.all)) {
         throw new Error('--archived and --all can only be used when listing changes.');
@@ -521,9 +523,10 @@ program
 program
   .command('view')
   .description('Display an interactive dashboard of specs and changes')
+  .option('--root <path>', ROOT_OPTION_DESCRIPTION)
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
   .addOption(hiddenStorePathOption())
-  .action(async (options?: { store?: string; storePath?: string }) => {
+  .action(async (options?: { root?: string; store?: string; storePath?: string }) => {
     try {
       // Implicit cwd fallback stays enabled so `view` keeps accepting the same
       // directories as `list`/`status` — notably pre-config.yaml `openspec/`
@@ -623,6 +626,7 @@ program
   .option('--skip-specs', 'Skip spec update operations (useful for infrastructure, tooling, or doc-only changes)')
   .option('--no-validate', 'Skip validation (not recommended, requires confirmation)')
   .option('--json', 'Output as JSON (non-interactive)')
+  .option('--root <path>', ROOT_OPTION_DESCRIPTION)
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
   .addOption(hiddenStorePathOption())
   .action(async (changeName?: string, options?: ArchiveOptions) => {
@@ -658,9 +662,10 @@ program
   .option('--json', 'Output validation results as JSON')
   .option('--concurrency <n>', 'Max concurrent validations (defaults to env OPENSPEC_CONCURRENCY or 6)')
   .option('--no-interactive', 'Disable interactive prompts')
+  .option('--root <path>', ROOT_OPTION_DESCRIPTION)
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
   .addOption(hiddenStorePathOption())
-  .action(async (itemName?: string, options?: { all?: boolean; changes?: boolean; specs?: boolean; archived?: boolean; report?: string; type?: string; strict?: boolean; json?: boolean; noInteractive?: boolean; concurrency?: string; store?: string; storePath?: string }) => {
+  .action(async (itemName?: string, options?: { all?: boolean; changes?: boolean; specs?: boolean; archived?: boolean; report?: string; type?: string; strict?: boolean; json?: boolean; noInteractive?: boolean; concurrency?: string; root?: string; store?: string; storePath?: string }) => {
     try {
       const { ValidateCommand } = await import('../commands/validate.js');
       const validateCommand = new ValidateCommand();
@@ -686,6 +691,7 @@ program
   .option('--requirements', 'JSON only: Show only requirements (exclude scenarios)')
   .option('--no-scenarios', 'JSON only: Exclude scenario content')
   .option('-r, --requirement <id>', 'JSON only: Show specific requirement by ID (1-based)')
+  .option('--root <path>', ROOT_OPTION_DESCRIPTION)
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
   // Explicit registration required: allowUnknownOption would otherwise
   // silently swallow --store-path instead of rejecting it deliberately.
@@ -795,6 +801,7 @@ program
   .option('--all', 'Show status for all active changes')
   .option('--schema <name>', 'Schema override (auto-detected from config.yaml)')
   .option('--json', 'Output as JSON')
+  .option('--root <path>', ROOT_OPTION_DESCRIPTION)
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
   .addOption(hiddenStorePathOption())
   .action(async (options: StatusOptions) => {
@@ -822,6 +829,7 @@ program
   .option('--change <id>', 'Change name')
   .option('--schema <name>', 'Schema override (auto-detected from config.yaml)')
   .option('--json', 'Output as JSON')
+  .option('--root <path>', ROOT_OPTION_DESCRIPTION)
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
   .addOption(hiddenStorePathOption())
   .action(async (artifactId: string | undefined, options: InstructionsOptions) => {
@@ -860,6 +868,7 @@ lifecycleCmd
   .description('List lifecycle actions by hook (read-only; runs nothing)')
   .option('--at <hook>', 'Show the actions for one hook, in trigger order')
   .option('--json', 'Output as JSON')
+  .option('--root <path>', ROOT_OPTION_DESCRIPTION)
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
   .addOption(hiddenStorePathOption())
   .action(async (options: LifecycleActionsOptions) => {
@@ -882,12 +891,18 @@ program
   .description('Show resolved template paths for all artifacts in a schema')
   .option('--schema <name>', `Schema to use (default: ${DEFAULT_SCHEMA})`)
   .option('--json', 'Output as JSON mapping artifact IDs to template paths')
+  .option('--root <path>', ROOT_OPTION_DESCRIPTION)
+  .addOption(hiddenStorePathOption())
   .action(async (options: TemplatesOptions) => {
     try {
       const { templatesCommand } = await import('../commands/workflow/templates.js');
       await templatesCommand(options);
     } catch (error) {
-      await failWithError(error);
+      await failWithError(error, {
+        enabled: options.json,
+        payload: { root: null },
+        fallbackCode: 'templates_error',
+      });
       process.exit(1);
     }
   });
@@ -897,6 +912,7 @@ program
   .command('schemas')
   .description('List available workflow schemas with descriptions')
   .option('--json', 'Output as JSON (for agent use)')
+  .option('--root <path>', ROOT_OPTION_DESCRIPTION)
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
   .addOption(hiddenStorePathOption())
   .action(async (options: SchemasOptions) => {
@@ -923,6 +939,7 @@ newCmd
   .option('--goal <text>', 'Optional goal metadata to store with the change')
   .option('--schema <name>', `Workflow schema to use (default: ${DEFAULT_SCHEMA})`)
   .option('--json', 'Output as JSON')
+  .option('--root <path>', ROOT_OPTION_DESCRIPTION)
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
   .addOption(hiddenStorePathOption())
   // Removed options kept registered (hidden) so users get a deliberate

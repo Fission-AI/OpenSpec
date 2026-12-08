@@ -34,22 +34,48 @@ import {
   validateStoreId,
 } from './store/foundation.js';
 import { getStoreRootForBackend } from './store/registry.js';
-import { gitOriginUrl, repoNameFromGitUrl } from './store/git.js';
+import {
+  gitCommonDir,
+  gitIsLinkedWorktree,
+  gitOriginUrl,
+  repoNameFromGitUrl,
+} from './store/git.js';
 import { toKebabCase, isKebabId } from './id.js';
 import { inspectOpenSpecRoot } from './openspec-root.js';
-import { findRepoPlanningRootSync, type PlanningHome } from './planning-home.js';
+import {
+  findRepoPlanningRootSync,
+  hasGitBoundarySync,
+  type PlanningHome,
+} from './planning-home.js';
 import { classifyOpenSpecDir, storePointerProblem } from './project-config.js';
 import { getGlobalConfig } from './global-config.js';
 import { FileSystemUtils } from '../utils/file-system.js';
 
 export type OpenSpecRootSource =
+  | 'root'
   | 'store'
   | 'declared'
   | 'global_default'
   | 'nearest'
   | 'implicit';
 
+export type RootResolutionState = 'unconfigured' | 'broken';
+
+export type RootResolutionOrigin =
+  | 'none'
+  | 'declared'
+  | 'global_default'
+  | 'root'
+  | 'store'
+  | 'registry';
+
+export interface RootResolutionFailure {
+  state: RootResolutionState;
+  origin: RootResolutionOrigin;
+}
+
 export interface StoreSelectorOptions {
+  root?: string;
   store?: string;
   storePath?: string;
 }
@@ -68,6 +94,8 @@ export interface ResolvedOpenSpecRoot {
   defaultSchema: 'spec-driven';
   source: OpenSpecRootSource;
   storeId?: string;
+  /** Canonical path of the repo whose `openspec/config.yaml` declared `store:`. */
+  declaredFrom?: string;
 }
 
 export interface RootSelectionDiagnostic {
@@ -80,20 +108,25 @@ export interface RootSelectionDiagnostic {
 
 export class RootSelectionError extends Error {
   readonly diagnostic: RootSelectionDiagnostic;
+  readonly resolution?: RootResolutionFailure;
 
   constructor(
     message: string,
     code: string,
-    options: { target?: string; fix?: string } = {}
+    options: { target?: string; fix?: string; resolution?: RootResolutionFailure } = {}
   ) {
     super(message);
     this.name = 'RootSelectionError';
+    const { resolution, ...diagnosticOptions } = options;
     this.diagnostic = {
       severity: 'error',
       code,
       message,
-      ...options,
+      ...diagnosticOptions,
     };
+    if (resolution) {
+      this.resolution = resolution;
+    }
   }
 }
 
@@ -101,11 +134,12 @@ export function isRootSelectionError(error: unknown): error is RootSelectionErro
   return error instanceof RootSelectionError;
 }
 
-function fromStoreError(error: unknown): never {
+function fromStoreError(error: unknown, resolution?: RootResolutionFailure): never {
   if (error instanceof StoreError) {
     throw new RootSelectionError(error.message, error.diagnostic.code, {
       ...(error.diagnostic.target ? { target: error.diagnostic.target } : {}),
       ...(error.diagnostic.fix ? { fix: error.diagnostic.fix } : {}),
+      ...(resolution ? { resolution } : {}),
     });
   }
 
@@ -144,22 +178,35 @@ function canonicalDirectory(startPath: string): string {
   }
 }
 
+function originForStoreSource(
+  source: OpenSpecRootSource
+): Exclude<RootResolutionOrigin, 'none' | 'root' | 'registry'> {
+  if (source === 'declared') return 'declared';
+  if (source === 'global_default') return 'global_default';
+  return 'store';
+}
+
 async function resolveStoreRoot(
   id: string,
   globalDataDir?: string,
   source: OpenSpecRootSource = 'store'
 ): Promise<ResolvedOpenSpecRoot> {
+  const resolution: RootResolutionFailure = {
+    state: 'broken',
+    origin: originForStoreSource(source),
+  };
+
   try {
     validateStoreId(id);
   } catch (error) {
-    fromStoreError(error);
+    fromStoreError(error, resolution);
   }
 
   let registry;
   try {
     registry = await readStoreRegistryState(globalDataDir ? { globalDataDir } : {});
   } catch (error) {
-    fromStoreError(error);
+    fromStoreError(error, resolution);
   }
   const entries = registry ? listStoreRegistryEntries(registry) : [];
   const entry = entries.find((candidate) => candidate.id === id);
@@ -172,6 +219,7 @@ async function resolveStoreRoot(
         {
           target: 'store.id',
           fix: `Run openspec store setup ${id} or openspec store register <path> first.`,
+          resolution,
         }
       );
     }
@@ -184,6 +232,7 @@ async function resolveStoreRoot(
       {
         target: 'store.id',
         fix: 'Pass a registered store id, or run openspec store list.',
+        resolution,
       }
     );
   }
@@ -193,26 +242,26 @@ async function resolveStoreRoot(
 
   switch (inspection.kind) {
     case 'metadata_error':
-      return fromStoreError(inspection.error);
+      return fromStoreError(inspection.error, resolution);
     case 'metadata_missing':
       // The doctor pointer lives in the message because human-mode command
       // wrappers print only the message, not the fix field.
       throw new RootSelectionError(
         `Store '${id}' is missing identity metadata at ${inspection.metadataPath}. ${doctorFix(id)}`,
         'store_identity_mismatch',
-        { target: 'store.metadata', fix: doctorFix(id) }
+        { target: 'store.metadata', fix: doctorFix(id), resolution }
       );
     case 'metadata_id_mismatch':
       throw new RootSelectionError(
         `Store '${id}' metadata id '${inspection.actualId}' does not match its registered id. ${doctorFix(id)}`,
         'store_identity_mismatch',
-        { target: 'store.metadata', fix: doctorFix(id) }
+        { target: 'store.metadata', fix: doctorFix(id), resolution }
       );
     case 'unhealthy_root':
       throw new RootSelectionError(
         `Store '${id}' does not have a healthy OpenSpec root at ${storeRoot}: ${inspection.problems} ${doctorFix(id)}`,
         'unhealthy_store_root',
-        { target: 'openspec.root', fix: doctorFix(id) }
+        { target: 'openspec.root', fix: doctorFix(id), resolution }
       );
     case 'ok':
       return makeRoot(inspection.canonicalRoot, source, id);
@@ -283,12 +332,15 @@ export async function inspectRegisteredStore(
  * make $HOME a phantom root that captures every command under the
  * home tree.
  */
-function findQualifyingRootSync(startPath: string): string | null {
+export function findQualifyingRootSync(startPath: string): string | null {
   let candidate = findRepoPlanningRootSync(startPath);
   while (candidate) {
     const { hasPlanningShape, pointer } = classifyOpenSpecDir(candidate);
     if (hasPlanningShape || pointer.filePath) {
       return candidate;
+    }
+    if (hasGitBoundarySync(candidate)) {
+      return null;
     }
     const parent = path.dirname(candidate);
     if (parent === candidate) {
@@ -297,6 +349,166 @@ function findQualifyingRootSync(startPath: string): string | null {
     candidate = findRepoPlanningRootSync(parent);
   }
   return null;
+}
+
+/**
+ * Infers a registered store id for an explicit `--root <path>` purely read-only:
+ * 1. Canonical path equals a registered store's canonical path, OR
+ * 2. `canonicalRoot` is a linked Git worktree sharing `gitCommonDir` with a
+ *    registered Git store (guarded by `isGitRepositoryAtRoot` inside `gitCommonDir`).
+ * Never fails root resolution and never spawns git for non-worktree local roots.
+ */
+async function matchesCommittedMetadataIfPresent(
+  canonicalRoot: string,
+  candidateId: string
+): Promise<boolean> {
+  try {
+    const metadata = await readOptionalStoreMetadataState(canonicalRoot);
+    return metadata === null || metadata.id === candidateId;
+  } catch {
+    return false;
+  }
+}
+
+async function inferRegisteredStoreIdForPath(
+  canonicalRoot: string,
+  globalDataDir?: string
+): Promise<string | undefined> {
+  const registry = await readStoreRegistryState(globalDataDir ? { globalDataDir } : {}).catch(
+    () => null
+  );
+  const entries = registry ? listStoreRegistryEntries(registry) : [];
+  if (entries.length === 0) return undefined;
+
+  for (const entry of entries) {
+    try {
+      if (
+        FileSystemUtils.canonicalizeExistingPath(getStoreRootForBackend(entry.backend)) ===
+        canonicalRoot
+      ) {
+        return (await matchesCommittedMetadataIfPresent(canonicalRoot, entry.id))
+          ? entry.id
+          : undefined;
+      }
+    } catch {
+      // Skip missing registered path
+    }
+  }
+
+  if (await gitIsLinkedWorktree(canonicalRoot)) {
+    const rootCommonDir = await gitCommonDir(canonicalRoot);
+    if (rootCommonDir) {
+      for (const entry of entries) {
+        const entryRoot = getStoreRootForBackend(entry.backend);
+        if ((await gitCommonDir(entryRoot)) === rootCommonDir) {
+          return (await matchesCommittedMetadataIfPresent(canonicalRoot, entry.id))
+            ? entry.id
+            : undefined;
+        }
+      }
+    }
+  }
+
+  return undefined;
+}
+
+async function resolveExplicitPathRoot(
+  rawRootPath: string,
+  globalDataDir?: string
+): Promise<ResolvedOpenSpecRoot> {
+  const resolution: RootResolutionFailure = { state: 'broken', origin: 'root' };
+  const trimmed = rawRootPath.trim();
+  if (!trimmed) {
+    throw new RootSelectionError('Root path cannot be empty.', 'invalid_root_path', {
+      target: 'openspec.root',
+      fix: 'Pass a directory containing openspec/ to --root <path>.',
+      resolution,
+    });
+  }
+
+  const resolved = path.resolve(trimmed);
+  let stats: fs.Stats;
+  try {
+    stats = fs.statSync(resolved);
+  } catch {
+    throw new RootSelectionError(
+      `OpenSpec root path does not exist: ${resolved}.`,
+      'root_not_found',
+      {
+        target: resolved,
+        fix: 'Pass an existing directory containing openspec/ to --root <path>.',
+        resolution,
+      }
+    );
+  }
+
+  if (!stats.isDirectory()) {
+    throw new RootSelectionError(
+      `OpenSpec root path is not a directory: ${resolved}.`,
+      'invalid_root_path',
+      {
+        target: resolved,
+        fix: 'Pass a directory containing openspec/ to --root <path>.',
+        resolution,
+      }
+    );
+  }
+
+  const canonicalRoot = FileSystemUtils.canonicalizeExistingPath(resolved);
+  const { hasPlanningShape, pointer } = classifyOpenSpecDir(canonicalRoot);
+
+  // Fail closed on config-only pointer repos: `--root <path>` addresses that
+  // exact directory and never silently redirects writes to another checkout.
+  if (!hasPlanningShape && (pointer.value !== undefined || pointer.malformed)) {
+    if (pointer.malformed) {
+      const problem = storePointerProblem(pointer.malformed);
+      throw new RootSelectionError(
+        `Directory ${canonicalRoot} is a store-pointer config with an invalid store declaration (${problem}) and has no local specs/ or changes/.`,
+        'root_is_store_pointer',
+        {
+          target: canonicalRoot,
+          fix: `Fix ${pointer.filePath}, or pass an OpenSpec root directory directly to --root <path>.`,
+          resolution,
+        }
+      );
+    }
+
+    throw new RootSelectionError(
+      `Directory ${canonicalRoot} only declares store '${pointer.value}' (${pointer.filePath}) and is not an OpenSpec root itself; --root does not redirect to another checkout.`,
+      'root_is_store_pointer',
+      {
+        target: canonicalRoot,
+        fix: `Pass --store ${pointer.value}, or pass the store or worktree directory directly to --root <path>.`,
+        resolution,
+      }
+    );
+  }
+
+  const inspection = await inspectOpenSpecRoot(canonicalRoot);
+  // Match nearest-root semantics for legacy OpenSpec roots that have specs/ or
+  // changes/ without an openspec/config.yaml file.
+  const healthyLegacyRoot =
+    hasPlanningShape &&
+    inspection.present === true &&
+    inspection.diagnostics.length > 0 &&
+    inspection.diagnostics.every((d) => d.code === 'openspec_config_missing');
+  if (!inspection.healthy && !healthyLegacyRoot) {
+    const problems =
+      inspection.diagnostics.map((d) => d.message).join(' ') ||
+      'Directory does not contain a healthy openspec/ root.';
+    throw new RootSelectionError(
+      `Directory ${canonicalRoot} does not have a healthy OpenSpec root: ${problems}`,
+      'unhealthy_openspec_root',
+      {
+        target: canonicalRoot,
+        fix: 'Run `openspec init` in that directory or pass a path containing a valid openspec/ tree.',
+        resolution,
+      }
+    );
+  }
+
+  const inferredStoreId = await inferRegisteredStoreIdForPath(canonicalRoot, globalDataDir);
+  return makeRoot(canonicalRoot, 'root', inferredStoreId);
 }
 
 async function resolveNearestOrDeclaredRoot(
@@ -325,6 +537,7 @@ async function resolveNearestOrDeclaredRoot(
           pointer.malformed === 'unparseable'
             ? `Fix the YAML syntax in ${pointer.filePath}.`
             : `Edit ${pointer.filePath} so the store key is a registered store id, or remove it.`,
+        resolution: { state: 'broken', origin: 'declared' },
       }
     );
   }
@@ -334,7 +547,8 @@ async function resolveNearestOrDeclaredRoot(
   }
 
   try {
-    return await resolveStoreRoot(pointer.value, globalDataDir, 'declared');
+    const resolved = await resolveStoreRoot(pointer.value, globalDataDir, 'declared');
+    return { ...resolved, declaredFrom: nearestRoot };
   } catch (error) {
     if (error instanceof RootSelectionError) {
       // Rewrap with the declaration origin. The unknown-store fix is
@@ -350,6 +564,7 @@ async function resolveNearestOrDeclaredRoot(
         {
           ...(error.diagnostic.target ? { target: error.diagnostic.target } : {}),
           ...(declarationFix ? { fix: declarationFix } : {}),
+          resolution: { state: 'broken', origin: 'declared' },
         }
       );
     }
@@ -384,6 +599,7 @@ async function resolveDefaultStoreRoot(
         {
           ...(error.diagnostic.target ? { target: error.diagnostic.target } : {}),
           ...(staleFix ? { fix: staleFix } : {}),
+          resolution: { state: 'broken', origin: 'global_default' },
         }
       );
     }
@@ -426,13 +642,30 @@ export async function resolveOpenSpecRoot(
 ): Promise<ResolvedOpenSpecRoot> {
   if (options.storePath !== undefined) {
     throw new RootSelectionError(
-      '--store-path is not supported. Register the path with openspec store register <path>, then select it with --store <id>.',
+      '--store-path is not supported. Use --root <path> to target a directory directly, or register it with openspec store register <path> and select it with --store <id>.',
       'store_path_not_supported',
       {
         target: 'store.id',
-        fix: 'openspec store register <path>, then rerun with --store <id>.',
+        fix: 'Rerun with --root <path>, or register the path with openspec store register <path> and rerun with --store <id>.',
+        resolution: { state: 'broken', origin: 'store' },
       }
     );
+  }
+
+  if (options.root !== undefined && options.store !== undefined) {
+    throw new RootSelectionError(
+      '--root and --store cannot be used together.',
+      'conflicting_root_selectors',
+      {
+        target: 'openspec.root',
+        fix: 'Pass either --root <path> or --store <id>, not both.',
+        resolution: { state: 'broken', origin: 'root' },
+      }
+    );
+  }
+
+  if (options.root !== undefined) {
+    return resolveExplicitPathRoot(options.root, options.globalDataDir);
   }
 
   if (options.store !== undefined) {
@@ -446,7 +679,7 @@ export async function resolveOpenSpecRoot(
   }
 
   // Machine-level fallback: a global defaultStore is consulted only after
-  // --store, the nearest local root, and project-level pointers have all
+  // --root/--store, the nearest local root, and project-level pointers have all
   // failed to resolve — it changes the failure path, never the precedence.
   const defaultStore = getGlobalConfig().defaultStore;
   if (defaultStore) {
@@ -459,7 +692,7 @@ export async function resolveOpenSpecRoot(
       options.globalDataDir ? { globalDataDir: options.globalDataDir } : {}
     );
   } catch (error) {
-    fromStoreError(error);
+    fromStoreError(error, { state: 'broken', origin: 'registry' });
   }
   const registeredIds = registry
     ? listStoreRegistryEntries(registry).map((entry) => entry.id)
@@ -476,6 +709,7 @@ export async function resolveOpenSpecRoot(
         {
           target: 'openspec.root',
           fix: `Rerun with --store ${suggested}, or add "store: ${suggested}" to openspec/config.yaml.`,
+          resolution: { state: 'unconfigured', origin: 'none' },
         }
       );
     }
@@ -485,6 +719,7 @@ export async function resolveOpenSpecRoot(
       {
         target: 'openspec.root',
         fix: `Rerun with --store <id> (registered: ${registeredIds.join(', ')}) or run openspec init.`,
+        resolution: { state: 'unconfigured', origin: 'none' },
       }
     );
   }
@@ -493,7 +728,11 @@ export async function resolveOpenSpecRoot(
     throw new RootSelectionError(
       'No OpenSpec root found from the current directory.',
       'no_openspec_root',
-      { target: 'openspec.root', fix: 'Run openspec init to create a root here.' }
+      {
+        target: 'openspec.root',
+        fix: 'Run openspec init to create a root here.',
+        resolution: { state: 'unconfigured', origin: 'none' },
+      }
     );
   }
 
@@ -519,14 +758,22 @@ export function toRootOutput(root: ResolvedOpenSpecRoot): RootOutput {
 }
 
 /**
- * A store-selected root — explicit `--store`, a declared pointer, or the
- * global default. Cross-root behavior (absolute paths, --store hints,
- * suppressed noun-form suggestions) keys on this, never on `source` directly.
+ * True when the resolved root is associated with a registered store
+ * (`--store`, declared pointer, global default, or `--root` matching a store /
+ * its linked Git worktree).
  */
 export function isStoreSelectedRoot(
   root: ResolvedOpenSpecRoot
 ): root is ResolvedOpenSpecRoot & { storeId: string } {
   return root.storeId !== undefined;
+}
+
+/**
+ * True when commands should treat this root as non-local for path formatting
+ * and cwd-only hint suppression (`--store`, declared/default store, or `--root`).
+ */
+export function isNonLocalRoot(root: ResolvedOpenSpecRoot): boolean {
+  return root.source === 'root' || isStoreSelectedRoot(root);
 }
 
 /**
@@ -550,23 +797,78 @@ export function findDeclaringProjectRoot(
 }
 
 /**
- * Human-mode verification signal for a selected store. Written to stderr so
- * raw-Markdown and agent-consumed stdout payloads stay clean.
+ * True when the resolved root lives outside the caller's current directory tree
+ * (an external store, or an explicit `--root <path>` pointing to another
+ * repository or Git worktree).
+ */
+export function isExternalRoot(
+  root: ResolvedOpenSpecRoot,
+  startPath: string = process.cwd()
+): boolean {
+  if (root.source === 'store' || root.source === 'declared' || root.source === 'global_default') {
+    return true;
+  }
+  if (root.source === 'root') {
+    const cwd = canonicalDirectory(startPath);
+    const rel = path.relative(root.path, cwd);
+    return (
+      rel === '..' ||
+      rel.startsWith(`..${path.sep}`) ||
+      path.isAbsolute(rel)
+    );
+  }
+  return false;
+}
+
+/**
+ * Human-mode verification signal for an explicitly selected or external root.
+ * Written to stderr so raw-Markdown and agent-consumed stdout payloads stay clean.
  */
 export function emitStoreRootBanner(root: ResolvedOpenSpecRoot): void {
+  if (root.source === 'root') {
+    console.error(`Using OpenSpec root: ${root.path}`);
+    return;
+  }
   if (isStoreSelectedRoot(root)) {
     console.error(`Using OpenSpec root: ${root.storeId} (${root.path})`);
   }
 }
 
+function formatFlagPath(targetPath: string): string {
+  if (process.platform === 'win32') {
+    if (!/[\s"'`&|<>^%()]/.test(targetPath)) {
+      return targetPath;
+    }
+    return targetPath.includes('"') ? JSON.stringify(targetPath) : `"${targetPath}"`;
+  }
+  if (!/[\s"'`$()&;|<>?*[\]!\\]/.test(targetPath)) {
+    return targetPath;
+  }
+  return `'${targetPath.replace(/'/g, "'\\''")}'`;
+}
+
 /**
- * Keeps follow-up command hints inside the selected store: a hint a user can
- * paste verbatim must carry `--store <id>` when a store was selected.
+ * The CLI selector flag needed to target this exact resolved root again:
+ * `--root <path>` when selected by explicit path, `--store <id>` when selected
+ * as a store, or empty string for local roots.
+ */
+export function formatRootSelectorFlag(root: ResolvedOpenSpecRoot): string {
+  if (root.source === 'root') {
+    return `--root ${formatFlagPath(root.path)}`;
+  }
+  if (isStoreSelectedRoot(root)) {
+    return `--store ${root.storeId}`;
+  }
+  return '';
+}
+
+/**
+ * Keeps follow-up command hints inside the selected root: appends `--root <path>`
+ * or `--store <id>` when targeting a non-local root.
  */
 export function withStoreFlag(root: ResolvedOpenSpecRoot, command: string): string {
-  return isStoreSelectedRoot(root)
-    ? `${command} --store ${root.storeId}`
-    : command;
+  const flag = formatRootSelectorFlag(root);
+  return flag ? `${command} ${flag}` : command;
 }
 
 /**
@@ -600,6 +902,7 @@ export async function resolveRootForCommand(
 ): Promise<ResolvedOpenSpecRoot | null> {
   try {
     const root = await resolveOpenSpecRoot({
+      ...(selector.root !== undefined ? { root: selector.root } : {}),
       ...(selector.store !== undefined ? { store: selector.store } : {}),
       ...(selector.storePath !== undefined ? { storePath: selector.storePath } : {}),
       ...(output.allowImplicitRoot !== undefined
@@ -618,7 +921,11 @@ export async function resolveRootForCommand(
     if (output.json && isRootSelectionError(error)) {
       console.log(
         JSON.stringify(
-          { ...(output.failurePayload ?? {}), status: [error.diagnostic] },
+          {
+            ...(output.failurePayload ?? {}),
+            ...(error.resolution ? { resolution: error.resolution } : {}),
+            status: [error.diagnostic],
+          },
           null,
           2
         )
