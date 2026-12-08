@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { PROJECT_ROOT_GUARD } from '../../../src/core/templates/workflows/project-root.js';
+import {
+  PROJECT_ROOT_GUARD,
+  ROUTER_PROJECT_ROOT_GUARD,
+} from '../../../src/core/templates/workflows/project-root.js';
 import { STORE_SELECTION_GUIDANCE } from '../../../src/core/templates/workflows/store-selection.js';
 import { getFeedbackSkillTemplate } from '../../../src/core/templates/skill-templates.js';
 import {
@@ -26,19 +29,24 @@ import {
  */
 const workflowSkills = () => getSkillTemplates().filter(({ workflowId }) => workflowId !== 'router');
 
+const SHARED_GUARDS: ReadonlyArray<readonly [string, string]> = [
+  ['workflow guard', PROJECT_ROOT_GUARD],
+  ['router guard', ROUTER_PROJECT_ROOT_GUARD],
+];
+
 describe('project root guard', () => {
   /** One bullet of the no-root branch table, from its anchor to the next. */
-  function branch(anchor: string): string {
-    const start = PROJECT_ROOT_GUARD.indexOf(anchor);
+  function branch(guard: string, anchor: string): string {
+    const start = guard.indexOf(anchor);
     expect(start, `${anchor} is missing`).toBeGreaterThanOrEqual(0);
-    const next = PROJECT_ROOT_GUARD.indexOf('\n- ', start);
-    return PROJECT_ROOT_GUARD.slice(start, next === -1 ? undefined : next);
+    const next = guard.indexOf('\n- ', start);
+    return guard.slice(start, next === -1 ? undefined : next);
   }
 
-  // Both surfaces, rendered exactly as they ship (including the router skill).
-  function renderedBodies(): Array<[string, string]> {
+  // Both workflow surfaces, rendered exactly as they ship.
+  function renderedWorkflowBodies(): Array<[string, string]> {
     return [
-      ...getSkillTemplates().map(
+      ...workflowSkills().map(
         ({ template, dirName }): [string, string] => [
           `skill ${dirName}`,
           generateSkillContent(template, 'PARITY-BASELINE'),
@@ -51,23 +59,42 @@ describe('project root guard', () => {
   }
 
   it('warns about an uninitialized project in every deployed skill including the router', () => {
-    for (const { template, dirName } of getSkillTemplates()) {
+    for (const { template, dirName, workflowId } of getSkillTemplates()) {
       const content = generateSkillContent(template, 'PARITY-BASELINE');
-      expect(content, dirName).toContain(PROJECT_ROOT_GUARD);
+      const expectedGuard = workflowId === 'router' ? ROUTER_PROJECT_ROOT_GUARD : PROJECT_ROOT_GUARD;
+      expect(content, dirName).toContain(expectedGuard);
     }
   });
 
   // #2363: the router previously carried a separate two-sentence check that
   // treated any `"root": null` as uninitialized, silently dropping OpenSpec
-  // when a project declared an unregistered or malformed store. Reusing
-  // PROJECT_ROOT_GUARD keeps the router and workflow skills consistent.
-  it('reuses the shared project-root guard in the router instead of a separate root check (#2363)', () => {
+  // when a project declared an unregistered or malformed store. It now shares
+  // the project-root check logic, runs it before project-specific routing or
+  // status lookups (not gated on writes, since the router writes nothing
+  // itself), and still lets general help, setup, and troubleshooting questions
+  // answer directly without requiring a project root.
+  it('checks the project root before routing or status lookups in the router while allowing general help (#2363)', () => {
     const router = getSkillTemplates().find(({ workflowId }) => workflowId === 'router')!;
+    const instructions = router.template.instructions;
     const rendered = generateSkillContent(router.template, 'PARITY-BASELINE');
 
-    expect(router.template.instructions).toContain(PROJECT_ROOT_GUARD);
-    expect(rendered).toContain(PROJECT_ROOT_GUARD);
-    expect(router.template.instructions).not.toContain('**If this project does not use OpenSpec**');
+    expect(instructions).toContain(ROUTER_PROJECT_ROOT_GUARD);
+    expect(rendered).toContain(ROUTER_PROJECT_ROOT_GUARD);
+    expect(instructions).not.toContain('**If this project does not use OpenSpec**');
+    expect(ROUTER_PROJECT_ROOT_GUARD).not.toContain('Before the first step that writes anything');
+    expect(ROUTER_PROJECT_ROOT_GUARD).toContain(
+      'General questions about how OpenSpec works, setup, or troubleshooting (`references/answers.md`) do not need a project root'
+    );
+    expect(ROUTER_PROJECT_ROOT_GUARD).toContain(
+      'For project-specific requests (checking where things stand, deciding whether OpenSpec applies, or picking a workflow skill), confirm the project has a root first'
+    );
+
+    const guardStart = instructions.indexOf(ROUTER_PROJECT_ROOT_GUARD);
+    const unsureStart = instructions.indexOf('**When the user is unsure**');
+    const pickSkillStart = instructions.indexOf('**Pick the skill**');
+    expect(guardStart).toBeGreaterThanOrEqual(0);
+    expect(guardStart).toBeLessThan(unsureStart);
+    expect(guardStart).toBeLessThan(pickSkillStart);
   });
 
   it('warns about an uninitialized project in every deployed opsx command', () => {
@@ -87,14 +114,18 @@ describe('project root guard', () => {
   // of fabricating an implicit root - is pinned in
   // test/commands/store-root-selection.test.ts.
   it('names the machine-readable signal rather than a guess', () => {
-    expect(PROJECT_ROOT_GUARD).toContain('openspec list --json');
-    // A selected store is a root, so the check has to carry the flag or it
-    // answers a question about the wrong directory.
-    expect(PROJECT_ROOT_GUARD).toContain('with `--store <id>` when a store is selected');
-    expect(PROJECT_ROOT_GUARD).toContain('`"root": null`');
-    // An agent that reads the non-zero exit as a broken CLI is one step from
-    // hand-creating `openspec/` instead, which is the failure being guarded.
-    expect(PROJECT_ROOT_GUARD).toContain('also exits non-zero, which is that answer rather than a broken CLI');
+    for (const [label, guard] of SHARED_GUARDS) {
+      expect(guard, label).toContain('openspec list --json');
+      // A selected store is a root, so the check has to carry the flag or it
+      // answers a question about the wrong directory.
+      expect(guard, label).toContain('with `--store <id>` when a store is selected');
+      expect(guard, label).toContain('`"root": null`');
+      // An agent that reads the non-zero exit as a broken CLI is one step from
+      // hand-creating `openspec/` instead, which is the failure being guarded.
+      expect(guard, label).toContain(
+        'also exits non-zero, which is that answer rather than a broken CLI'
+      );
+    }
   });
 
   // A store-only project whose `store:` line names a store this machine has not
@@ -105,23 +136,25 @@ describe('project root guard', () => {
   // that project as uninitialized would silently drop OpenSpec, or offer
   // `openspec init`, in a project that is already set up.
   it('does not mistake an unregistered or malformed declared store for an uninitialized project', () => {
-    expect(PROJECT_ROOT_GUARD).toContain('starts with `Declared in`');
-    expect(PROJECT_ROOT_GUARD).toContain('`Invalid store declaration in`');
-    expect(PROJECT_ROOT_GUARD).toContain('`openspec/config.yaml` (or `config.yml`)');
-    expect(PROJECT_ROOT_GUARD).toContain('Do not treat it as uninitialized and skip the branches below');
-    expect(PROJECT_ROOT_GUARD).toContain("show the user that error's `message` and `fix`");
-    expect(PROJECT_ROOT_GUARD.indexOf('starts with `Declared in`')).toBeLessThan(
-      PROJECT_ROOT_GUARD.indexOf('**Auto-selected**')
-    );
-    expect(PROJECT_ROOT_GUARD.indexOf('starts with `Declared in`')).toBeLessThan(
-      PROJECT_ROOT_GUARD.indexOf('**Explicit OpenSpec request**')
-    );
-    // Do not classify by status code alone: a stale global defaultStore in an
-    // unrelated repo produces `no_registered_stores` or `unknown_store` too,
-    // without the project-declaration message prefixes.
-    expect(PROJECT_ROOT_GUARD).not.toContain('no_openspec_root');
-    expect(PROJECT_ROOT_GUARD).not.toContain('no_registered_stores');
-    expect(PROJECT_ROOT_GUARD).not.toContain('unknown_store');
+    for (const [label, guard] of SHARED_GUARDS) {
+      expect(guard, label).toContain('starts with `Declared in`');
+      expect(guard, label).toContain('`Invalid store declaration in`');
+      expect(guard, label).toContain('`openspec/config.yaml` (or `config.yml`)');
+      expect(guard, label).toContain('Do not treat it as uninitialized and skip the branches below');
+      expect(guard, label).toContain("show the user that error's `message` and `fix`");
+      expect(guard.indexOf('starts with `Declared in`'), label).toBeLessThan(
+        guard.indexOf('**Auto-selected**')
+      );
+      expect(guard.indexOf('starts with `Declared in`'), label).toBeLessThan(
+        guard.indexOf('**Explicit OpenSpec request**')
+      );
+      // Do not classify by status code alone: a stale global defaultStore in an
+      // unrelated repo produces `no_registered_stores` or `unknown_store` too,
+      // without the project-declaration message prefixes.
+      expect(guard, label).not.toContain('no_openspec_root');
+      expect(guard, label).not.toContain('no_registered_stores');
+      expect(guard, label).not.toContain('unknown_store');
+    }
   });
 
   // #1645 asks for the workflow to get out of the way, not to interrogate the
@@ -129,33 +162,45 @@ describe('project root guard', () => {
   // openspec". So the two ways of arriving here get opposite answers, and both
   // have to be pinned or the guard drifts back to one of them.
   it('gets out of the way when it selected itself', () => {
-    const autoSelected = branch('**Auto-selected**');
+    for (const [label, guard] of SHARED_GUARDS) {
+      const autoSelected = branch(guard, '**Auto-selected**');
 
-    expect(autoSelected).toContain('without the user naming OpenSpec');
-    expect(autoSelected).toContain('answer the request normally');
-    // The reported bug is being asked to choose a setup path for a project the
-    // user never said was an OpenSpec project.
-    expect(autoSelected).toContain('Do not ask them to set anything up');
-    expect(autoSelected).not.toContain('openspec init');
-    expect(autoSelected).not.toContain('--store <id>');
+      expect(autoSelected, label).toContain('without the user naming OpenSpec');
+      expect(autoSelected, label).toContain('answer the request normally');
+      // The reported bug is being asked to choose a setup path for a project the
+      // user never said was an OpenSpec project.
+      expect(autoSelected, label).toContain('Do not ask them to set anything up');
+      expect(autoSelected, label).not.toContain('openspec init');
+      expect(autoSelected, label).not.toContain('--store <id>');
+    }
   });
 
   it('asks when the user named OpenSpec or this skill, or invoked it by name', () => {
-    const explicit = branch('**Explicit OpenSpec request**');
+    for (const [label, guard] of SHARED_GUARDS) {
+      const explicit = branch(guard, '**Explicit OpenSpec request**');
 
-    expect(explicit).toContain('named OpenSpec, named this skill, or invoked this skill by name');
-    expect(explicit).toContain('Stop before writing and ask how to proceed');
-    expect(explicit).toContain('`openspec init`');
-    expect(explicit).toContain('`--store <id>`');
-    expect(explicit).toContain('continue without OpenSpec');
-    expect(explicit).toContain('Wait for their answer');
+      expect(explicit, label).toContain(
+        'named OpenSpec, named this skill, or invoked this skill by name'
+      );
+      expect(explicit, label).toContain('ask how to proceed');
+      expect(explicit, label).toContain('`openspec init`');
+      expect(explicit, label).toContain('`--store <id>`');
+      expect(explicit, label).toContain('continue without OpenSpec');
+      expect(explicit, label).toContain('Wait for their answer');
+    }
+    expect(branch(PROJECT_ROOT_GUARD, '**Explicit OpenSpec request**')).toContain(
+      'Stop before writing and ask how to proceed'
+    );
+    expect(branch(ROUTER_PROJECT_ROOT_GUARD, '**Explicit OpenSpec request**')).toContain(
+      'Stop and ask how to proceed'
+    );
   });
 
   // A slash command is an explicit invocation, so the ask branch is the one
   // that applies there. The guard ships whole into command files, which is what
   // keeps that branch reachable from a command surface.
   it('carries the explicit branch into every deployed opsx command', () => {
-    for (const [label, body] of renderedBodies()) {
+    for (const [label, body] of renderedWorkflowBodies()) {
       if (!label.startsWith('command ')) continue;
       expect(body, label).toContain('**Explicit OpenSpec request**');
       expect(body, label).toContain('Stop before writing and ask how to proceed');
@@ -163,10 +208,12 @@ describe('project root guard', () => {
   });
 
   it('never lets any branch create the root as a side effect', () => {
-    expect(PROJECT_ROOT_GUARD).toContain('In both branches, never create the root as a side effect');
-    expect(PROJECT_ROOT_GUARD).toContain('do not run `openspec init` until the user asks for it');
-    expect(PROJECT_ROOT_GUARD).toContain('do not hand-create `openspec/` files');
-    expect(PROJECT_ROOT_GUARD).toContain('do not let a command create it');
+    for (const [label, guard] of SHARED_GUARDS) {
+      expect(guard, label).toContain('In both branches, never create the root as a side effect');
+      expect(guard, label).toContain('do not run `openspec init` until the user asks for it');
+      expect(guard, label).toContain('do not hand-create `openspec/` files');
+      expect(guard, label).toContain('do not let a command create it');
+    }
   });
 
   // A guard printed after the workflow has already scaffolded a change is no
@@ -184,8 +231,20 @@ describe('project root guard', () => {
       'openspec validate',
     ];
 
-    for (const [label, body] of renderedBodies()) {
-      const guardStart = body.indexOf(PROJECT_ROOT_GUARD);
+    const router = getSkillTemplates().find(({ workflowId }) => workflowId === 'router')!;
+    const guardedBodies: Array<[string, string, string]> = [
+      ...renderedWorkflowBodies().map(
+        ([label, body]): [string, string, string] => [label, body, PROJECT_ROOT_GUARD]
+      ),
+      [
+        `skill ${router.dirName}`,
+        generateSkillContent(router.template, 'PARITY-BASELINE'),
+        ROUTER_PROJECT_ROOT_GUARD,
+      ],
+    ];
+
+    for (const [label, body, guard] of guardedBodies) {
+      const guardStart = body.indexOf(guard);
       expect(guardStart, label).toBeGreaterThanOrEqual(0);
 
       // A skill's YAML frontmatter is metadata a host reads to pick the skill,
@@ -205,19 +264,7 @@ describe('project root guard', () => {
   // where it lives: directly under the store-selection guidance, in the
   // header every workflow reads before it starts.
   it('sits directly under the store-selection guidance', () => {
-    const workflowBodies: Array<[string, string]> = [
-      ...workflowSkills().map(
-        ({ template, dirName }): [string, string] => [
-          `skill ${dirName}`,
-          generateSkillContent(template, 'PARITY-BASELINE'),
-        ]
-      ),
-      ...getCommandContents().map(
-        (entry): [string, string] => [`command ${entry.id}`, entry.body]
-      ),
-    ];
-
-    for (const [label, body] of workflowBodies) {
+    for (const [label, body] of renderedWorkflowBodies()) {
       const storeStart = body.indexOf(STORE_SELECTION_GUIDANCE);
       expect(storeStart, label).toBeGreaterThanOrEqual(0);
       expect(body.indexOf(PROJECT_ROOT_GUARD), label).toBe(

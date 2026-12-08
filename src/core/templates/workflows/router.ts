@@ -6,7 +6,7 @@
  * its `references/` files.
  */
 import type { SkillTemplate } from '../types.js';
-import { PROJECT_ROOT_GUARD } from './project-root.js';
+import { ROUTER_PROJECT_ROOT_GUARD } from './project-root.js';
 
 export const ROUTER_SKILL_NAME = 'openspec';
 
@@ -81,6 +81,8 @@ You are the starting point for anything OpenSpec in this project. Work out what 
 - \`openspec/changes/<name>/\` holds one planned change: its proposal, spec updates, design and tasks.
 - A change usually goes: explore (optional), propose, apply, verify (optional), archive. Archiving updates the specs and moves the change to \`openspec/changes/archive/\`.
 
+${ROUTER_PROJECT_ROOT_GUARD}
+
 **When the user is unsure**
 
 If they ask where things stand or what to do next, read \`references/where-things-stand.md\` and follow it.
@@ -111,9 +113,7 @@ When the user asks for work, find the row that matches, then use that skill and 
 
 **Several steps at once**
 
-For requests with several steps, such as "implement this change, then archive it", run them in order, one skill at a time. Follow each skill's instructions and finish it before starting the next. Stop if a skill needs user input or is unavailable, and explain what remains. If you know a later skill is unavailable, mention it before starting.
-
-${PROJECT_ROOT_GUARD}`,
+For requests with several steps, such as "implement this change, then archive it", run them in order, one skill at a time. Follow each skill's instructions and finish it before starting the next. Stop if a skill needs user input or is unavailable, and explain what remains. If you know a later skill is unavailable, mention it before starting.`,
     references: {
       'answers.md': ANSWERS,
       'where-things-stand.md': WHERE_THINGS_STAND,

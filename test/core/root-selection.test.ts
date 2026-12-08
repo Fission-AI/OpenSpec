@@ -512,12 +512,13 @@ describe('resolveOpenSpecRoot', () => {
     // init`) in a project that already uses it. A stale global defaultStore in
     // an unrelated repository must carry neither.
     it('starts every declaration failure with a prefix the project check names', async () => {
-      const { PROJECT_ROOT_GUARD } = await import(
+      const { PROJECT_ROOT_GUARD, ROUTER_PROJECT_ROOT_GUARD } = await import(
         '../../src/core/templates/workflows/project-root.js'
       );
       const prefixes = ['Declared in ', 'Invalid store declaration in '];
       for (const prefix of prefixes) {
         expect(PROJECT_ROOT_GUARD).toContain(`\`${prefix.trim()}\``);
+        expect(ROUTER_PROJECT_ROOT_GUARD).toContain(`\`${prefix.trim()}\``);
       }
       const namedByGuard = (message: string) =>
         prefixes.some((prefix) => message.startsWith(prefix));
