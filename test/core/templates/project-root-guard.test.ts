@@ -126,8 +126,10 @@ describe('project root guard', () => {
     const explicit = branch('**Explicit OpenSpec request**');
 
     expect(explicit).toContain('named OpenSpec, named this skill, or invoked this skill by name');
-    expect(explicit).toContain('Stop before writing and ask how to proceed');
+    expect(explicit).toContain('openspec roots --changes --json');
+    expect(explicit).toContain('stop before writing and ask how to proceed');
     expect(explicit).toContain('`openspec init`');
+    expect(explicit).toContain('`--root <path>`');
     expect(explicit).toContain('`--store <id>`');
     expect(explicit).toContain('continue without OpenSpec');
     expect(explicit).toContain('Wait for their answer');
@@ -140,7 +142,7 @@ describe('project root guard', () => {
     for (const [label, body] of renderedBodies()) {
       if (!label.startsWith('command ')) continue;
       expect(body, label).toContain('**Explicit OpenSpec request**');
-      expect(body, label).toContain('Stop before writing and ask how to proceed');
+      expect(body, label).toContain('stop before writing and ask how to proceed');
     }
   });
 

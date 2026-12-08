@@ -29,7 +29,7 @@ If `resolution.state` is `"broken"` (or, on older CLIs without `resolution`, a `
 Otherwise (`resolution.state` is `"unconfigured"` or no root is configured), what happens next depends on how this workflow was reached:
 
 - **Auto-selected**: you chose this workflow yourself, without the user naming OpenSpec, naming this skill, or invoking this skill by name. Stop using OpenSpec and answer the request normally, as you would with no OpenSpec installed. Do not ask them to set anything up and do not mention OpenSpec setup.
-- **Explicit OpenSpec request**: the user named OpenSpec, named this skill, or invoked this skill by name. Stop and ask how to proceed: set this project up (`openspec init`), target an existing root or store (`openspec roots --json`, then `--root <path>` or `--store <id>`), or continue without OpenSpec for this request. Wait for their answer.
+- **Explicit OpenSpec request**: the user named OpenSpec, named this skill, or invoked this skill by name. If they asked to inspect existing roots/changes or named a root or change that may live elsewhere, run `openspec roots --changes --json` (read-only) first so you can name concrete roots or resume in the right location. Otherwise, stop and ask how to proceed: set this project up (`openspec init`), target an existing root or store (`openspec roots --json`, then `--root <path>` or `--store <id>`), or continue without OpenSpec for this request. Wait for their answer.
 
 In both branches, never create the root as a side effect: do not run `openspec init` until the user asks for it, do not hand-create `openspec/` files, and do not let a command create it.
 

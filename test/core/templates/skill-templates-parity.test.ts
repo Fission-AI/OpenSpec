@@ -62,47 +62,47 @@ function specDrivenTitles(): Record<string, string> {
 }
 
 const EXPECTED_FUNCTION_HASHES: Record<string, string> = {
-  getExploreSkillTemplate: '0a0438148c331df1c69bed81341466c1377a21c0b34b66a6f3aa7e4cb131e409',
-  getNewChangeSkillTemplate: '90631348c249e0a7e0d2a94b4a435d67aa93bf8faf3fe4d5cfe53687d461d412',
-  getContinueChangeSkillTemplate: '2b7e319f0daedf44f1d7eaae5794c5d1888385ea0679c94e83cc5419eef1ec9c',
-  getApplyChangeSkillTemplate: '0bb6e82f86da29227d2ff22521ff9799306f393b7706b426531a78904b4bbc99',
-  getFfChangeSkillTemplate: 'cbdc52eab700d3b29a36b8c4521130bb719552b8b42a5db3b4ef24187fcdfca3',
-  getSyncSpecsSkillTemplate: '0306dc83ad8f248e8a763727ebec8ad5167636234f8ce94764d7c3e60d39f33a',
-  getOnboardSkillTemplate: '89c86986ecfa8c6220adf3680a84623ae3b8043d2a6a487dfb0f2124aeeb7338',
-  getOpsxExploreCommandTemplate: '866ac7801cdb640d16835fd95e2665f7197b27413a91fa2473e844efaaf6bd76',
-  getOpsxNewCommandTemplate: 'e173eb4321cc5620e0d1c890e8200986f684d9e424c3b27bc2a39645e0740f11',
-  getOpsxContinueCommandTemplate: '67d0a9c9763216fc0ad95e8f29f616d1842945b443b19a8b478ffdbba0530773',
-  getOpsxApplyCommandTemplate: 'd7982a0e76e92832e9dc92298a9e983550b04dfd85a9192e5167de25fede02ac',
-  getOpsxFfCommandTemplate: '7efd9e2cc975dc99a0db90eac93c10ef9480a30db4140db4853085115854f316',
-  getArchiveChangeSkillTemplate: 'cbd7f1380d5bc4c525815897f8a02bf028f4066455fea234ed7008ac0d057559',
-  getBulkArchiveChangeSkillTemplate: '27c22b957f18348c12b1f49426792170b9683fabf5841d8e5a08a00b96614d1f',
-  getOpsxSyncCommandTemplate: 'c37459c9f2aeaf371448b4ad9fde0a65341df3c204cf9fa89c709143618791b7',
-  getVerifyChangeSkillTemplate: 'ee15a8eb5f2e77febeacfd885a4eb3c7eec6dabfccc61487f4c17aeff1abed05',
-  getOpsxArchiveCommandTemplate: 'a1c1ef13ada606bbfe677a499f91ea3ad85a486e1b4b14a1c4d4e30fa49b754c',
-  getOpsxOnboardCommandTemplate: '402b61aa58ce9518f4feff23d0e5890b1e45f98847e94e98b95fdb6399b1a237',
-  getOpsxBulkArchiveCommandTemplate: '8e7870eee1b957628ab9c0acc9eb7b4510cdf33b68d73a97f916dc430c255afc',
-  getOpsxVerifyCommandTemplate: 'a3678a92ea7c85a5cc37a8c334ab758c73d72206544074b1b60520da2b081b38',
-  getOpsxProposeSkillTemplate: '583a066d04e0d4a88622e9b7ed8e1458f4ae5219f6f9b0871c48932cb23831ca',
-  getOpsxProposeCommandTemplate: '028d73232a3039519286f8b660612b957a725470c46b69ae70034f59db04ea17',
+  getExploreSkillTemplate: '707d89d2b3db7e98e56e179e31e4408ef3bd98169741b61c9e462fe8e35aa2d8',
+  getNewChangeSkillTemplate: '3a906d8dca8e750f617d2ec10cfe6c588f798558aa9c69e27c523b9cc2e546c5',
+  getContinueChangeSkillTemplate: '562e073623993baa8c760944bb46a35a0d1c4419cdd7d3c947fc589dc0d993f5',
+  getApplyChangeSkillTemplate: '314fb96d154fd721fb38f0eef3ab67a2b0477fe1767cc779516a84831cf88f6f',
+  getFfChangeSkillTemplate: '577efff0c258a3318e59f6a7000f06772c9bbb7edf4dbe163df2c5f43517de78',
+  getSyncSpecsSkillTemplate: 'be1605a49694e77569288d762ffc80941c684092bf5bbbf9a6dd9b679bb1c238',
+  getOnboardSkillTemplate: '8d66049628cfc35f4773a589ea37d38f15e711ef53dcfa1b1c2bf23d95b66a68',
+  getOpsxExploreCommandTemplate: 'bd9b0def4351d68c8da3e7d64f6d7b4937c2d0ae2de4917cc8168eff42498c9c',
+  getOpsxNewCommandTemplate: 'fea75d11948f55dcfa076beb6fbaea50415de3cfe8e23bdaeabf8f7b85ab1720',
+  getOpsxContinueCommandTemplate: 'ea08f5cba9b4e36005face09e9b9a00cdcea41e71cc09330ac0f1c0088298da6',
+  getOpsxApplyCommandTemplate: '6c45ae8101ed4700e2d3dcd1897057dfeb56ee2e6ba56a685a2814087648d34a',
+  getOpsxFfCommandTemplate: 'c5f490bbd4939972b4c4d5ad9c37afea8c275941960341660901c73d2eddee56',
+  getArchiveChangeSkillTemplate: '2d3b13be7b9c3274d1223b0deb96c1d4bdcd8355e253743a65199d10134cf5ce',
+  getBulkArchiveChangeSkillTemplate: '04bb54348758d369af593f62b9c32746b56c650443883f43c4cabef985b48b1b',
+  getOpsxSyncCommandTemplate: '6068f48ca8eb23dd14dd3643e3ac91c94ad5aa3112132dc4851622cc28dfc850',
+  getVerifyChangeSkillTemplate: 'ae3077d46f46445109e91a4e789e8c18af053641c54b7749bed8f00b62857c51',
+  getOpsxArchiveCommandTemplate: '5a58c3b93dc025cb42baa576890d4ae8f8e24b3469b5bd814ebace4fd6cfe39f',
+  getOpsxOnboardCommandTemplate: 'c91ffdedee592926f759a15f33cebb3308a291d3ce82f8f0e9e371ff359a2336',
+  getOpsxBulkArchiveCommandTemplate: 'fefc0d8acd1c8478e701bfc1500a4a1c3cce622b92189714556cd4b72d2bc2eb',
+  getOpsxVerifyCommandTemplate: '5c2711450dd9e99ac8399a9864eeed012cdcf545bed5aa289fd2571184948c1e',
+  getOpsxProposeSkillTemplate: 'ab504cdcf98954aa38186ac37d6f89bd4c24847f0dc368079cc1c97cf7f14418',
+  getOpsxProposeCommandTemplate: 'c28c9fa9c23276388ba79ea12c88544743f019e03c1e8d1e95afb7745d6f5814',
   getFeedbackSkillTemplate: 'dabeb5e825b9349abc8156c3e7b8608f27987912a6d9bf47ef29addde6138133',
-  getUpdateChangeSkillTemplate: 'd50925df898690a8766df3352c2780b95fe2e556c89ce02c9018eb285b848139',
-  getOpsxUpdateCommandTemplate: '98d744476dab5190290e814dd770bcd42c884c1a6d840ade5d31386181b74d55',
+  getUpdateChangeSkillTemplate: '34ecaa90b99d5d2f60bdf06663224529e7f15a47a60bfadac5e3938f8cb5dc84',
+  getOpsxUpdateCommandTemplate: '678351e9f6d71004143134942fcb953176046e00dbc699528bb3c6a7a7e34451',
 };
 
 const EXPECTED_GENERATED_SKILL_CONTENT_HASHES: Record<string, string> = {
-  'openspec-explore': '67f344d859865b545c38ec781ea06b68ef6b23af49f4fa1d7f5edeade237dd69',
-  'openspec-new-change': 'dcc85f924721c74c75cef8691ee0971f5b59b4c48335d17b9a8e67f0c336528e',
-  'openspec-continue-change': 'daf3bc40728b0c64a72f5c2de834f592fa284bb6f756da3385713025ae5ed499',
-  'openspec-apply-change': '34412227917dd20ca586c4410703fbd6c30c172911f3ddc5b9fee8861bc5a8ca',
-  'openspec-ff-change': 'aed47d3a4724bad79b3eb868901e0c36f1d64baeee3ee906ede4de3da4f93a63',
-  'openspec-sync-specs': '0aeb916037dc5ab646e19f2bec3bdf99c64901422fc9f4e9e200494946717a30',
-  'openspec-archive-change': '3318e0efbb97221c355cfe0fa8455666673057a72b806dd63b98ecd38897c6b7',
-  'openspec-bulk-archive-change': '0485a6d1894ca925e3d51dd1e44ed018da3a149635b5be91cb10acb5484e276d',
-  'openspec-verify-change': '07e561b67e50af1af70dcdd4fcb41a447a544e7521d3a44752979c68a390bb54',
-  'openspec-onboard': '411b7ce5fb3536318bd3f2f55b134b82e56123e3f95af90a871b0fb4bcf4218d',
-  'openspec-propose': 'd621f2f7506d1a79e154afb191002c7d6d42d6eeb37a97311a61cd567a83fad6',
-  'openspec-update-change': 'bb9f58a7215958ae23f141428014df5c5f197b5148ca7f112189d0cd2dd3427f',
-  'openspec': '93a49f1e4921ab4269052def7a23fe0bdd0a0a1e6514a0d010c7e05a977d9ba5',
+  'openspec-explore': '6aae3f62388f1af065439d2a4de782669f2af710e0d48c3fb4c1c3fc5e8f3493',
+  'openspec-new-change': '59dfe27bd3b5e9a86ffc1b6e0f5c08c1580b038b82faa52c6310244860ecc2d4',
+  'openspec-continue-change': '276a00f4f05378e9800b5879104bbfc8cd72edbdee8f76070fd56bda31a7092b',
+  'openspec-apply-change': '0b4dd1430ad57d06881bcc9873e1fc548def64471b2e17ee3dede5d3951b9129',
+  'openspec-ff-change': 'bc5930172e26498e4df15335e8e2dcf50e22ce8ac1bbbdb68d890a40bfb6a78e',
+  'openspec-sync-specs': 'aa8c27ad81a5415152dc5aaec32e8fcf8f7901a37eb3e417f0e710937bd417dc',
+  'openspec-archive-change': 'af0b0c7b6bf6950487f020ebc497d9652869406599240df0f3ad39841b1399c9',
+  'openspec-bulk-archive-change': 'a22c30440f89ef75b50277d79a1c295fa5b3a8f496f35ef07215d64517fd87c1',
+  'openspec-verify-change': '698e6e0cc3df518ae4b5dcfaabe8b5a51ee7accf56dda2bdcc95654c6797d0fb',
+  'openspec-onboard': '59a3ba445fa501268918358a24cba9edb976bf5d1a78a499f9a3ad4159296b61',
+  'openspec-propose': '43099f0a1fe8163e9c6e51c6df1c274d736f02a4c68d05e538100d60bdec88e4',
+  'openspec-update-change': '55ec954983a7d9f8ab0fc93b8df85b520e352f1aa2087e3b5cff2bba55dbf327',
+  'openspec': 'cc00924857a586511ad490d98f873e99679b4f44ed7de75885027dec46c1ad83',
 };
 
 // Intentionally excludes getFeedbackSkillTemplate: this list only models templates
@@ -279,10 +279,11 @@ describe('skill templates split parity', () => {
   });
 
   it('keeps a selected root or store sticky across workflow commands', () => {
-    expect(STORE_SELECTION_GUIDANCE).toContain('openspec roots --json');
+    expect(STORE_SELECTION_GUIDANCE).toContain('openspec roots --changes --json');
     expect(STORE_SELECTION_GUIDANCE).toContain('--root <path>');
     expect(STORE_SELECTION_GUIDANCE).toContain('--store <id>');
     expect(STORE_SELECTION_GUIDANCE).toContain('keeping the chosen flag sticky on follow-ups');
+    expect(STORE_SELECTION_GUIDANCE).toContain('sandbox rules');
   });
 
   it('validates synced main specs before reporting success', () => {

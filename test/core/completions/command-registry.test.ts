@@ -181,9 +181,9 @@ describe('command completion registry', () => {
     ]);
 
     // The root-selection guidance interpolated into every generated skill
-    // teaches discovery (`openspec roots --json`) and sticky `--root`/`--store`
+    // teaches discovery (`openspec roots --changes --json`) and sticky `--root`/`--store`
     // flags across root-aware commands without duplicating a brittle allowlist.
-    expect(STORE_SELECTION_GUIDANCE).toContain('openspec roots --json');
+    expect(STORE_SELECTION_GUIDANCE).toContain('openspec roots --changes --json');
     expect(STORE_SELECTION_GUIDANCE).toContain('--root <path>');
     expect(STORE_SELECTION_GUIDANCE).toContain('--store <id>');
   });
