@@ -816,7 +816,7 @@ function formatFlagPath(targetPath: string): string {
     if (!/[\s"'`&|<>^%()]/.test(targetPath)) {
       return targetPath;
     }
-    return `"${targetPath.replace(/"/g, '\\"')}"`;
+    return targetPath.includes('"') ? JSON.stringify(targetPath) : `"${targetPath}"`;
   }
   if (!/[\s"'`$()&;|<>?*[\]!\\]/.test(targetPath)) {
     return targetPath;
