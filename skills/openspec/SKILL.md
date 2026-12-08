@@ -7,7 +7,7 @@ compatibility: Requires openspec CLI.
 metadata:
   author: openspec
   version: "1.0"
-  references: "5e72fb45323a"
+  references: "5231bc01b654"
 ---
 
 OpenSpec helps people and coding agents agree on what software should do, and keeps that agreement true as the code changes. Each change is planned as an update to the specs, reviewed before code is written, and merged into them once it is built.
@@ -20,7 +20,7 @@ You are the starting point for anything OpenSpec in this project. Work out what 
 - `openspec/changes/<name>/` holds one planned change: its proposal, spec updates, design and tasks.
 - A change usually goes: explore (optional), propose, apply, verify (optional), archive. Archiving updates the specs and moves the change to `openspec/changes/archive/`.
 
-**Project check:** General help, setup, and troubleshooting (`references/answers.md`) do not require a project root. For project-specific requests, check the root before answering, deciding whether OpenSpec applies, or choosing a workflow: run `openspec list --json` (with `--root <path>` or `--store <id>` when targeting a non-local root). Read the JSON even if the command exits non-zero.
+**Project check:** General help, setup, and troubleshooting (`references/answers.md`) do not require a project root. For project-specific requests, check the root before answering, deciding whether OpenSpec applies, or choosing a workflow (when the user explicitly asks across multiple roots/worktrees or names an external root, `openspec roots --changes --json` also returns `resolution` so you can skip a separate `list` call): run `openspec list --json` (with `--root <path>` or `--store <id>` when targeting a non-local root). Read the JSON even if the command exits non-zero.
 
 If `root` is an object, continue. If `"root": null`, inspect `resolution` and `status` before assuming the project is uninitialized. Commands such as `openspec new change` can create a root as a side effect.
 

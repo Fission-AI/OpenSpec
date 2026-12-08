@@ -37,16 +37,16 @@ Run \`openspec roots --json\` (or \`openspec roots --changes --specs --json\`) f
 
 ## Targeting any root or worktree
 
-- Pass \`--root <path>\` on any root-aware command (\`list\`, \`show\`, \`status\`, \`instructions\`, \`new change\`, \`validate\`, \`archive\`, \`templates\`, \`schemas\`, \`doctor\`, \`lifecycle actions\`, \`view\`) to target an exact directory or Git worktree directly — no registration required.
-- Pass \`--store <id>\` to target a locally registered alias (created with \`openspec store register <path>\`, which never modifies the target repository).
+- Pass \`--root <path>\` on any root-aware command (\`list\`, \`show\`, \`status\`, \`instructions\`, \`new change\`, \`validate\`, \`archive\`, \`templates\`, \`schemas\`, \`doctor\`, \`lifecycle actions\`, \`view\`) to target an exact directory or Git worktree directly — no registration required. Secondary Git worktrees must use \`--root <worktree-path>\` even when the parent repository has a \`store_id\` (since \`--store <id>\` always targets the registered primary checkout).
+- Pass \`--store <id>\` to target a locally registered primary checkout alias (created with \`openspec store register <path>\`, which never modifies the target repository).
 - \`--root <path>\` fails closed on config-only \`store:\` pointer repos so writes never silently redirect elsewhere.
 - Keep the chosen \`--root <path>\` or \`--store <id>\` flag sticky on every follow-up command.
 
-## Git worktrees and tool permissions
+## Git worktrees and permissions
 
 - OpenSpec is strictly read-only with respect to Git: it inspects worktrees and branches, and never runs \`git worktree add\`, \`checkout\`, \`commit\`, or \`push\`.
 - Git and the user's coding tool own worktree creation and filesystem write boundaries. Many agent sandboxes allow reading external repos while blocking writes outside the workspace or blocking writes to \`.git\` (which prevents \`git worktree add\` even when a directory is added).
-- If writing to an external root or creating a Git worktree is blocked by tool permissions or sandbox rules, stop and ask the user to grant write access or create the worktree themselves — do not work around permissions or write planning files into the wrong repo.
+- If writing to an external root or creating a Git worktree is blocked by filesystem, tool, or sandbox permissions, stop and ask the user to grant write access or create the worktree themselves — do not work around permissions or write planning files into the wrong repo.
 `;
 
 const ANSWERS = `# Answers to common questions

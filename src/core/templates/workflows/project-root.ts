@@ -42,6 +42,6 @@ export const PROJECT_ROOT_GUARD = buildProjectRootGuard({
 
 export const ROUTER_PROJECT_ROOT_GUARD = buildProjectRootGuard({
   leadIn:
-    'General help, setup, and troubleshooting (`references/answers.md`) do not require a project root. For project-specific requests, check the root before answering, deciding whether OpenSpec applies, or choosing a workflow:',
+    'General help, setup, and troubleshooting (`references/answers.md`) do not require a project root. For project-specific requests, check the root before answering, deciding whether OpenSpec applies, or choosing a workflow (when the user explicitly asks across multiple roots/worktrees or names an external root, `openspec roots --changes --json` also returns `resolution` so you can skip a separate `list` call):',
   stopAction: 'Stop',
 });

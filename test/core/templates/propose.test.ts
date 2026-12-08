@@ -255,7 +255,7 @@ describe('propose project context', () => {
       const section = contextSection(body);
       expect(section, label).toContain('For any other root failure (`resolution.state === "broken"`), stop');
       expect(section, label).toContain('do not fall back to the current directory');
-      expect(section, label).toContain('run later OpenSpec commands without the selected root flag');
+      expect(section, label).toContain('drop an explicit root flag');
     }
   });
 
