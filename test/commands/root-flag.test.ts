@@ -285,4 +285,94 @@ describe('--root flag, .git boundary guard, and #2364 resolution state', () => {
     expect(explicitStoreList.exitCode).toBe(1);
     expect(parseJson(explicitStoreList).resolution).toEqual({ state: 'broken', origin: 'store' });
   });
+
+  it('produces consistent behavior when targeting the same location via nearest, --root, --store, and declared', async () => {
+    // 1. Legacy config-less OpenSpec root works via both nearest and --root.
+    const legacyRoot = path.join(tempDir, 'legacy-repo');
+    fs.mkdirSync(path.join(legacyRoot, 'openspec', 'changes', 'legacy-change'), {
+      recursive: true,
+    });
+    fs.mkdirSync(path.join(legacyRoot, 'openspec', 'specs'), { recursive: true });
+    const callerDir = path.join(tempDir, 'caller-elsewhere');
+    fs.mkdirSync(callerDir, { recursive: true });
+
+    const legacyNearest = await runCLI(['list', '--json'], { cwd: legacyRoot, env });
+    const legacyByRoot = await runCLI(['list', '--root', legacyRoot, '--json'], {
+      cwd: callerDir,
+      env,
+    });
+    expect(legacyNearest.exitCode).toBe(0);
+    expect(legacyByRoot.exitCode).toBe(0);
+    expect(parseJson(legacyByRoot).changes.map((c: any) => c.name)).toEqual(
+      parseJson(legacyNearest).changes.map((c: any) => c.name)
+    );
+
+    // 2. Registered root targeted from inside via nearest vs --root keeps identical repo-local actionContext.
+    const storeRoot = path.join(tempDir, 'shared-plans');
+    createOpenSpecRoot(storeRoot, 'schema: spec-driven\nstore: stray-pointer\n');
+    await writeStoreMetadataState(storeRoot, { version: 1, id: 'shared-plans' });
+    fs.mkdirSync(path.join(storeRoot, 'openspec', 'changes', 'demo'), { recursive: true });
+    await writeStoreRegistryState(
+      {
+        version: 1,
+        stores: { 'shared-plans': { backend: { type: 'git', local_path: storeRoot } } },
+      },
+      { globalDataDir: path.join(dataDir, 'openspec') }
+    );
+
+    const statusNearest = await runCLI(['status', '--change', 'demo', '--json'], {
+      cwd: storeRoot,
+      env,
+    });
+    const statusSelfRoot = await runCLI(
+      ['status', '--change', 'demo', '--root', storeRoot, '--json'],
+      { cwd: storeRoot, env }
+    );
+    expect(statusNearest.exitCode).toBe(0);
+    expect(statusSelfRoot.exitCode).toBe(0);
+    expect(parseJson(statusSelfRoot).actionContext).toEqual(parseJson(statusNearest).actionContext);
+
+    // 3. Targeting from a declaring app repo via declared, --store, and --root gives identical allowedEditRoots.
+    const appRepo = path.join(tempDir, 'declaring-app');
+    fs.mkdirSync(path.join(appRepo, 'openspec'), { recursive: true });
+    fs.writeFileSync(path.join(appRepo, 'openspec', 'config.yaml'), 'store: shared-plans\n');
+
+    const statusDeclared = await runCLI(['status', '--change', 'demo', '--json'], {
+      cwd: appRepo,
+      env,
+    });
+    const statusByStore = await runCLI(
+      ['status', '--change', 'demo', '--store', 'shared-plans', '--json'],
+      { cwd: appRepo, env }
+    );
+    const statusByRoot = await runCLI(
+      ['status', '--change', 'demo', '--root', storeRoot, '--json'],
+      { cwd: appRepo, env }
+    );
+    expect(parseJson(statusByStore).actionContext.allowedEditRoots).toEqual([appRepo, storeRoot]);
+    expect(parseJson(statusByRoot).actionContext.allowedEditRoots).toEqual(
+      parseJson(statusDeclared).actionContext.allowedEditRoots
+    );
+
+    // 4. doctor --root checks both-shapes pointers identically to nearest doctor.
+    const doctorNearest = await runCLI(['doctor', '--json'], { cwd: storeRoot, env });
+    const doctorByRoot = await runCLI(['doctor', '--root', storeRoot, '--json'], {
+      cwd: callerDir,
+      env,
+    });
+    expect(doctorNearest.exitCode).toBe(0);
+    expect(doctorByRoot.exitCode).toBe(0);
+    expect(parseJson(doctorByRoot).status.map((d: any) => d.code)).toEqual(
+      parseJson(doctorNearest).status.map((d: any) => d.code)
+    );
+
+    // 5. --root does not stamp a mismatched store_id when store.yaml disagrees with registry.
+    await writeStoreMetadataState(storeRoot, { version: 1, id: 'different-id' });
+    const mismatchedRoot = await runCLI(['list', '--root', storeRoot, '--json'], {
+      cwd: callerDir,
+      env,
+    });
+    expect(mismatchedRoot.exitCode).toBe(0);
+    expect(parseJson(mismatchedRoot).root.store_id).toBeUndefined();
+  });
 });

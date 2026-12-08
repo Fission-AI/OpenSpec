@@ -358,6 +358,18 @@ export function findQualifyingRootSync(startPath: string): string | null {
  *    registered Git store (guarded by `isGitRepositoryAtRoot` inside `gitCommonDir`).
  * Never fails root resolution and never spawns git for non-worktree local roots.
  */
+async function matchesCommittedMetadataIfPresent(
+  canonicalRoot: string,
+  candidateId: string
+): Promise<boolean> {
+  try {
+    const metadata = await readOptionalStoreMetadataState(canonicalRoot);
+    return metadata === null || metadata.id === candidateId;
+  } catch {
+    return false;
+  }
+}
+
 async function inferRegisteredStoreIdForPath(
   canonicalRoot: string,
   globalDataDir?: string
@@ -374,7 +386,9 @@ async function inferRegisteredStoreIdForPath(
         FileSystemUtils.canonicalizeExistingPath(getStoreRootForBackend(entry.backend)) ===
         canonicalRoot
       ) {
-        return entry.id;
+        return (await matchesCommittedMetadataIfPresent(canonicalRoot, entry.id))
+          ? entry.id
+          : undefined;
       }
     } catch {
       // Skip missing registered path
@@ -387,7 +401,9 @@ async function inferRegisteredStoreIdForPath(
       for (const entry of entries) {
         const entryRoot = getStoreRootForBackend(entry.backend);
         if ((await gitCommonDir(entryRoot)) === rootCommonDir) {
-          return entry.id;
+          return (await matchesCommittedMetadataIfPresent(canonicalRoot, entry.id))
+            ? entry.id
+            : undefined;
         }
       }
     }
@@ -469,7 +485,14 @@ async function resolveExplicitPathRoot(
   }
 
   const inspection = await inspectOpenSpecRoot(canonicalRoot);
-  if (!inspection.healthy) {
+  // Match nearest-root semantics for legacy OpenSpec roots that have specs/ or
+  // changes/ without an openspec/config.yaml file.
+  const healthyLegacyRoot =
+    hasPlanningShape &&
+    inspection.present === true &&
+    inspection.diagnostics.length > 0 &&
+    inspection.diagnostics.every((d) => d.code === 'openspec_config_missing');
+  if (!inspection.healthy && !healthyLegacyRoot) {
     const problems =
       inspection.diagnostics.map((d) => d.message).join(' ') ||
       'Directory does not contain a healthy openspec/ root.';

@@ -97,15 +97,17 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
     // One selector-flag decision serves the JSON `nextSteps` sentence and the text
     // `Next:` line, so both `--root <path>` and `--store <id>` stay sticky.
     const rootFlag = formatRootSelectorFlag(root);
+    const external = isExternalRoot(root);
     const storeOptions = {
-      ...(root.storeId ? { storeId: root.storeId } : {}),
+      ...(external && root.storeId ? { storeId: root.storeId } : {}),
       ...(rootFlag ? { rootFlag } : {}),
     };
-    const external = isExternalRoot(root);
     // An external root holds planning artifacts only; the project declaring its
-    // store is where implementation edits go (#2013).
-    const implementationRoot =
-      root.declaredFrom ?? (root.storeId ? findDeclaringProjectRoot(root.storeId) : null);
+    // store is where implementation edits go (#2013). When `--root` targets the
+    // caller's own local directory tree (`!external`), keep repo-local scope.
+    const implementationRoot = external
+      ? (root.declaredFrom ?? (root.storeId ? findDeclaringProjectRoot(root.storeId) : null))
+      : null;
     const statusOptions = {
       ...storeOptions,
       ...(external && !root.storeId ? { externalRoot: true } : {}),

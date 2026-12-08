@@ -72,8 +72,8 @@ async function gatherHealth(
 
   // The 3.2 both-shapes wrong turn, structured — including a malformed
   // pointer value, which the resolver is silent about on planning-shaped
-  // roots.
-  if (root.source === 'nearest') {
+  // roots. Checked identically for both nearest and explicit --root.
+  if (root.source === 'nearest' || root.source === 'root') {
     const { hasPlanningShape, pointer } = classifyOpenSpecDir(root.path);
     if (hasPlanningShape && pointer.filePath) {
       if (pointer.value !== undefined) {
