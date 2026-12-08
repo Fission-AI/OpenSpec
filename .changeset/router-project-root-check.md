@@ -2,4 +2,4 @@
 "@fission-ai/openspec": patch
 ---
 
-Fix the `/openspec` router skill to reuse the shared project-root check used by workflow skills, so projects declaring an unregistered or malformed store report the error and fix instead of being treated as uninitialized.
+When a project declares a missing or misconfigured store, `/openspec` now reports the error and how to fix it instead of silently skipping OpenSpec.

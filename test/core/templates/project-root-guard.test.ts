@@ -66,14 +66,8 @@ describe('project root guard', () => {
     }
   });
 
-  // #2363: the router previously carried a separate two-sentence check that
-  // treated any `"root": null` as uninitialized, silently dropping OpenSpec
-  // when a project declared an unregistered or malformed store. It now shares
-  // the project-root check logic, runs it before project-specific routing or
-  // status lookups (not gated on writes, since the router writes nothing
-  // itself), and still lets general help, setup, and troubleshooting questions
-  // answer directly without requiring a project root.
-  it('checks the project root before routing or status lookups in the router while allowing general help (#2363)', () => {
+  // #2363: A missing root must not hide a broken project-declared store.
+  it('checks the router root before project-specific requests but not general help (#2363)', () => {
     const router = getSkillTemplates().find(({ workflowId }) => workflowId === 'router')!;
     const instructions = router.template.instructions;
     const rendered = generateSkillContent(router.template, 'PARITY-BASELINE');
@@ -83,10 +77,10 @@ describe('project root guard', () => {
     expect(instructions).not.toContain('**If this project does not use OpenSpec**');
     expect(ROUTER_PROJECT_ROOT_GUARD).not.toContain('Before the first step that writes anything');
     expect(ROUTER_PROJECT_ROOT_GUARD).toContain(
-      'General questions about how OpenSpec works, setup, or troubleshooting (`references/answers.md`) do not need a project root'
+      'General help, setup, and troubleshooting (`references/answers.md`) do not require a project root'
     );
     expect(ROUTER_PROJECT_ROOT_GUARD).toContain(
-      'For project-specific requests (checking where things stand, deciding whether OpenSpec applies, or picking a workflow skill), confirm the project has a root first'
+      'For project-specific requests, check the root before answering, deciding whether OpenSpec applies, or choosing a workflow'
     );
 
     const guardStart = instructions.indexOf(ROUTER_PROJECT_ROOT_GUARD);
@@ -122,9 +116,7 @@ describe('project root guard', () => {
       expect(guard, label).toContain('`"root": null`');
       // An agent that reads the non-zero exit as a broken CLI is one step from
       // hand-creating `openspec/` instead, which is the failure being guarded.
-      expect(guard, label).toContain(
-        'also exits non-zero, which is that answer rather than a broken CLI'
-      );
+      expect(guard, label).toContain('Read the JSON even if the command exits non-zero');
     }
   });
 
@@ -140,7 +132,7 @@ describe('project root guard', () => {
       expect(guard, label).toContain('starts with `Declared in`');
       expect(guard, label).toContain('`Invalid store declaration in`');
       expect(guard, label).toContain('`openspec/config.yaml` (or `config.yml`)');
-      expect(guard, label).toContain('Do not treat it as uninitialized and skip the branches below');
+      expect(guard, label).toContain('Do not follow the branches below');
       expect(guard, label).toContain("show the user that error's `message` and `fix`");
       expect(guard.indexOf('starts with `Declared in`'), label).toBeLessThan(
         guard.indexOf('**Auto-selected**')
