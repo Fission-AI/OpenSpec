@@ -712,9 +712,16 @@ describe('store command', { timeout: 30_000 }, () => {
 
   it('detects disappeared store metadata (empty .openspec-store/ dir and Git-removed store.yaml)', async () => {
     const storeRoot = mkdir('committed-store');
+    const gitEnv = {
+      ...env,
+      GIT_AUTHOR_NAME: 'Test',
+      GIT_AUTHOR_EMAIL: 'test@example.com',
+      GIT_COMMITTER_NAME: 'Test',
+      GIT_COMMITTER_EMAIL: 'test@example.com',
+    };
     const setup = await runCLI(
       ['store', 'setup', 'committed-store', '--path', storeRoot, '--json'],
-      { cwd: tempDir, env }
+      { cwd: tempDir, env: gitEnv }
     );
     expect(setup.exitCode).toBe(0);
 
