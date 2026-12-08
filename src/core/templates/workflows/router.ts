@@ -6,6 +6,7 @@
  * its `references/` files.
  */
 import type { SkillTemplate } from '../types.js';
+import { PROJECT_ROOT_GUARD } from './project-root.js';
 
 export const ROUTER_SKILL_NAME = 'openspec';
 
@@ -112,9 +113,7 @@ When the user asks for work, find the row that matches, then use that skill and 
 
 For requests with several steps, such as "implement this change, then archive it", run them in order, one skill at a time. Follow each skill's instructions and finish it before starting the next. Stop if a skill needs user input or is unavailable, and explain what remains. If you know a later skill is unavailable, mention it before starting.
 
-**If this project does not use OpenSpec**
-
-If you picked this skill yourself and \`openspec list --json\` reports \`"root": null\`, set OpenSpec aside and answer the request normally. If the user asked for OpenSpec, offer to set it up with \`openspec init\`.`,
+${PROJECT_ROOT_GUARD}`,
     references: {
       'answers.md': ANSWERS,
       'where-things-stand.md': WHERE_THINGS_STAND,

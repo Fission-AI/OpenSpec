@@ -542,7 +542,28 @@ describe('resolveOpenSpecRoot', () => {
         globalDataDir,
       }).catch((caught: unknown) => caught);
       expect(stale).toBeInstanceOf(RootSelectionError);
+      expect((stale as RootSelectionError).diagnostic.code).toBe('no_registered_stores');
       expect(namedByGuard((stale as RootSelectionError).message)).toBe(false);
+
+      // Same edge case with other stores registered: both a project's missing
+      // declared store and a stale global defaultStore in an unrelated repo
+      // report `unknown_store`, and only the declared store matches the guard.
+      await registerStore('other-store');
+      const declaredUnknown = await resolveOpenSpecRoot({
+        startPath: failures[0],
+        globalDataDir,
+      }).catch((caught: unknown) => caught);
+      expect(declaredUnknown).toBeInstanceOf(RootSelectionError);
+      expect((declaredUnknown as RootSelectionError).diagnostic.code).toBe('unknown_store');
+      expect(namedByGuard((declaredUnknown as RootSelectionError).message)).toBe(true);
+
+      const staleUnknown = await resolveOpenSpecRoot({
+        startPath: mkdir('guard-unrelated-repo-with-stores'),
+        globalDataDir,
+      }).catch((caught: unknown) => caught);
+      expect(staleUnknown).toBeInstanceOf(RootSelectionError);
+      expect((staleUnknown as RootSelectionError).diagnostic.code).toBe('unknown_store');
+      expect(namedByGuard((staleUnknown as RootSelectionError).message)).toBe(false);
     });
   });
 

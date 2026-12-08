@@ -10,17 +10,19 @@ import {
 } from '../../../src/core/shared/skill-generation.js';
 
 /**
- * Regression coverage for #1645.
+ * Regression coverage for #1645 and #2363.
  *
  * Skills and commands are installed once per machine and offered in every
  * repository, including ones that never ran `openspec init`. Nothing in the
  * CLI stops the workflow there - `openspec new change` falls back to an
  * implicit root and creates `openspec/` wherever the agent is standing - so
- * the guard has to live in the instructions themselves, in every workflow.
+ * the guard has to live in the instructions themselves, in every workflow and
+ * in the router skill.
  */
 /**
- * The router writes nothing itself: it hands every write to a workflow skill,
- * which carries the guard, so it has a one-line check of its own instead.
+ * Workflow skills (all deployed skills except the router) also carry
+ * `STORE_SELECTION_GUIDANCE`, so the placement assertion relative to store
+ * guidance applies to them rather than the router.
  */
 const workflowSkills = () => getSkillTemplates().filter(({ workflowId }) => workflowId !== 'router');
 
@@ -33,10 +35,10 @@ describe('project root guard', () => {
     return PROJECT_ROOT_GUARD.slice(start, next === -1 ? undefined : next);
   }
 
-  // Both surfaces, rendered exactly as they ship.
+  // Both surfaces, rendered exactly as they ship (including the router skill).
   function renderedBodies(): Array<[string, string]> {
     return [
-      ...workflowSkills().map(
+      ...getSkillTemplates().map(
         ({ template, dirName }): [string, string] => [
           `skill ${dirName}`,
           generateSkillContent(template, 'PARITY-BASELINE'),
@@ -48,16 +50,24 @@ describe('project root guard', () => {
     ];
   }
 
-  it('warns about an uninitialized project in every deployed skill', () => {
-    for (const { template, dirName } of workflowSkills()) {
+  it('warns about an uninitialized project in every deployed skill including the router', () => {
+    for (const { template, dirName } of getSkillTemplates()) {
       const content = generateSkillContent(template, 'PARITY-BASELINE');
       expect(content, dirName).toContain(PROJECT_ROOT_GUARD);
     }
   });
 
-  it('has the router check for a root before it treats a request as OpenSpec work', () => {
+  // #2363: the router previously carried a separate two-sentence check that
+  // treated any `"root": null` as uninitialized, silently dropping OpenSpec
+  // when a project declared an unregistered or malformed store. Reusing
+  // PROJECT_ROOT_GUARD keeps the router and workflow skills consistent.
+  it('reuses the shared project-root guard in the router instead of a separate root check (#2363)', () => {
     const router = getSkillTemplates().find(({ workflowId }) => workflowId === 'router')!;
-    expect(router.template.instructions).toContain('`openspec list --json` reports `"root": null`');
+    const rendered = generateSkillContent(router.template, 'PARITY-BASELINE');
+
+    expect(router.template.instructions).toContain(PROJECT_ROOT_GUARD);
+    expect(rendered).toContain(PROJECT_ROOT_GUARD);
+    expect(router.template.instructions).not.toContain('**If this project does not use OpenSpec**');
   });
 
   it('warns about an uninitialized project in every deployed opsx command', () => {
@@ -94,13 +104,24 @@ describe('project root guard', () => {
   // prefix pinned in test/core/root-selection.test.ts tells them apart. Treating
   // that project as uninitialized would silently drop OpenSpec, or offer
   // `openspec init`, in a project that is already set up.
-  it('does not mistake an unregistered declared store for an uninitialized project', () => {
+  it('does not mistake an unregistered or malformed declared store for an uninitialized project', () => {
     expect(PROJECT_ROOT_GUARD).toContain('starts with `Declared in`');
+    expect(PROJECT_ROOT_GUARD).toContain('`Invalid store declaration in`');
+    expect(PROJECT_ROOT_GUARD).toContain('`openspec/config.yaml` (or `config.yml`)');
     expect(PROJECT_ROOT_GUARD).toContain('Do not treat it as uninitialized and skip the branches below');
     expect(PROJECT_ROOT_GUARD).toContain("show the user that error's `message` and `fix`");
     expect(PROJECT_ROOT_GUARD.indexOf('starts with `Declared in`')).toBeLessThan(
       PROJECT_ROOT_GUARD.indexOf('**Auto-selected**')
     );
+    expect(PROJECT_ROOT_GUARD.indexOf('starts with `Declared in`')).toBeLessThan(
+      PROJECT_ROOT_GUARD.indexOf('**Explicit OpenSpec request**')
+    );
+    // Do not classify by status code alone: a stale global defaultStore in an
+    // unrelated repo produces `no_registered_stores` or `unknown_store` too,
+    // without the project-declaration message prefixes.
+    expect(PROJECT_ROOT_GUARD).not.toContain('no_openspec_root');
+    expect(PROJECT_ROOT_GUARD).not.toContain('no_registered_stores');
+    expect(PROJECT_ROOT_GUARD).not.toContain('unknown_store');
   });
 
   // #1645 asks for the workflow to get out of the way, not to interrogate the
@@ -184,7 +205,19 @@ describe('project root guard', () => {
   // where it lives: directly under the store-selection guidance, in the
   // header every workflow reads before it starts.
   it('sits directly under the store-selection guidance', () => {
-    for (const [label, body] of renderedBodies()) {
+    const workflowBodies: Array<[string, string]> = [
+      ...workflowSkills().map(
+        ({ template, dirName }): [string, string] => [
+          `skill ${dirName}`,
+          generateSkillContent(template, 'PARITY-BASELINE'),
+        ]
+      ),
+      ...getCommandContents().map(
+        (entry): [string, string] => [`command ${entry.id}`, entry.body]
+      ),
+    ];
+
+    for (const [label, body] of workflowBodies) {
       const storeStart = body.indexOf(STORE_SELECTION_GUIDANCE);
       expect(storeStart, label).toBeGreaterThanOrEqual(0);
       expect(body.indexOf(PROJECT_ROOT_GUARD), label).toBe(

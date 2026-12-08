@@ -102,7 +102,7 @@ const EXPECTED_GENERATED_SKILL_CONTENT_HASHES: Record<string, string> = {
   'openspec-onboard': '89fe179bc5be74d995cf34589d91b7e43431975e9e379d10d1f671620e2d9a23',
   'openspec-propose': '53373cf349b710ab7cb4058e881b5e6a50557cd13e298c0f6e6b270d36395887',
   'openspec-update-change': 'd5d753faa9aca61dc9bdc23e3f27848cfef2b0e86a225a9306459f2c220fcfce',
-  'openspec': '455e3d11bb141758b7de4866d32358db1a2759f8b6d47aba4fc660d3c7e94a79',
+  'openspec': 'cd91d82edb88c36d70bc9e2c2a53a856c6dc52d6872b196be8712282ac6fa1f0',
 };
 
 // Intentionally excludes getFeedbackSkillTemplate: this list only models templates
