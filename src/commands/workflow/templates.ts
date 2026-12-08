@@ -12,6 +12,7 @@ import {
   ArtifactGraph,
 } from '../../core/artifact-graph/index.js';
 import { FileSystemUtils } from '../../utils/file-system.js';
+import { resolveRootForCommand } from '../../core/root-selection.js';
 import { validateSchemaExists, DEFAULT_SCHEMA } from './shared.js';
 
 // -----------------------------------------------------------------------------
@@ -20,6 +21,9 @@ import { validateSchemaExists, DEFAULT_SCHEMA } from './shared.js';
 
 export interface TemplatesOptions {
   schema?: string;
+  root?: string;
+  store?: string;
+  storePath?: string;
   json?: boolean;
 }
 
@@ -34,6 +38,14 @@ export interface TemplateInfo {
 // -----------------------------------------------------------------------------
 
 export async function templatesCommand(options: TemplatesOptions): Promise<void> {
+  const root = await resolveRootForCommand(options, {
+    json: options.json,
+    failurePayload: { root: null },
+  });
+  if (!root) {
+    return;
+  }
+
   let spinner: Ora | undefined;
   if (!options.json) {
     const { default: ora } = await import('ora');
@@ -41,7 +53,7 @@ export async function templatesCommand(options: TemplatesOptions): Promise<void>
   }
 
   try {
-    const projectRoot = process.cwd();
+    const projectRoot = root.path;
     const schemaName = validateSchemaExists(options.schema ?? DEFAULT_SCHEMA, projectRoot);
     const schema = resolveSchema(schemaName, projectRoot);
     const graph = ArtifactGraph.fromSchema(schema);

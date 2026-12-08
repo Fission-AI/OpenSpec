@@ -14,6 +14,7 @@ import { resolveRootForCommand } from '../../core/root-selection.js';
 
 export interface SchemasOptions {
   json?: boolean;
+  root?: string;
   store?: string;
   storePath?: string;
 }

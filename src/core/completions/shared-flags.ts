@@ -26,6 +26,12 @@ export const COMMON_FLAGS = {
     takesValue: true,
     values: ['change', 'spec'],
   } as FlagDefinition,
+  root: {
+    name: 'root',
+    description: 'Directory containing openspec/ to use as the OpenSpec root',
+    takesValue: true,
+    completionType: 'path',
+  } as FlagDefinition,
   store: {
     name: 'store',
     description:

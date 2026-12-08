@@ -155,6 +155,7 @@ function writeCodeWorkspace(
 }
 
 export interface ContextOptions {
+  root?: string;
   store?: string;
   storePath?: string;
   json?: boolean;
@@ -165,7 +166,7 @@ export interface ContextOptions {
 export async function contextCommand(options: ContextOptions): Promise<void> {
   try {
     const root = await resolveRootForCommand(
-      { store: options.store, storePath: options.storePath },
+      { root: options.root, store: options.store, storePath: options.storePath },
       { json: options.json, failurePayload: FAILURE_PAYLOAD, allowImplicitRoot: false }
     );
     if (!root) {

@@ -210,6 +210,7 @@ describe('command completion registry', () => {
       'goal',
       'schema',
       'json',
+      'root',
       'store',
     ]);
 
@@ -237,6 +238,40 @@ describe('command completion registry', () => {
       expect(store?.description).toContain('OpenSpec root');
       expect(entry?.flags.map((flag) => flag.name)).not.toContain('store-path');
     }
+  });
+
+  it('advertises --root with one description on every root-aware command', () => {
+    const expected = COMMON_FLAGS.root.description;
+    const seen: string[] = [];
+
+    function walk(cmd: Command, parentPath: string): void {
+      for (const child of cmd.commands) {
+        const commandPath = parentPath ? `${parentPath} ${child.name()}` : child.name();
+        const rootOption = child.options.find((option) => option.long === '--root');
+        if (rootOption) {
+          seen.push(commandPath);
+          expect(rootOption.description, `${commandPath} --root description`).toBe(expected);
+        }
+        walk(child, commandPath);
+      }
+    }
+
+    walk(program, '');
+    expect(seen.sort()).toEqual([
+      'archive',
+      'context',
+      'doctor',
+      'instructions',
+      'lifecycle actions',
+      'list',
+      'new change',
+      'schemas',
+      'show',
+      'status',
+      'templates',
+      'validate',
+      'view',
+    ]);
   });
 
   it('tracks store commands and aliases', () => {

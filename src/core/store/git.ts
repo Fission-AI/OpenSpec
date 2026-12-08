@@ -3,6 +3,7 @@ import * as nodeFs from 'node:fs';
 import * as path from 'node:path';
 import { promisify } from 'node:util';
 
+import { FileSystemUtils } from '../../utils/file-system.js';
 import { StoreError } from './errors.js';
 
 const fs = nodeFs.promises;
@@ -41,15 +42,17 @@ function execFileAsync(
   args: string[],
   options: { cwd?: string; env?: NodeJS.ProcessEnv } = {}
 ): Promise<{ stdout: string; stderr: string }> {
-  return rawExecFileAsync(file, args, { ...GIT_EXEC_OPTIONS, ...options });
+  const env = options.env ?? envWithoutGitRepoLocation();
+  return rawExecFileAsync(file, args, { ...GIT_EXEC_OPTIONS, ...options, env });
 }
 
 /** Same as execFileAsync, for commands that modify the user's repository. */
 function execGitWrite(
   args: string[],
-  options: { cwd?: string } = {}
+  options: { cwd?: string; env?: NodeJS.ProcessEnv } = {}
 ): Promise<{ stdout: string; stderr: string }> {
-  return rawExecFileAsync('git', args, { ...GIT_WRITE_EXEC_OPTIONS, ...options });
+  const env = options.env ?? envWithoutGitRepoLocation();
+  return rawExecFileAsync('git', args, { ...GIT_WRITE_EXEC_OPTIONS, ...options, env });
 }
 
 /**
@@ -340,4 +343,27 @@ export async function gitDirectoryHasTrackedFiles(
 ): Promise<boolean | null> {
   const stdout = await gitProbe(storeRoot, ['ls-files', '--', relativeDir]);
   return stdout === null ? null : stdout.trim().length > 0;
+}
+
+export async function gitCommonDir(repoDir: string): Promise<string | null> {
+  if (!(await isGitRepositoryAtRoot(repoDir))) {
+    return null;
+  }
+  const stdout = await gitProbe(repoDir, ['rev-parse', '--git-common-dir']);
+  const raw = stdout?.trim();
+  if (!raw) return null;
+  const resolved = path.isAbsolute(raw) ? raw : path.resolve(repoDir, raw);
+  try {
+    return FileSystemUtils.canonicalizeExistingPath(resolved);
+  } catch {
+    return resolved;
+  }
+}
+
+export async function gitIsLinkedWorktree(repoRoot: string): Promise<boolean> {
+  try {
+    return (await fs.stat(path.join(repoRoot, '.git'))).isFile();
+  } catch {
+    return false;
+  }
 }

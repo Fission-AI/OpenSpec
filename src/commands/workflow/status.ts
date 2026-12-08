@@ -8,12 +8,13 @@ import type { Ora } from 'ora';
 import chalk from 'chalk';
 import { getChangeDir } from '../../core/planning-home.js';
 import {
+  findDeclaringProjectRoot,
+  formatRootSelectorFlag,
+  isExternalRoot,
   resolveRootForCommand,
   toPlanningHome,
   toRootOutput,
   withStoreFlag,
-  isStoreSelectedRoot,
-  findDeclaringProjectRoot,
 } from '../../core/root-selection.js';
 import {
   loadChangeContext,
@@ -43,6 +44,7 @@ export interface StatusOptions {
   change?: string;
   all?: boolean;
   schema?: string;
+  root?: string;
   store?: string;
   storePath?: string;
   json?: boolean;
@@ -92,18 +94,23 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
     const rootOutput = toRootOutput(root);
     const newChangeHint = withStoreFlag(root, 'openspec new change <name>');
 
-    // One store-flag decision serves the JSON `nextSteps` sentence and the text
-    // `Next:` line, so a store-selected root can never carry `--store` in one
-    // and drop it from the other.
-    const storeOptions = isStoreSelectedRoot(root) ? { storeId: root.storeId } : {};
-    // A store holds planning artifacts only; the project declaring it is
-    // where implementation edits go (#2013).
-    const implementationRoot = isStoreSelectedRoot(root)
-      ? findDeclaringProjectRoot(root.storeId)
-      : null;
-    const statusOptions = implementationRoot
-      ? { ...storeOptions, implementationRoot }
-      : storeOptions;
+    // One selector-flag decision serves the JSON `nextSteps` sentence and the text
+    // `Next:` line, so both `--root <path>` and `--store <id>` stay sticky.
+    const rootFlag = formatRootSelectorFlag(root);
+    const storeOptions = {
+      ...(root.storeId ? { storeId: root.storeId } : {}),
+      ...(rootFlag ? { rootFlag } : {}),
+    };
+    const external = isExternalRoot(root);
+    // An external root holds planning artifacts only; the project declaring its
+    // store is where implementation edits go (#2013).
+    const implementationRoot =
+      root.declaredFrom ?? (root.storeId ? findDeclaringProjectRoot(root.storeId) : null);
+    const statusOptions = {
+      ...storeOptions,
+      ...(external && !root.storeId ? { externalRoot: true } : {}),
+      ...(implementationRoot ? { implementationRoot } : {}),
+    };
 
     // Single definition of "load one change's status" so the batch and
     // single-change payloads can never drift apart.
@@ -246,6 +253,8 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
 export interface PrintStatusTextOptions {
   /** Selected store id, so the printed command carries `--store`. */
   storeId?: string;
+  /** Explicit CLI root selector flag (`--root <path>` or `--store <id>`). */
+  rootFlag?: string;
 }
 
 export function printStatusText(status: ChangeStatus, options: PrintStatusTextOptions = {}): void {
@@ -292,6 +301,7 @@ export function printStatusText(status: ChangeStatus, options: PrintStatusTextOp
     artifactStatuses: status.artifacts,
     allArtifactsComplete: status.isPlanningComplete,
     ...(options.storeId ? { storeId: options.storeId } : {}),
+    ...(options.rootFlag !== undefined ? { rootFlag: options.rootFlag } : {}),
   });
 
   if (status.isPlanningComplete || nextStep) {

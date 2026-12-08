@@ -865,4 +865,124 @@ describe('resolveOpenSpecRoot', () => {
     );
   });
 
+  describe('--root, .git boundary guard, and structured resolution metadata (#2364)', () => {
+    it('stops upward root discovery at a .git file boundary (nested tool worktree)', async () => {
+      const parentRepo = mkdir('parent-repo');
+      createOpenSpecRoot(parentRepo);
+      const nestedWorktree = mkdir('parent-repo/.claude/worktrees/feature-a');
+      fs.writeFileSync(path.join(nestedWorktree, '.git'), 'gitdir: ../../.git/worktrees/feature-a\n');
+      const nestedSubdir = mkdir('parent-repo/.claude/worktrees/feature-a/src/app');
+
+      const error = await expectRootSelectionError(
+        resolveOpenSpecRoot({
+          startPath: nestedSubdir,
+          allowImplicitRoot: false,
+          globalDataDir,
+        }),
+        'no_openspec_root'
+      );
+      expect(error.resolution).toEqual({ state: 'unconfigured', origin: 'none' });
+    });
+
+    it('still resolves a repo root openspec/ when .git is at the same directory', async () => {
+      const repo = mkdir('monorepo');
+      fs.mkdirSync(path.join(repo, '.git'));
+      createOpenSpecRoot(repo);
+      const nestedPkg = mkdir('monorepo/packages/web/src');
+
+      const root = await resolveOpenSpecRoot({ startPath: nestedPkg, globalDataDir });
+      expect(root.source).toBe('nearest');
+      expect(root.path).toBe(repo);
+    });
+
+    it('resolves an unregistered directory directly via --root without spawning git', async () => {
+      const externalRoot = mkdir('standalone-plans');
+      createOpenSpecRoot(externalRoot);
+
+      const root = await resolveOpenSpecRoot({ root: externalRoot, globalDataDir });
+      expect(root.source).toBe('root');
+      expect(root.path).toBe(externalRoot);
+      expect(root.storeId).toBeUndefined();
+    });
+
+    it('fails closed on --root errors without silently redirecting config-only pointer repos', async () => {
+      const storeRoot = await registerStore('team-plans');
+      const pointerRepo = mkdir('pointer-app');
+      fs.mkdirSync(path.join(pointerRepo, 'openspec'), { recursive: true });
+      fs.writeFileSync(path.join(pointerRepo, 'openspec', 'config.yaml'), 'store: team-plans\n');
+
+      const pointerErr = await expectRootSelectionError(
+        resolveOpenSpecRoot({ root: pointerRepo, globalDataDir }),
+        'root_is_store_pointer'
+      );
+      expect(pointerErr.resolution).toEqual({ state: 'broken', origin: 'root' });
+      expect(pointerErr.diagnostic.fix).toContain('--store team-plans');
+
+      const conflictErr = await expectRootSelectionError(
+        resolveOpenSpecRoot({ root: storeRoot, store: 'team-plans', globalDataDir }),
+        'conflicting_root_selectors'
+      );
+      expect(conflictErr.resolution).toEqual({ state: 'broken', origin: 'root' });
+
+      const missingErr = await expectRootSelectionError(
+        resolveOpenSpecRoot({ root: path.join(tempDir, 'does-not-exist'), globalDataDir }),
+        'root_not_found'
+      );
+      expect(missingErr.resolution).toEqual({ state: 'broken', origin: 'root' });
+
+      const emptyDir = mkdir('not-openspec');
+      const unhealthyErr = await expectRootSelectionError(
+        resolveOpenSpecRoot({ root: emptyDir, globalDataDir }),
+        'unhealthy_openspec_root'
+      );
+      expect(unhealthyErr.resolution).toEqual({ state: 'broken', origin: 'root' });
+    });
+
+    it('distinguishes unconfigured, declared, global_default, and store failures (#2364)', async () => {
+      const bareRepo = mkdir('bare-repo');
+
+      // Unconfigured project with no stores
+      const unconfigured = await expectRootSelectionError(
+        resolveOpenSpecRoot({ startPath: bareRepo, allowImplicitRoot: false, globalDataDir }),
+        'no_openspec_root'
+      );
+      expect(unconfigured.resolution).toEqual({ state: 'unconfigured', origin: 'none' });
+
+      // Broken project pointer when no stores are registered -> broken + declared
+      const declaredRepo = mkdir('declared-repo');
+      fs.mkdirSync(path.join(declaredRepo, 'openspec'), { recursive: true });
+      fs.writeFileSync(path.join(declaredRepo, 'openspec', 'config.yaml'), 'store: missing-team\n');
+      const declaredErr = await expectRootSelectionError(
+        resolveOpenSpecRoot({ startPath: declaredRepo, allowImplicitRoot: false, globalDataDir }),
+        'no_registered_stores'
+      );
+      expect(declaredErr.resolution).toEqual({ state: 'broken', origin: 'declared' });
+
+      // Malformed project pointer -> broken + declared
+      const malformedRepo = mkdir('malformed-repo');
+      fs.mkdirSync(path.join(malformedRepo, 'openspec'), { recursive: true });
+      fs.writeFileSync(path.join(malformedRepo, 'openspec', 'config.yaml'), 'store: [1, 2]\n');
+      const malformedErr = await expectRootSelectionError(
+        resolveOpenSpecRoot({ startPath: malformedRepo, allowImplicitRoot: false, globalDataDir }),
+        'invalid_store_pointer'
+      );
+      expect(malformedErr.resolution).toEqual({ state: 'broken', origin: 'declared' });
+
+      // Broken global defaultStore in an unrelated repo -> broken + global_default
+      setDefaultStore('stale-default');
+      const defaultErr = await expectRootSelectionError(
+        resolveOpenSpecRoot({ startPath: bareRepo, allowImplicitRoot: false, globalDataDir }),
+        'no_registered_stores'
+      );
+      expect(defaultErr.resolution).toEqual({ state: 'broken', origin: 'global_default' });
+
+      // Explicit --store failure -> broken + store
+      const explicitStoreErr = await expectRootSelectionError(
+        resolveOpenSpecRoot({ store: 'missing-explicit', globalDataDir }),
+        'no_registered_stores'
+      );
+      expect(explicitStoreErr.resolution).toEqual({ state: 'broken', origin: 'store' });
+    });
+  });
+
 });

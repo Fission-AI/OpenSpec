@@ -8,12 +8,13 @@ import { VALIDATION_MESSAGES } from './validation/constants.js';
 import chalk from 'chalk';
 import {
   emitStoreRootBanner,
+  isNonLocalRoot,
   isRootSelectionError,
   resolveOpenSpecRoot,
   toRootOutput,
   withStoreFlag,
   type ResolvedOpenSpecRoot,
-  isStoreSelectedRoot,
+  type RootResolutionFailure,
 } from './root-selection.js';
 import {
   findSpecUpdates,
@@ -188,6 +189,7 @@ export interface ArchiveOptions {
   noValidate?: boolean;
   validate?: boolean;
   json?: boolean;
+  root?: string;
   store?: string;
   storePath?: string;
 }
@@ -1300,12 +1302,13 @@ export class ArchiveCommand {
     let root: ResolvedOpenSpecRoot;
     try {
       root = await resolveOpenSpecRoot({
+        ...(options.root !== undefined ? { root: options.root } : {}),
         ...(options.store !== undefined ? { store: options.store } : {}),
         ...(options.storePath !== undefined ? { storePath: options.storePath } : {}),
       });
     } catch (error) {
       if (json && isRootSelectionError(error)) {
-        this.printJsonFailure(undefined, toArchiveDiagnostic(error));
+        this.printJsonFailure(undefined, toArchiveDiagnostic(error), error.resolution);
         return;
       }
       throw error;
@@ -1328,12 +1331,17 @@ export class ArchiveCommand {
     await this.run(changeName, options, root, false);
   }
 
-  private printJsonFailure(root: ResolvedOpenSpecRoot | undefined, diagnostic: ArchiveDiagnostic): void {
+  private printJsonFailure(
+    root: ResolvedOpenSpecRoot | undefined,
+    diagnostic: ArchiveDiagnostic,
+    resolution?: RootResolutionFailure
+  ): void {
     console.log(
       JSON.stringify(
         {
           archive: null,
           ...(root ? { root: toRootOutput(root) } : {}),
+          ...(resolution ? { resolution } : {}),
           status: [diagnostic],
         },
         null,
@@ -2032,8 +2040,8 @@ export class ArchiveCommand {
                 }
                 mutationAttempts.add(p.update.target);
               },
-              // Cross-root paths must be absolute when a store is selected.
-              ...(isStoreSelectedRoot(root) ? { displayPath: p.update.target } : {}),
+              // Cross-root paths must be absolute when a store or --root is selected.
+              ...(isNonLocalRoot(root) ? { displayPath: p.update.target } : {}),
             });
             wroteAny = true;
             writeTotals.added += added;
@@ -2086,7 +2094,7 @@ export class ArchiveCommand {
                     );
                   }
                 },
-                ...(isStoreSelectedRoot(root) ? { displayPath: p.update.target } : {}),
+                ...(isNonLocalRoot(root) ? { displayPath: p.update.target } : {}),
               }
             );
             if (!retired) continue;
@@ -2135,7 +2143,7 @@ export class ArchiveCommand {
               !relativeToRoot.startsWith('..') &&
               !path.isAbsolute(relativeToRoot);
             const deletedPath =
-              isStoreSelectedRoot(root) || !insideRoot
+              isNonLocalRoot(root) || !insideRoot
                 ? unlinkedPath
                 : relativeToRoot.split(path.sep).join('/');
             // A command is offered only when pasting it where archive was run
