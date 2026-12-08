@@ -8,14 +8,13 @@ import type { Ora } from 'ora';
 import chalk from 'chalk';
 import { getChangeDir } from '../../core/planning-home.js';
 import {
+  findDeclaringProjectRoot,
   formatRootSelectorFlag,
   isExternalRoot,
   resolveRootForCommand,
   toPlanningHome,
   toRootOutput,
   withStoreFlag,
-  isStoreSelectedRoot,
-  findDeclaringProjectRoot,
 } from '../../core/root-selection.js';
 import {
   loadChangeContext,

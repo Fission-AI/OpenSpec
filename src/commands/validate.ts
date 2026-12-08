@@ -9,11 +9,11 @@ import { Validator } from '../core/validation/validator.js';
 import type { ValidationIssue } from '../core/validation/types.js';
 import { VALIDATION_MESSAGES } from '../core/validation/constants.js';
 import {
+  isNonLocalRoot,
   resolveRootForCommand,
   toRootOutput,
   withStoreFlag,
   type ResolvedOpenSpecRoot,
-  isStoreSelectedRoot,
 } from '../core/root-selection.js';
 import { canRenderSpinner, isInteractive, resolveNoInteractive } from '../utils/interactive.js';
 import { getSpecIds } from '../utils/item-discovery.js';
@@ -293,7 +293,7 @@ export class ValidateCommand {
       }
       console.error(`Ambiguous item '${itemName}' matches both a change and a spec.`);
       // The noun-form commands are cwd-based and cannot reach a selected store or --root.
-      if (isStoreSelectedRoot(root) || root.source === 'root') {
+      if (isNonLocalRoot(root)) {
         console.error('Pass --type change|spec.');
       } else {
         console.error('Pass --type change|spec, or use: openspec change validate / openspec spec validate');

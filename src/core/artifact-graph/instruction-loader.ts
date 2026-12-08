@@ -568,13 +568,7 @@ export function formatChangeStatus(
             },
           }
         : options.externalRoot
-          ? {
-              externalRoot: {
-                ...(options.implementationRoot
-                  ? { implementationRoot: options.implementationRoot }
-                  : {}),
-              },
-            }
+          ? { externalRoot: true }
           : {}),
     }),
     artifacts: artifactStatuses,

@@ -17,7 +17,6 @@ import { isKebabId } from './id.js';
 import { resolveConfigFilePath, topLevelLifecyclePairs } from './project-config.js';
 import {
   findDeclaringProjectRoot,
-  isStoreSelectedRoot,
   withStoreFlag,
   type ResolvedOpenSpecRoot,
 } from './root-selection.js';

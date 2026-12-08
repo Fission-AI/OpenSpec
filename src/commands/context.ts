@@ -160,11 +160,6 @@ function writeCodeWorkspace(
 
 function printHumanDiscovery(discovery: PlanningContextDiscovery): void {
   console.log(`Available planning context from ${discovery.cwd}`);
-  if (discovery.gitRoot) {
-    const wtLabel = discovery.isGitWorktree ? ' (worktree)' : '';
-    const branchLabel = discovery.gitBranch ? ` [${discovery.gitBranch}]` : '';
-    console.log(`Workspace repo: ${discovery.gitRoot}${wtLabel}${branchLabel}`);
-  }
   if (discovery.defaultLocation) {
     console.log(
       `Default location: ${discovery.defaultLocation.id} (${discovery.defaultLocation.reason})`
@@ -180,8 +175,6 @@ function printHumanDiscovery(discovery: PlanningContextDiscovery): void {
       const flags: string[] = [loc.kind];
       if (loc.isCurrentRepo) flags.push('current repo');
       if (loc.isDeclaredByCurrentRepo) flags.push('declared');
-      if (loc.isReferenced) flags.push('referenced');
-      if (loc.originMatch) flags.push('origin match');
       if (!loc.accessible) flags.push('inaccessible');
       else if (!loc.writable) flags.push('read-only');
       if (!loc.healthy && loc.accessible) flags.push('unhealthy');
@@ -190,14 +183,15 @@ function printHumanDiscovery(discovery: PlanningContextDiscovery): void {
       if (loc.changes.length > 0) {
         console.log('  Active changes:');
         for (const change of loc.changes) {
-          const branchInfo = change.isWorktree && change.branch ? ` [${change.branch}]` : '';
-          const pathInfo = change.isWorktree ? ` (${change.rootPath})` : '';
-          console.log(`    - ${change.name} (${change.status})${branchInfo}${pathInfo}`);
+          const suffix = change.isWorktree
+            ? `${change.branch ? ` [${change.branch}]` : ''} (${change.rootPath})`
+            : '';
+          console.log(`    - ${change.name} (${change.status})${suffix}`);
         }
       }
 
       if (loc.specs.length > 0) {
-        console.log(`  Specs (${loc.specs.length}${loc.specsTruncated ? '+' : ''}):`);
+        console.log(`  Specs (${loc.specs.length}):`);
         for (const spec of loc.specs) {
           console.log(`    - ${spec.id}${spec.summary ? `: ${spec.summary}` : ''}`);
         }
@@ -206,17 +200,14 @@ function printHumanDiscovery(discovery: PlanningContextDiscovery): void {
       if (loc.worktrees.length > 0) {
         console.log('  Git worktrees:');
         for (const wt of loc.worktrees) {
-          const branchInfo = wt.branch ? ` [${wt.branch}]` : '';
-          const dirtyInfo = wt.isDirty ? ' (uncommitted changes)' : '';
-          console.log(`    - ${wt.path}${branchInfo}${dirtyInfo}`);
+          console.log(`    - ${wt.path}${wt.branch ? ` [${wt.branch}]` : ''}`);
         }
       }
 
       for (const diag of loc.diagnostics) {
-        console.log(`  ${diag.severity === 'error' ? 'Error' : diag.severity === 'warning' ? 'Warning' : 'Note'}: ${diag.message}`);
-        if (diag.fix) {
-          console.log(`    Fix: ${diag.fix}`);
-        }
+        const level = diag.severity === 'error' ? 'Error' : diag.severity === 'warning' ? 'Warning' : 'Note';
+        console.log(`  ${level}: ${diag.message}`);
+        if (diag.fix) console.log(`    Fix: ${diag.fix}`);
       }
     }
   }
@@ -225,9 +216,7 @@ function printHumanDiscovery(discovery: PlanningContextDiscovery): void {
     console.log('');
     for (const diag of discovery.diagnostics) {
       console.log(`${diag.severity === 'error' ? 'Error' : 'Warning'}: ${diag.message}`);
-      if (diag.fix) {
-        console.log(`  Fix: ${diag.fix}`);
-      }
+      if (diag.fix) console.log(`  Fix: ${diag.fix}`);
     }
   }
 }

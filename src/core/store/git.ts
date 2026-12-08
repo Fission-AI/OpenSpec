@@ -345,27 +345,10 @@ export async function gitDirectoryHasTrackedFiles(
   return stdout === null ? null : stdout.trim().length > 0;
 }
 
-export async function gitCurrentBranch(repoDir: string): Promise<string | null> {
-  const stdout = await gitProbe(repoDir, ['symbolic-ref', '--short', 'HEAD']);
-  const branch = stdout?.trim();
-  return branch ? branch : null;
-}
-
 export async function gitHeadCommit(repoDir: string): Promise<string | null> {
   const stdout = await gitProbe(repoDir, ['rev-parse', '--verify', '--quiet', 'HEAD']);
   const sha = stdout?.trim();
   return sha ? sha : null;
-}
-
-export async function gitTopLevel(dir: string): Promise<string | null> {
-  const stdout = await gitProbe(dir, ['rev-parse', '--show-toplevel']);
-  const top = stdout?.trim();
-  if (!top) return null;
-  try {
-    return FileSystemUtils.canonicalizeExistingPath(top);
-  } catch {
-    return path.resolve(top);
-  }
 }
 
 export async function gitCommonDir(repoDir: string): Promise<string | null> {
@@ -382,8 +365,7 @@ export async function gitCommonDir(repoDir: string): Promise<string | null> {
 
 export async function gitIsLinkedWorktree(repoRoot: string): Promise<boolean> {
   try {
-    const stat = await fs.stat(path.join(repoRoot, '.git'));
-    return stat.isFile();
+    return (await fs.stat(path.join(repoRoot, '.git'))).isFile();
   } catch {
     return false;
   }
@@ -409,11 +391,9 @@ export async function gitPathDiffersFromRef(
 
 export interface RawGitWorktree {
   path: string;
-  head?: string;
   branch: string | null;
   bare: boolean;
   prunable: boolean;
-  locked: boolean;
 }
 
 export async function gitWorktreeListPorcelain(repoDir: string): Promise<RawGitWorktree[] | null> {
@@ -423,34 +403,16 @@ export async function gitWorktreeListPorcelain(repoDir: string): Promise<RawGitW
   const entries: RawGitWorktree[] = [];
   let current: RawGitWorktree | null = null;
 
-  const flush = () => {
-    if (current) {
-      entries.push(current);
-      current = null;
-    }
-  };
-
   for (const rawLine of stdout.split(/\r?\n/)) {
     const line = rawLine.trim();
     if (!line) {
-      flush();
+      if (current) entries.push(current);
+      current = null;
+    } else if (line.startsWith('worktree ')) {
+      if (current) entries.push(current);
+      current = { path: line.slice('worktree '.length), branch: null, bare: false, prunable: false };
+    } else if (!current) {
       continue;
-    }
-    if (line.startsWith('worktree ')) {
-      flush();
-      const wtPath = line.slice('worktree '.length);
-      current = {
-        path: wtPath,
-        branch: null,
-        bare: false,
-        prunable: false,
-        locked: false,
-      };
-      continue;
-    }
-    if (!current) continue;
-    if (line.startsWith('HEAD ')) {
-      current.head = line.slice('HEAD '.length);
     } else if (line.startsWith('branch ')) {
       const ref = line.slice('branch '.length);
       current.branch = ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : ref;
@@ -458,11 +420,9 @@ export async function gitWorktreeListPorcelain(repoDir: string): Promise<RawGitW
       current.bare = true;
     } else if (line === 'prunable' || line.startsWith('prunable ')) {
       current.prunable = true;
-    } else if (line === 'locked' || line.startsWith('locked ')) {
-      current.locked = true;
     }
   }
-  flush();
+  if (current) entries.push(current);
 
   return entries;
 }

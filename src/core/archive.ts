@@ -8,12 +8,12 @@ import { VALIDATION_MESSAGES } from './validation/constants.js';
 import chalk from 'chalk';
 import {
   emitStoreRootBanner,
+  isNonLocalRoot,
   isRootSelectionError,
   resolveOpenSpecRoot,
   toRootOutput,
   withStoreFlag,
   type ResolvedOpenSpecRoot,
-  isStoreSelectedRoot,
 } from './root-selection.js';
 import {
   findSpecUpdates,
@@ -2035,7 +2035,7 @@ export class ArchiveCommand {
                 mutationAttempts.add(p.update.target);
               },
               // Cross-root paths must be absolute when a store or --root is selected.
-              ...(isStoreSelectedRoot(root) || root.source === 'root' ? { displayPath: p.update.target } : {}),
+              ...(isNonLocalRoot(root) ? { displayPath: p.update.target } : {}),
             });
             wroteAny = true;
             writeTotals.added += added;
@@ -2088,7 +2088,7 @@ export class ArchiveCommand {
                     );
                   }
                 },
-                ...(isStoreSelectedRoot(root) || root.source === 'root' ? { displayPath: p.update.target } : {}),
+                ...(isNonLocalRoot(root) ? { displayPath: p.update.target } : {}),
               }
             );
             if (!retired) continue;
@@ -2137,7 +2137,7 @@ export class ArchiveCommand {
               !relativeToRoot.startsWith('..') &&
               !path.isAbsolute(relativeToRoot);
             const deletedPath =
-              isStoreSelectedRoot(root) || root.source === 'root' || !insideRoot
+              isNonLocalRoot(root) || !insideRoot
                 ? unlinkedPath
                 : relativeToRoot.split(path.sep).join('/');
             // A command is offered only when pasting it where archive was run

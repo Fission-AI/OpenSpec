@@ -41,10 +41,10 @@ export interface ActionContextInput {
    */
   store?: { id: string; implementationRoot?: string };
   /**
-   * Set when the root is an external path (`--root <path>`) outside `cwd` that
-   * is not a registered store, so `actionContext` never claims it is repo-local.
+   * Set when the root is an external `--root <path>` outside `cwd` that is not
+   * a registered store, so `actionContext` never claims repo-local edit scope.
    */
-  externalRoot?: { implementationRoot?: string };
+  externalRoot?: boolean;
 }
 
 export function summarizePlanningHome(
@@ -109,21 +109,10 @@ function editScope(input: ActionContextInput): Pick<ActionContext, 'allowedEditR
     };
   }
 
-  const planning = `Change artifacts live in an external OpenSpec root (${input.projectRoot}).`;
-  const implementationRoot = input.externalRoot?.implementationRoot;
-  if (implementationRoot) {
-    return {
-      allowedEditRoots: [implementationRoot, input.projectRoot],
-      constraints: [
-        `${planning} Implementation edits go in ${implementationRoot}; ask the user before editing any other repository.`,
-      ],
-    };
-  }
-
   return {
     allowedEditRoots: [input.projectRoot],
     constraints: [
-      `${planning} OpenSpec could not determine which repository implements this change; ask the user which repository to edit, and make implementation edits there.`,
+      `Change artifacts live in an external OpenSpec root (${input.projectRoot}). OpenSpec could not determine which repository implements this change; ask the user which repository to edit, and make implementation edits there.`,
     ],
   };
 }

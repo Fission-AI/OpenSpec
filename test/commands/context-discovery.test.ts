@@ -102,8 +102,6 @@ describe('multi-location planning discovery (`openspec context --all`) (#2357)',
     const data = JSON.parse(res.stdout);
 
     expect(data.cwd).toBe(freshRepo);
-    expect(data.gitRoot).toBe(freshRepo);
-    expect(data.isGitWorktree).toBe(false);
     // Multiple stores and no local root/pointer -> defaultLocation is null (ambiguous)
     expect(data.defaultLocation).toBeNull();
     expect(data.locations.map((l: any) => l.id).sort()).toEqual(['platform-specs', 'team-plans']);
@@ -112,7 +110,6 @@ describe('multi-location planning discovery (`openspec context --all`) (#2357)',
     expect(platform.accessible).toBe(true);
     expect(platform.writable).toBe(true);
     expect(platform.healthy).toBe(true);
-    expect(platform.git.isRepository).toBe(true);
     expect(platform.worktrees).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ path: platformWorktree, branch: 'plan/add-sso' }),

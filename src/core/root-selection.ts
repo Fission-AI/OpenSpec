@@ -289,7 +289,7 @@ export async function inspectRegisteredStore(
  * make $HOME a phantom root that captures every command under the
  * home tree.
  */
-function findQualifyingRootSync(startPath: string): string | null {
+export function findQualifyingRootSync(startPath: string): string | null {
   let candidate = findRepoPlanningRootSync(startPath);
   while (candidate) {
     const { hasPlanningShape, pointer } = classifyOpenSpecDir(candidate);
@@ -309,31 +309,23 @@ function findQualifyingRootSync(startPath: string): string | null {
 }
 
 /**
- * Infers a registered store id for an explicit `--root <path>` purely read-only:
- * matches `.openspec-store/store.yaml` id (when registered) or a shared Git
- * common directory with a registered store (e.g., a linked worktree of that
- * store). Never fails root resolution if the registry or git is unavailable.
+ * Infers a registered store id for an explicit `--root <path>` purely read-only
+ * via canonical path, `.openspec-store/store.yaml`, or shared Git common dir
+ * (linked worktree of a store). Never fails root resolution.
  */
 async function inferRegisteredStoreIdForPath(
   canonicalRoot: string,
   globalDataDir?: string
 ): Promise<string | undefined> {
-  let registry;
-  try {
-    registry = await readStoreRegistryState(globalDataDir ? { globalDataDir } : {});
-  } catch {
-    return undefined;
-  }
+  const registry = await readStoreRegistryState(globalDataDir ? { globalDataDir } : {}).catch(
+    () => null
+  );
   const entries = registry ? listStoreRegistryEntries(registry) : [];
-  if (entries.length === 0) {
-    return undefined;
-  }
+  if (entries.length === 0) return undefined;
 
-  // 1. Direct canonical path match
   for (const entry of entries) {
-    const entryRoot = getStoreRootForBackend(entry.backend);
     try {
-      if (FileSystemUtils.canonicalizeExistingPath(entryRoot) === canonicalRoot) {
+      if (FileSystemUtils.canonicalizeExistingPath(getStoreRootForBackend(entry.backend)) === canonicalRoot) {
         return entry.id;
       }
     } catch {
@@ -341,24 +333,16 @@ async function inferRegisteredStoreIdForPath(
     }
   }
 
-  // 2. `.openspec-store/store.yaml` id match against registered stores
-  try {
-    const metadata = await readOptionalStoreMetadataState(canonicalRoot);
-    if (metadata && entries.some((entry) => entry.id === metadata.id)) {
-      return metadata.id;
-    }
-  } catch {
-    // Ignore unreadable metadata for plain roots
+  const metadata = await readOptionalStoreMetadataState(canonicalRoot).catch(() => null);
+  if (metadata && entries.some((entry) => entry.id === metadata.id)) {
+    return metadata.id;
   }
 
-  // 3. Shared Git common directory (e.g., a linked Git worktree of a store)
   const rootCommonDir = await gitCommonDir(canonicalRoot);
   if (rootCommonDir) {
     for (const entry of entries) {
       const entryRoot = getStoreRootForBackend(entry.backend);
-      if (!fs.existsSync(entryRoot)) continue;
-      const entryCommonDir = await gitCommonDir(entryRoot);
-      if (entryCommonDir && entryCommonDir === rootCommonDir) {
+      if (fs.existsSync(entryRoot) && (await gitCommonDir(entryRoot)) === rootCommonDir) {
         return entry.id;
       }
     }
@@ -678,6 +662,14 @@ export function isStoreSelectedRoot(
 }
 
 /**
+ * True when commands should treat this root as non-local for path formatting
+ * and cwd-only hint suppression (`--store`, declared/default store, or `--root`).
+ */
+export function isNonLocalRoot(root: ResolvedOpenSpecRoot): boolean {
+  return root.source === 'root' || isStoreSelectedRoot(root);
+}
+
+/**
  * The project on the current path whose `store:` pointer names `storeId`,
  * as a canonical path (the root walk resolves aliases). Null when the
  * nearest root is a real planning root or points at a different store.
@@ -751,17 +743,12 @@ export function formatRootSelectorFlag(root: ResolvedOpenSpecRoot): string {
 }
 
 /**
- * Keeps follow-up command hints inside the selected root: a hint a user or
- * agent can paste verbatim carries `--root <path>` or `--store <id>` when
- * targeting a non-local root.
+ * Keeps follow-up command hints inside the selected root: appends `--root <path>`
+ * or `--store <id>` when targeting a non-local root.
  */
-export function withRootFlag(root: ResolvedOpenSpecRoot, command: string): string {
+export function withStoreFlag(root: ResolvedOpenSpecRoot, command: string): string {
   const flag = formatRootSelectorFlag(root);
   return flag ? `${command} ${flag}` : command;
-}
-
-export function withStoreFlag(root: ResolvedOpenSpecRoot, command: string): string {
-  return withRootFlag(root, command);
 }
 
 /**
