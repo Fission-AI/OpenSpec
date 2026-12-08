@@ -893,6 +893,7 @@ program
   .option('--schema <name>', `Schema to use (default: ${DEFAULT_SCHEMA})`)
   .option('--json', 'Output as JSON mapping artifact IDs to template paths')
   .option('--root <path>', ROOT_OPTION_DESCRIPTION)
+  .option('--store <id>', STORE_OPTION_DESCRIPTION)
   .addOption(hiddenStorePathOption())
   .action(async (options: TemplatesOptions) => {
     try {

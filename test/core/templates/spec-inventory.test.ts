@@ -101,8 +101,8 @@ describe('spec inventory vocabulary (#1689)', () => {
       // already carries the store qualifier in its unrelated capture steps,
       // so a whole-body match would pass even with the qualifier dropped here.
       const passage = body.slice(start, start + PASSAGE_WINDOW);
-      expect(passage, `${label} names the command without its store qualifier`).toContain(
-        'registered standalone store'
+      expect(passage, `${label} names the command without its external-root qualifier`).toMatch(
+        /(?:registered standalone store|targeting an external root)/
       );
       expect(passage, label).toContain('--store "<id>"');
     }
@@ -129,13 +129,13 @@ describe('spec inventory vocabulary (#1689)', () => {
         SPEC_READ
       );
 
-      // Tie the conditional store qualifier to the read itself. A separate
+      // Tie the conditional root qualifier to the read itself. A separate
       // --store mention for the inventory list must not let a local-root read
       // pass this guard.
       const readStart = passage.indexOf(SPEC_READ);
       const readContext = passage.slice(readStart, readStart + 350);
-      expect(readContext, `${label} does not apply the store rule to the read`).toMatch(
-        /(?:same `--store` rule|Append `--store "<id>"` to\s+both commands only for a registered standalone store)/
+      expect(readContext, `${label} does not apply the root rule to the read`).toMatch(
+        /(?:same selected-root flags|same `--store` rule|Append `--store "<id>"` to\s+both commands only for a registered standalone store)/
       );
     }
   });
@@ -149,8 +149,8 @@ describe('spec inventory vocabulary (#1689)', () => {
     for (const [label, body] of sites) {
       const normalized = body.replace(/\s+/g, ' ');
       expect(normalized, label).toContain('The filtered read is only an overview.');
-      expect(normalized, label).toContain(
-        'Before deciding what is already covered or what should change, read each relevant spec in full, including scenarios, with `openspec show "<spec-id>" --type spec` (same `--store` rule).'
+      expect(normalized, label).toMatch(
+        /Before deciding what is already covered or what should change, read each relevant spec in full, including scenarios, with `openspec show "<spec-id>" --type spec` \((?:same selected-root flags|same `--store` rule)\)/
       );
     }
   });

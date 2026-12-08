@@ -1,7 +1,8 @@
 /**
- * Shared store-selection guidance for skill template workflows.
+ * Shared root-selection guidance for skill template workflows.
  *
- * Interpolated into every workflow's instructions so generated skills
- * consistently teach how to target a registered store with `--store <id>`.
+ * Interpolated into every workflow skill so direct skill invocations and
+ * router-dispatched flows share identical rules for discovery, relevance tiers,
+ * sticky `--root`/`--store` addressing, and sandbox-honest worktree handling.
  */
-export const STORE_SELECTION_GUIDANCE = `**Store selection:** If the user names a store (a store is a standalone OpenSpec repo registered on this machine) or the work lives in one, run \`openspec store list --json\` to discover registered store ids, then pass \`--store <id>\` on the commands that read or write specs and changes (\`new change\`, \`status\`, \`instructions\`, \`lifecycle actions\`, \`list\`, \`show\`, \`validate\`, \`archive\`, \`doctor\`, \`context\`, \`schemas\`, \`view\`). Once selected, treat \`--store <id>\` as sticky for the rest of the workflow. Every unscoped example of those commands below is shorthand: before running it, append the flag. For example, run \`openspec status --change "<name>" --json --store "<id>"\`, not the unscoped form shown below. Other commands do not take the flag. Hints printed by commands already carry the flag; keep it on follow-ups. Without a store, commands act on the nearest local \`openspec/\` root.`;
+export const STORE_SELECTION_GUIDANCE = `**Root selection:** By default, commands target the nearest local \`openspec/\` root (or its declared \`store:\` pointer). To discover roots, locate a change in another Git worktree or checkout, or target a registered alias, run \`openspec roots --changes --json\` — treat \`current\`, \`declared\`, and \`referenced\` roots as relevant to this repo, and ask before targeting an unrelated \`available\` root. Pass \`--root <path>\` (required for secondary Git worktrees, even when the repo has a \`store_id\`) or \`--store <id>\` (for a registered primary checkout) on every root-aware command, keeping the chosen flag sticky on follow-ups (command hints already carry it). If writing to an external root or creating a Git worktree is blocked by filesystem, tool, or sandbox permissions, stop and ask the user instead of working around it.`;

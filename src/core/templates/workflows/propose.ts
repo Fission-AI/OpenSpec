@@ -56,9 +56,9 @@ ${PROJECT_ROOT_GUARD}
 
 2. **Load project context**
 
-   Run \`openspec instructions create --json\` from the current working directory (or \`openspec instructions create --json --store "<store-id>"\` when a registered store was explicitly selected). Use the returned \`root.path\` as the authoritative OpenSpec root. If it reports \`no_openspec_root\`, stop without creating or changing any files and follow the **Project check** above for how this workflow was reached. Offer \`openspec init\` only for an explicit OpenSpec request, and wait for the user to request initialization. Do not initialize automatically or run \`openspec new change\`. After initialization, rerun this check before continuing. For any other root failure, stop and report the error; do not fall back to the current directory or run later OpenSpec commands without the selected store.
+   Run \`openspec instructions create --json\` from the current working directory (appending \`--root "<path>"\` or \`--store "<store-id>"\` when targeting an external root) — this serves as the **Project check** above, so you do not need a separate \`openspec list --json\` call first. Use the returned \`root.path\` as the authoritative OpenSpec root. If it reports \`no_openspec_root\` or \`resolution.state === "unconfigured"\`, stop without creating or changing any files and follow the **Project check** above for how this workflow was reached. Offer \`openspec init\` only for an explicit OpenSpec request, and wait for the user to request initialization. Do not initialize automatically or run \`openspec new change\`. After initialization, rerun this check before continuing. For any other root failure (\`resolution.state === "broken"\`), stop and report the error's \`message\` and \`fix\`; do not fall back to the current directory or drop an explicit root flag.
 
-   If the JSON has no \`root\` field, the CLI predates \`instructions create\` and reports a change or artifact error instead. Run \`openspec context --json\` the same way, apply the root checks above to its result, and continue without early project context or lifecycle actions. Each artifact's instructions still carry \`context\`.
+   If the JSON has no \`root\` field, the CLI predates \`instructions create\` and reports a change or artifact error instead. Run \`openspec list --json\` the same way, apply the root checks above to its result, and continue without early project context or lifecycle actions. Each artifact's instructions still carry \`context\`.
 
    The response may include:
    - \`context\`: project background. Apply it before exploring the codebase or making planning decisions.
@@ -72,7 +72,7 @@ ${PROJECT_ROOT_GUARD}
 
    **Use a different schema only if the user:**
    - Explicitly requests a specific schema by name → use \`--schema <schema-name>\`
-   - Asks to "show workflows" or asks "what workflows" exist → resolve the authoritative root by running \`openspec context --json\` from the current working directory. If the user explicitly selected a registered store, use \`openspec context --json --store "<store-id>"\`. Then run \`openspec schemas --json\` with its working directory set to the returned \`root.path\` and let them choose. This preserves roots selected by a local \`store:\` pointer or the global \`defaultStore\`; when a registered store was explicitly selected, append \`--store "<store-id>"\` to \`openspec schemas --json\` as well. If context fails, stop as described in the context-loading step; do not fall back to the current directory.
+   - Asks to "show workflows" or asks "what workflows" exist → run \`openspec schemas --json\` (appending \`--root "<path>"\` or \`--store "<store-id>"\` when targeting an external root) and let them choose. If it fails, stop as described in the context-loading step; do not fall back to the current directory.
 
    Otherwise, omit \`--schema\` to preserve the configured default.
 
@@ -82,7 +82,7 @@ ${PROJECT_ROOT_GUARD}
 
    ${CREATE_BEFORE_CHECKPOINT}
 
-   Choose one schema form below. If a registered store is selected, append \`--store "<store-id>"\` to that command and each later OpenSpec command shown below that accepts \`--store\`.
+   Choose one schema form below. When targeting an external root, append \`--root "<path>"\` or \`--store "<store-id>"\` to that command and each later root-aware OpenSpec command shown below.
 
    Using the configured default:
    \`\`\`bash
@@ -231,9 +231,9 @@ ${PROJECT_ROOT_GUARD}
 
 2. **Load project context**
 
-   Run \`openspec instructions create --json\` from the current working directory (or \`openspec instructions create --json --store "<store-id>"\` when a registered store was explicitly selected). Use the returned \`root.path\` as the authoritative OpenSpec root. If it reports \`no_openspec_root\`, stop without creating or changing any files and follow the **Project check** above for how this workflow was reached. Offer \`openspec init\` only for an explicit OpenSpec request, and wait for the user to request initialization. Do not initialize automatically or run \`openspec new change\`. After initialization, rerun this check before continuing. For any other root failure, stop and report the error; do not fall back to the current directory or run later OpenSpec commands without the selected store.
+   Run \`openspec instructions create --json\` from the current working directory (appending \`--root "<path>"\` or \`--store "<store-id>"\` when targeting an external root) — this serves as the **Project check** above, so you do not need a separate \`openspec list --json\` call first. Use the returned \`root.path\` as the authoritative OpenSpec root. If it reports \`no_openspec_root\` or \`resolution.state === "unconfigured"\`, stop without creating or changing any files and follow the **Project check** above for how this workflow was reached. Offer \`openspec init\` only for an explicit OpenSpec request, and wait for the user to request initialization. Do not initialize automatically or run \`openspec new change\`. After initialization, rerun this check before continuing. For any other root failure (\`resolution.state === "broken"\`), stop and report the error's \`message\` and \`fix\`; do not fall back to the current directory or drop an explicit root flag.
 
-   If the JSON has no \`root\` field, the CLI predates \`instructions create\` and reports a change or artifact error instead. Run \`openspec context --json\` the same way, apply the root checks above to its result, and continue without early project context or lifecycle actions. Each artifact's instructions still carry \`context\`.
+   If the JSON has no \`root\` field, the CLI predates \`instructions create\` and reports a change or artifact error instead. Run \`openspec list --json\` the same way, apply the root checks above to its result, and continue without early project context or lifecycle actions. Each artifact's instructions still carry \`context\`.
 
    The response may include:
    - \`context\`: project background. Apply it before exploring the codebase or making planning decisions.
@@ -247,7 +247,7 @@ ${PROJECT_ROOT_GUARD}
 
    **Use a different schema only if the user:**
    - Explicitly requests a specific schema by name → use \`--schema <schema-name>\`
-   - Asks to "show workflows" or asks "what workflows" exist → resolve the authoritative root by running \`openspec context --json\` from the current working directory. If the user explicitly selected a registered store, use \`openspec context --json --store "<store-id>"\`. Then run \`openspec schemas --json\` with its working directory set to the returned \`root.path\` and let them choose. This preserves roots selected by a local \`store:\` pointer or the global \`defaultStore\`; when a registered store was explicitly selected, append \`--store "<store-id>"\` to \`openspec schemas --json\` as well. If context fails, stop as described in the context-loading step; do not fall back to the current directory.
+   - Asks to "show workflows" or asks "what workflows" exist → run \`openspec schemas --json\` (appending \`--root "<path>"\` or \`--store "<store-id>"\` when targeting an external root) and let them choose. If it fails, stop as described in the context-loading step; do not fall back to the current directory.
 
    Otherwise, omit \`--schema\` to preserve the configured default.
 
@@ -257,7 +257,7 @@ ${PROJECT_ROOT_GUARD}
 
    ${CREATE_BEFORE_CHECKPOINT}
 
-   Choose one schema form below. If a registered store is selected, append \`--store "<store-id>"\` to that command and each later OpenSpec command shown below that accepts \`--store\`.
+   Choose one schema form below. When targeting an external root, append \`--root "<path>"\` or \`--store "<store-id>"\` to that command and each later root-aware OpenSpec command shown below.
 
    Using the configured default:
    \`\`\`bash

@@ -398,7 +398,7 @@ describe('explore templates', () => {
       const transition = newChangeTransition(body, label);
       const scaffold = transition.indexOf('1. Run `openspec new change "<name>"`');
       const retainStore = transition.indexOf(
-        'Keep the selected `--store <id>` on every applicable follow-up `status` and `instructions` command'
+        'Keep the selected root flag on every applicable follow-up `status` and `instructions` command'
       );
       const initialStatus = transition.indexOf(
         '2. Run `openspec status --change "<name>" --json`'
@@ -407,10 +407,7 @@ describe('explore templates', () => {
       expect(retainStore, label).toBeGreaterThan(scaffold);
       expect(initialStatus, label).toBeGreaterThan(retainStore);
       expect(
-        occurrenceCount(
-          transition,
-          '(append the confirmed `--store "<id>"` only for a registered standalone store)'
-        ),
+        occurrenceCount(transition, '(same selected-root flags)'),
         label
       ).toBe(5);
     }
@@ -558,7 +555,7 @@ describe('explore templates', () => {
       );
 
       expect(transition, label).toContain(
-        'run `openspec instructions "<prerequisite-id>" --change "<name>" --json` (append the confirmed `--store "<id>"` only for a registered standalone store) for that prerequisite whether it is `ready` or `blocked`'
+        'run `openspec instructions "<prerequisite-id>" --change "<name>" --json` (same selected-root flags) for that prerequisite whether it is `ready` or `blocked`'
       );
       expect(transition, label).toContain(
         'record a deliberate skip instead when the condition does not apply'
@@ -576,7 +573,7 @@ describe('explore templates', () => {
       expect(transition, label).toContain('remember it, and do not reconsider it');
       expect(transition, label).toContain('Dependencies are enablers, not gates');
       expect(transition, label).toContain(
-        'run `openspec instructions "<artifact-id>" --change "<name>" --json` (append the confirmed `--store "<id>"` only for a registered standalone store) despite the blocked status'
+        'run `openspec instructions "<artifact-id>" --change "<name>" --json` (same selected-root flags) despite the blocked status'
       );
       expect(transition, label).toContain(
         'only when those recorded conditional skips are its sole missing dependencies'

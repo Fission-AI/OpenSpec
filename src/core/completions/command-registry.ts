@@ -312,6 +312,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
       },
       COMMON_FLAGS.json,
       COMMON_FLAGS.root,
+      COMMON_FLAGS.store,
     ],
   },
   {
