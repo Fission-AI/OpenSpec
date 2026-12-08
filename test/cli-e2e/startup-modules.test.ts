@@ -32,6 +32,7 @@ const COMMAND_IMPLEMENTATIONS: Record<string, string[]> = {
   config: ['commands/config.js'],
   schema: ['commands/schema.js'],
   store: ['commands/store.js'],
+  roots: ['commands/roots.js'],
   doctor: ['commands/doctor.js'],
   context: ['commands/context.js'],
   workset: ['commands/workset.js'],
