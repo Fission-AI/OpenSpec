@@ -183,6 +183,9 @@ export async function contextCommand(options: ContextOptions): Promise<void> {
       }
       printJson(workingSet);
     } else {
+      console.error(
+        'Warning: "openspec context" is deprecated. Use "openspec roots" to discover roots and "openspec doctor" to inspect root health.'
+      );
       printHumanWorkingSet(workingSet, declaredReferenceCount);
       if (options.codeWorkspace) {
         writeCodeWorkspace(workingSet, options.codeWorkspace, options.force === true);

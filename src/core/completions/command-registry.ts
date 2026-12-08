@@ -456,8 +456,25 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
     ],
   },
   {
+    name: 'roots',
+    description:
+      'Discover available OpenSpec roots across the current directory, stores, and Git worktrees',
+    flags: [
+      {
+        name: 'changes',
+        description: 'Include active changes per root and worktree',
+      },
+      {
+        name: 'specs',
+        description: 'Include spec summaries per root',
+      },
+      COMMON_FLAGS.json,
+    ],
+  },
+  {
     name: 'context',
-    description: 'Print the working context for the resolved OpenSpec root',
+    description:
+      'Print the working context for the resolved OpenSpec root (deprecated: use "openspec roots" or "openspec doctor")',
     flags: [
       COMMON_FLAGS.json,
       COMMON_FLAGS.root,
@@ -485,7 +502,8 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
   },
   {
     name: 'workset',
-    description: 'Compose, keep, and open personal working views (purely local)',
+    description:
+      'Compose, keep, and open personal working views (deprecated: use your editor/tool and "openspec roots")',
     flags: [],
     subcommands: [
       {

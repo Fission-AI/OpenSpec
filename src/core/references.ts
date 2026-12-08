@@ -168,7 +168,7 @@ export function extractFirstPurposeLine(markdown: string): string {
   return '';
 }
 
-async function collectSpecEntries(referencedRoot: string): Promise<ReferenceSpecEntry[]> {
+export async function collectSpecEntries(referencedRoot: string): Promise<ReferenceSpecEntry[]> {
   const specIds = await getSpecIds(referencedRoot);
 
   return Promise.all(

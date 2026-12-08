@@ -367,3 +367,99 @@ export async function gitIsLinkedWorktree(repoRoot: string): Promise<boolean> {
     return false;
   }
 }
+
+export async function gitTopLevel(dir: string): Promise<string | null> {
+  const stdout = await gitProbe(dir, ['rev-parse', '--show-toplevel']);
+  const raw = stdout?.trim();
+  if (!raw) return null;
+  try {
+    return FileSystemUtils.canonicalizeExistingPath(raw);
+  } catch {
+    return path.resolve(raw);
+  }
+}
+
+export interface GitWorktreeEntry {
+  path: string;
+  branch: string | null;
+  isMain: boolean;
+  isBare: boolean;
+  isDetached: boolean;
+}
+
+function parseWorktreeTokens(tokens: string[]): GitWorktreeEntry[] {
+  const entries: GitWorktreeEntry[] = [];
+  let current: {
+    rawPath: string;
+    branch: string | null;
+    isBare: boolean;
+    isDetached: boolean;
+  } | null = null;
+
+  const flush = () => {
+    if (!current) return;
+    let normalizedPath = path.resolve(current.rawPath);
+    try {
+      normalizedPath = FileSystemUtils.canonicalizeExistingPath(current.rawPath);
+    } catch {
+      // Missing/prunable worktree path — keep resolved absolute path.
+    }
+    entries.push({
+      path: normalizedPath,
+      branch: current.branch,
+      isMain: entries.length === 0,
+      isBare: current.isBare,
+      isDetached: current.isDetached,
+    });
+    current = null;
+  };
+
+  for (const token of tokens) {
+    if (token === '') {
+      flush();
+      continue;
+    }
+    if (token.startsWith('worktree ')) {
+      flush();
+      current = {
+        rawPath: token.slice('worktree '.length),
+        branch: null,
+        isBare: false,
+        isDetached: false,
+      };
+      continue;
+    }
+    if (!current) continue;
+    if (token.startsWith('branch ')) {
+      const ref = token.slice('branch '.length);
+      current.branch = ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : ref;
+    } else if (token === 'bare') {
+      current.isBare = true;
+    } else if (token === 'detached') {
+      current.isDetached = true;
+    }
+  }
+  flush();
+
+  return entries;
+}
+
+/**
+ * Pure read-only enumeration of Git worktrees for the repository rooted at `repoDir`.
+ * Uses `--porcelain -z` (with newline `--porcelain` fallback for older Git) and
+ * scrubs inherited `GIT_DIR`/`GIT_WORK_TREE` vars. Never modifies Git state.
+ */
+export async function gitWorktrees(repoDir: string): Promise<GitWorktreeEntry[]> {
+  if (!(await isGitRepositoryAtRoot(repoDir))) {
+    return [];
+  }
+  const nulOutput = await gitProbe(repoDir, ['worktree', 'list', '--porcelain', '-z']);
+  if (nulOutput !== null) {
+    return parseWorktreeTokens(nulOutput.split('\0'));
+  }
+  const lineOutput = await gitProbe(repoDir, ['worktree', 'list', '--porcelain']);
+  if (lineOutput !== null) {
+    return parseWorktreeTokens(lineOutput.split(/\r?\n/));
+  }
+  return [];
+}

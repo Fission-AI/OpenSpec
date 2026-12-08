@@ -196,6 +196,9 @@ interface PreparedOpen {
   codeWorkspacePath: string;
 }
 
+const WORKSET_DEPRECATED_WARNING =
+  'Warning: "openspec workset" is deprecated. Use your editor or coding tool for multi-folder workspaces, and "openspec roots" with "--root <path>" for cross-repo planning.';
+
 export class WorksetCommand {
   async create(
     name: string | undefined,
@@ -224,6 +227,7 @@ export class WorksetCommand {
         return;
       }
 
+      console.error(WORKSET_DEPRECATED_WARNING);
       console.log('');
       console.log(
         `Saved workset '${workset.name}' (${workset.members.length} member${workset.members.length === 1 ? '' : 's'}) to your machine.`
@@ -305,6 +309,7 @@ export class WorksetCommand {
         return;
       }
 
+      console.error(WORKSET_DEPRECATED_WARNING);
       if (worksets.length === 0) {
         console.log(
           'No worksets saved. Create one with: openspec workset create'
@@ -545,6 +550,7 @@ export class WorksetCommand {
         return;
       }
 
+      console.error(WORKSET_DEPRECATED_WARNING);
       console.log(`Removed workset '${name}'. Member folders were not touched.`);
     } catch (error) {
       emitFailure(options.json, { removed: null, status: [] }, error, 'workset_error');

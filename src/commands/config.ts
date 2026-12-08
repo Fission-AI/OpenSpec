@@ -451,11 +451,17 @@ export function configSetCommand(key: string, value: string, options: { string?:
     // the 1.x notice keeps working.
     console.log(DELIVERY_RETIRED_NOTE);
   }
+  if (key === 'defaultStore') {
+    console.error(DEFAULT_STORE_DEPRECATED_NOTE);
+  }
 }
 
 /** What `delivery` means now that every tool gets skills only. */
 export const DELIVERY_RETIRED_NOTE =
   'Note: delivery no longer changes anything; OpenSpec 2.0 installs skills only.';
+
+export const DEFAULT_STORE_DEPRECATED_NOTE =
+  'Warning: "defaultStore" is deprecated. Prefer a repo-local openspec/config.yaml ("store: <id>") or explicit "--root <path>" / "--store <id>".';
 
 export function configUnsetCommand(key: string): void {
   if (refuseUnreadableConfig()) {
