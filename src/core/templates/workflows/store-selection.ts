@@ -1,7 +1,9 @@
 /**
- * Shared store-selection guidance for skill template workflows.
+ * Shared root-selection guidance for skill template workflows.
  *
- * Interpolated into every workflow's instructions so generated skills
- * consistently teach how to target a registered store with `--store <id>`.
+ * Kept intentionally concise so single-repo users pay minimal prompt budget
+ * while agents working across external roots, stores, or Git worktrees still
+ * get sticky selector discipline. Detailed multi-root and worktree guidance
+ * lives conditionally in the router's `references/external-roots.md`.
  */
-export const STORE_SELECTION_GUIDANCE = `**Store selection:** If the user names a store (a store is a standalone OpenSpec repo registered on this machine) or the work lives in one, run \`openspec store list --json\` to discover registered store ids, then pass \`--store <id>\` on the commands that read or write specs and changes (\`new change\`, \`status\`, \`instructions\`, \`lifecycle actions\`, \`list\`, \`show\`, \`validate\`, \`archive\`, \`doctor\`, \`context\`, \`schemas\`, \`view\`). Once selected, treat \`--store <id>\` as sticky for the rest of the workflow. Every unscoped example of those commands below is shorthand: before running it, append the flag. For example, run \`openspec status --change "<name>" --json --store "<id>"\`, not the unscoped form shown below. Other commands do not take the flag. Hints printed by commands already carry the flag; keep it on follow-ups. Without a store, commands act on the nearest local \`openspec/\` root.`;
+export const STORE_SELECTION_GUIDANCE = `**Root selection:** By default, commands target the nearest local \`openspec/\` root (or its declared \`store:\` pointer). To target another planning location, registered store, or Git worktree, run \`openspec roots --json\` to discover roots and pass \`--root <path>\` (or \`--store <id>\` for a registered alias) on every root-aware command, keeping the chosen flag sticky on follow-ups. Command hints already carry the active flag.`;

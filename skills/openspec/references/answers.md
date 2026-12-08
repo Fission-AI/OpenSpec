@@ -12,6 +12,7 @@ Use this when the user asks how OpenSpec works or how to set it up. Check an ans
 ## Checking things
 
 - What is in progress: `openspec list`. The specs: `openspec list --specs`.
+- Discover roots, stores, and worktrees: `openspec roots`, `openspec roots --changes`.
 - Where one change stands: `openspec status --change "<name>"`.
 - Read a change or a spec: `openspec show "<name>"`.
 - Check the files are well formed: `openspec validate "<name>"`, or `openspec validate --all`.
@@ -27,15 +28,15 @@ Use this when the user asks how OpenSpec works or how to set it up. Check an ans
 
 ### Set up checks and actions
 
-Configure `lifecycle` in the project's `openspec/config.yaml`, or in the selected store's config. Define each action under `actions` with `instructions` and an optional `title` and `description`. Under `triggers`, add `on`, `action` (the action ID), and `mode`.
+Configure `lifecycle` in the project's `openspec/config.yaml`, or in the selected root's config. Define each action under `actions` with `instructions` and an optional `title` and `description`. Under `triggers`, add `on`, `action` (the action ID), and `mode`.
 
 Choose `on` based on when the user wants the action to run. Use `change.create.before` or `change.create.completed` for creation, `change.apply.before` or `change.apply.completed` for implementation, and `change.archive.before` or `change.archive.completed` for archiving. Create completes before the first planning artifact. Use `auto` to run the action automatically or `suggest` to ask first.
 
-Preserve existing actions and triggers. Confirm the proposed configuration with the user before editing. Validate it with `openspec lifecycle actions`, adding `--store <id>` for a selected store.
+Preserve existing actions and triggers. Confirm the proposed configuration with the user before editing. Validate it with `openspec lifecycle actions`, adding `--root <path>` or `--store <id>` for an external root.
 
-## Stores
+## External roots and stores
 
-A store is a separate OpenSpec repository registered on this machine, for specs that live outside the code. `openspec store --help` lists its commands. Most commands accept `--store <id>` to work in a store instead of this project.
+Any directory with `openspec/` can be targeted directly with `--root <path>` (including standalone planning repos and Git worktrees). To give a checkout a short local alias on this machine without modifying the repo, run `openspec store register <path>` and target it with `--store <id>`. Run `openspec roots` to inspect all visible roots and `openspec store --help` for registration commands.
 
 ## Something is wrong
 

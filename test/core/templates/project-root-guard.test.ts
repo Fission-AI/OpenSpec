@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { PROJECT_ROOT_GUARD } from '../../../src/core/templates/workflows/project-root.js';
+import {
+  PROJECT_ROOT_GUARD,
+  ROUTER_PROJECT_ROOT_GUARD,
+} from '../../../src/core/templates/workflows/project-root.js';
 import { STORE_SELECTION_GUIDANCE } from '../../../src/core/templates/workflows/store-selection.js';
 import { getFeedbackSkillTemplate } from '../../../src/core/templates/skill-templates.js';
 import {
@@ -55,9 +58,11 @@ describe('project root guard', () => {
     }
   });
 
-  it('has the router check for a root before it treats a request as OpenSpec work', () => {
+  it('has the router check for a root and report broken configs before picking a workflow (#2363)', () => {
     const router = getSkillTemplates().find(({ workflowId }) => workflowId === 'router')!;
-    expect(router.template.instructions).toContain('`openspec list --json` reports `"root": null`');
+    expect(router.template.instructions).toContain(ROUTER_PROJECT_ROOT_GUARD);
+    expect(router.template.references?.['external-roots.md']).toContain('openspec roots --json');
+    expect(router.template.references?.['external-roots.md']).toContain('sandbox');
   });
 
   it('warns about an uninitialized project in every deployed opsx command', () => {
@@ -78,27 +83,25 @@ describe('project root guard', () => {
   // test/commands/store-root-selection.test.ts.
   it('names the machine-readable signal rather than a guess', () => {
     expect(PROJECT_ROOT_GUARD).toContain('openspec list --json');
-    // A selected store is a root, so the check has to carry the flag or it
+    // A selected root/store is a root, so the check has to carry the flag or it
     // answers a question about the wrong directory.
-    expect(PROJECT_ROOT_GUARD).toContain('with `--store <id>` when a store is selected');
+    expect(PROJECT_ROOT_GUARD).toContain('with `--root <path>` or `--store <id>`');
     expect(PROJECT_ROOT_GUARD).toContain('`"root": null`');
     // An agent that reads the non-zero exit as a broken CLI is one step from
     // hand-creating `openspec/` instead, which is the failure being guarded.
-    expect(PROJECT_ROOT_GUARD).toContain('also exits non-zero, which is that answer rather than a broken CLI');
+    expect(PROJECT_ROOT_GUARD).toContain('Read the JSON even if the command exits non-zero');
   });
 
-  // A store-only project whose `store:` line names a store this machine has not
-  // registered (a teammate's fresh clone) also reports `root: null`, with
-  // `unknown_store` or `no_registered_stores`. A stale global `defaultStore`
-  // reports the same codes in unrelated repositories, so only the message
-  // prefix pinned in test/core/root-selection.test.ts tells them apart. Treating
-  // that project as uninitialized would silently drop OpenSpec, or offer
-  // `openspec init`, in a project that is already set up.
-  it('does not mistake an unregistered declared store for an uninitialized project', () => {
+  // Uses the structured `resolution.state === "broken"` contract (#2364) with
+  // a backwards-compatible fallback to the `Declared in` / `Invalid store declaration in`
+  // prefixes for older CLIs.
+  it('does not mistake a broken configuration for an uninitialized project', () => {
+    expect(PROJECT_ROOT_GUARD).toContain('`resolution.state` is `"broken"`');
     expect(PROJECT_ROOT_GUARD).toContain('starts with `Declared in`');
-    expect(PROJECT_ROOT_GUARD).toContain('Do not treat it as uninitialized and skip the branches below');
+    expect(PROJECT_ROOT_GUARD).toContain('Invalid store declaration in');
+    expect(PROJECT_ROOT_GUARD).toContain('Do not treat it as uninitialized and do not follow the branches below');
     expect(PROJECT_ROOT_GUARD).toContain("show the user that error's `message` and `fix`");
-    expect(PROJECT_ROOT_GUARD.indexOf('starts with `Declared in`')).toBeLessThan(
+    expect(PROJECT_ROOT_GUARD.indexOf('`resolution.state` is `"broken"`')).toBeLessThan(
       PROJECT_ROOT_GUARD.indexOf('**Auto-selected**')
     );
   });

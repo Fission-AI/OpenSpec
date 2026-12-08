@@ -175,18 +175,17 @@ describe('command completion registry', () => {
       'schemas',
       'show',
       'status',
+      'templates',
       'validate',
       'view',
     ]);
 
-    // The store-selection guidance interpolated into every generated skill
-    // enumerates exactly these commands; drift here means agents are taught
-    // a stale flag surface.
-    for (const commandPath of seen) {
-      expect(STORE_SELECTION_GUIDANCE, `guidance names ${commandPath}`).toContain(
-        `\`${commandPath}\``
-      );
-    }
+    // The root-selection guidance interpolated into every generated skill
+    // teaches discovery (`openspec roots --json`) and sticky `--root`/`--store`
+    // flags across root-aware commands without duplicating a brittle allowlist.
+    expect(STORE_SELECTION_GUIDANCE).toContain('openspec roots --json');
+    expect(STORE_SELECTION_GUIDANCE).toContain('--root <path>');
+    expect(STORE_SELECTION_GUIDANCE).toContain('--store <id>');
   });
 
   it('tracks store subcommands under the store: telemetry path', () => {

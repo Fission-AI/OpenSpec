@@ -6,6 +6,7 @@
  * its `references/` files.
  */
 import type { SkillTemplate } from '../types.js';
+import { ROUTER_PROJECT_ROOT_GUARD } from './project-root.js';
 
 export const ROUTER_SKILL_NAME = 'openspec';
 
@@ -13,12 +14,39 @@ const WHERE_THINGS_STAND = `# Where things stand
 
 Use this when the user asks where things stand or what to do next. Look before you answer:
 
-- \`openspec list --json\` lists the changes in progress.
+- \`openspec list --json\` lists the changes in progress in the active root.
+- \`openspec roots --changes --json\` discovers OpenSpec roots across the current repo, declared/referenced stores, and Git worktrees (read-only).
 - \`openspec status --change "<name>" --json\` shows which parts of a change's plan exist and what comes next. \`openspec status --all --json\` does this for every change.
 - \`openspec show "<name>"\` prints a change or a spec.
-- If the user names a store, add \`--store <id>\` to each of these. \`openspec store list --json\` lists the stores.
+- When targeting another root or worktree, add \`--root <path>\` (or \`--store <id>\` for a registered alias) to each command.
 
 Say where things stand in a sentence or two, name the next step and the skill that does it, and offer to do it. Do not start it until they say so.
+`;
+
+const EXTERNAL_ROOTS = `# External roots, stores, and Git worktrees
+
+Use this when planning lives outside the current checkout, spans multiple repos, or uses Git worktrees.
+
+## Discovering roots
+
+Run \`openspec roots --json\` (or \`openspec roots --changes --specs --json\`) for a read-only view of every root OpenSpec can see:
+
+- \`relationship: "current"\` or \`"declared"\`: the active root for this directory.
+- \`relationship: "referenced"\`: upstream roots declared in \`openspec/config.yaml\` \`references:\` (read-only context for this work).
+- \`relationship: "available"\`: other registered roots on this machine. Do not assume an \`available\` root is relevant to the current task unless the user names it or asks for it.
+
+## Targeting any root or worktree
+
+- Pass \`--root <path>\` on any root-aware command (\`list\`, \`show\`, \`status\`, \`instructions\`, \`new change\`, \`validate\`, \`archive\`, \`templates\`, \`schemas\`, \`doctor\`, \`lifecycle actions\`, \`view\`) to target an exact directory or Git worktree directly — no registration required.
+- Pass \`--store <id>\` to target a locally registered alias (created with \`openspec store register <path>\`, which never modifies the target repository).
+- \`--root <path>\` fails closed on config-only \`store:\` pointer repos so writes never silently redirect elsewhere.
+- Keep the chosen \`--root <path>\` or \`--store <id>\` flag sticky on every follow-up command.
+
+## Git worktrees and tool permissions
+
+- OpenSpec is strictly read-only with respect to Git: it inspects worktrees and branches, and never runs \`git worktree add\`, \`checkout\`, \`commit\`, or \`push\`.
+- Git and the user's coding tool own worktree creation and filesystem write boundaries. Many agent sandboxes allow reading external repos while blocking writes outside the workspace or blocking writes to \`.git\` (which prevents \`git worktree add\` even when a directory is added).
+- If writing to an external root or creating a Git worktree is blocked by tool permissions or sandbox rules, stop and ask the user to grant write access or create the worktree themselves — do not work around permissions or write planning files into the wrong repo.
 `;
 
 const ANSWERS = `# Answers to common questions
@@ -35,6 +63,7 @@ Use this when the user asks how OpenSpec works or how to set it up. Check an ans
 ## Checking things
 
 - What is in progress: \`openspec list\`. The specs: \`openspec list --specs\`.
+- Discover roots, stores, and worktrees: \`openspec roots\`, \`openspec roots --changes\`.
 - Where one change stands: \`openspec status --change "<name>"\`.
 - Read a change or a spec: \`openspec show "<name>"\`.
 - Check the files are well formed: \`openspec validate "<name>"\`, or \`openspec validate --all\`.
@@ -50,15 +79,15 @@ Use this when the user asks how OpenSpec works or how to set it up. Check an ans
 
 ### Set up checks and actions
 
-Configure \`lifecycle\` in the project's \`openspec/config.yaml\`, or in the selected store's config. Define each action under \`actions\` with \`instructions\` and an optional \`title\` and \`description\`. Under \`triggers\`, add \`on\`, \`action\` (the action ID), and \`mode\`.
+Configure \`lifecycle\` in the project's \`openspec/config.yaml\`, or in the selected root's config. Define each action under \`actions\` with \`instructions\` and an optional \`title\` and \`description\`. Under \`triggers\`, add \`on\`, \`action\` (the action ID), and \`mode\`.
 
 Choose \`on\` based on when the user wants the action to run. Use \`change.create.before\` or \`change.create.completed\` for creation, \`change.apply.before\` or \`change.apply.completed\` for implementation, and \`change.archive.before\` or \`change.archive.completed\` for archiving. Create completes before the first planning artifact. Use \`auto\` to run the action automatically or \`suggest\` to ask first.
 
-Preserve existing actions and triggers. Confirm the proposed configuration with the user before editing. Validate it with \`openspec lifecycle actions\`, adding \`--store <id>\` for a selected store.
+Preserve existing actions and triggers. Confirm the proposed configuration with the user before editing. Validate it with \`openspec lifecycle actions\`, adding \`--root <path>\` or \`--store <id>\` for an external root.
 
-## Stores
+## External roots and stores
 
-A store is a separate OpenSpec repository registered on this machine, for specs that live outside the code. \`openspec store --help\` lists its commands. Most commands accept \`--store <id>\` to work in a store instead of this project.
+Any directory with \`openspec/\` can be targeted directly with \`--root <path>\` (including standalone planning repos and Git worktrees). To give a checkout a short local alias on this machine without modifying the repo, run \`openspec store register <path>\` and target it with \`--store <id>\`. Run \`openspec roots\` to inspect all visible roots and \`openspec store --help\` for registration commands.
 
 ## Something is wrong
 
@@ -80,11 +109,15 @@ You are the starting point for anything OpenSpec in this project. Work out what 
 - \`openspec/changes/<name>/\` holds one planned change: its proposal, spec updates, design and tasks.
 - A change usually goes: explore (optional), propose, apply, verify (optional), archive. Archiving updates the specs and moves the change to \`openspec/changes/archive/\`.
 
+${ROUTER_PROJECT_ROOT_GUARD}
+
 **When the user is unsure**
 
 If they ask where things stand or what to do next, read \`references/where-things-stand.md\` and follow it.
 
 If they ask how OpenSpec works or how to set something up, read \`references/answers.md\` and answer from it.
+
+If the work spans another planning repo, registered store, or Git worktree, read \`references/external-roots.md\`.
 
 **Pick the skill**
 
@@ -110,17 +143,11 @@ When the user asks for work, find the row that matches, then use that skill and 
 
 **Several steps at once**
 
-For requests with several steps, such as "implement this change, then archive it", run them in order, one skill at a time. Follow each skill's instructions and finish it before starting the next. Stop if a skill needs user input or is unavailable, and explain what remains. If you know a later skill is unavailable, mention it before starting.
-
-**If this project does not use OpenSpec**
-
-If you picked this skill yourself and \`openspec list --json\` reports \`"root": null\`, set OpenSpec aside and answer the request normally. If the user asked for OpenSpec, offer to set it up with \`openspec init\`.`,
+For requests with several steps, such as "implement this change, then archive it", run them in order, one skill at a time. Follow each skill's instructions and finish it before starting the next. Stop if a skill needs user input or is unavailable, and explain what remains. If you know a later skill is unavailable, mention it before starting.`,
     references: {
       'answers.md': ANSWERS,
+      'external-roots.md': EXTERNAL_ROOTS,
       'where-things-stand.md': WHERE_THINGS_STAND,
     },
-    license: 'MIT',
-    compatibility: 'Requires openspec CLI.',
-    metadata: { author: 'openspec', version: '1.0' },
   };
 }
