@@ -148,7 +148,7 @@ export class UpdateCommand {
   private readonly dryRun: boolean;
   private editedGlobalPromptsReported = false;
   private recorder: UpdatePlanRecorder | null = null;
-  /** Whether a dry run reached a question that a run at a terminal puts to the user. */
+  /** Whether a dry run reached a prompt that an interactive update shows. */
   private asks = false;
   /** Whether OpenSpec's skills are installed for this machine. */
   private hasGlobalSkills = false;
@@ -180,12 +180,10 @@ export class UpdateCommand {
   }
 
   /**
-   * Whether to put a question to the user now. Called only where the update
-   * has one to ask, so every prompt goes through here: `--force` answers it,
-   * a dry run records that a terminal run would ask and carries on as a
-   * non-interactive run does, and a real run asks only at a terminal.
+   * Whether to prompt the user now. Every prompt checks this first. A dry run
+   * records the prompt in `asks` and carries on as a non-interactive update.
    */
-  private asksUser(): boolean {
+  private shouldPrompt(): boolean {
     if (this.force) return false;
     if (this.dryRun) {
       this.asks = true;
@@ -248,7 +246,7 @@ export class UpdateCommand {
       (hasProjectSkills ||
         keepsProjectSkills(resolvedProjectPath) ||
         findLegacyToolMigrations(resolvedProjectPath).length > 0);
-    if (hasProjectSkills && !keepsProjectSkills(resolvedProjectPath) && this.asksUser()) {
+    if (hasProjectSkills && !keepsProjectSkills(resolvedProjectPath) && this.shouldPrompt()) {
       const { select, confirm } = await import('@inquirer/prompts');
       const scope = await select({
         message: 'Where should OpenSpec keep this project’s skills?',
@@ -274,7 +272,7 @@ export class UpdateCommand {
           return;
         }
       }
-    } else if (hasProject && !keepsOwnSkills && !this.hasGlobalSkills && process.env.OPENSPEC_SKILLS_SCOPE !== 'project' && this.asksUser()) {
+    } else if (hasProject && !keepsOwnSkills && !this.hasGlobalSkills && process.env.OPENSPEC_SKILLS_SCOPE !== 'project' && this.shouldPrompt()) {
       const { confirm } = await import('@inquirer/prompts');
       if (await confirm({ message: 'Set up OpenSpec skills for your coding tools on this machine?', default: false })) {
         const { InitCommand } = await import('./init.js');
@@ -1269,7 +1267,7 @@ export class UpdateCommand {
 
       this.log(chalk.yellow(legacyMigrationNotice(migration)));
 
-      if (this.asksUser()) {
+      if (this.shouldPrompt()) {
         const { confirm } = await import('@inquirer/prompts');
         let shouldMigrate: boolean;
         try {
@@ -1298,7 +1296,7 @@ export class UpdateCommand {
         }
       }
 
-      // A dry run has planned these moves already (planLegacyToolMoves).
+      // A dry run has already planned these moves (planLegacyToolMoves).
       if (this.dryRun) continue;
 
       for (const applied of migrateLegacyToolDirs(projectPath, [migration.toolId])) {
@@ -1353,43 +1351,42 @@ export class UpdateCommand {
     // touched hold nothing to lose, so removing them needs neither --force nor
     // a prompt. Prompts in the home folder are shared by every project on the
     // machine: they neither set up a tool here nor get removed without --force
-    // or a yes, and a terminal still asks about them as before.
+    // or a yes, so an interactive update still prompts for them.
     const projectDetection = omitGlobalLegacyPromptFiles(detection);
     const hasProjectRemovals = hasRepoLocalLegacyRemovals(detection);
     const hasGlobalPrompts = detection.globalSlashCommandFiles.length > 0;
-    const unedited =
+    const projectFilesUnedited =
       !this.force &&
       hasProjectRemovals &&
       (await legacyCleanupDeletesOnlyReleasedOutput(projectPath, detection));
-    // Anything else is a question for the user.
-    const canPrompt = (hasGlobalPrompts || !unedited) && this.asksUser();
-    const onlyReleasedOutput = unedited && !canPrompt;
-    if (onlyReleasedOutput) {
+    const promptForCleanup = (hasGlobalPrompts || !projectFilesUnedited) && this.shouldPrompt();
+    const removeWithoutPrompt = projectFilesUnedited && !promptForCleanup;
+    if (removeWithoutPrompt) {
       this.log(
         chalk.dim('These are unchanged files from an earlier OpenSpec release, so update removes them.')
       );
       this.log();
     }
 
-    if (this.force || onlyReleasedOutput) {
+    if (this.force || removeWithoutPrompt) {
       // An unasked cleanup replaces every detected tool's old files, so it
       // sets up every one of them rather than offering a picker to untick.
       const legacyUpgrade = await this.upgradeLegacyTools(
         projectPath,
-        onlyReleasedOutput ? projectDetection : detection,
-        canPrompt && !onlyReleasedOutput,
+        removeWithoutPrompt ? projectDetection : detection,
+        false,
         desiredWorkflows,
         delivery
       );
       // Unasked cleanup is all or nothing: if a tool failed to set up, its old
       // commands may still need openspec/AGENTS.md, so nothing old is removed.
-      if (onlyReleasedOutput && (legacyUpgrade.failedTools ?? []).length > 0) {
+      if (removeWithoutPrompt && (legacyUpgrade.failedTools ?? []).length > 0) {
         this.legacyCleanupSkipped = true;
         this.log(chalk.yellow('⚠ Kept the earlier release files because a tool failed to set up. Fix it and run update again.'));
         return legacyUpgrade;
       }
       await this.performImmediateLegacyCleanup(projectPath, detection, legacyUpgrade);
-      if (onlyReleasedOutput && hasGlobalPrompts) {
+      if (removeWithoutPrompt && hasGlobalPrompts) {
         this.log(
           chalk.dim(
             `Left ${detection.globalSlashCommandFiles.length} OpenSpec prompt file(s) in your home folder: ` +
@@ -1407,7 +1404,7 @@ export class UpdateCommand {
       };
     }
 
-    if (!canPrompt) {
+    if (!promptForCleanup) {
       // Non-interactive mode without --force: warn and continue
       // (Unlike init, update doesn't abort - user may just want to update skills)
       this.legacyCleanupSkipped = hasProjectRemovals;
@@ -1431,7 +1428,7 @@ export class UpdateCommand {
       const legacyUpgrade = await this.upgradeLegacyTools(
         projectPath,
         detection,
-        canPrompt,
+        true,
         desiredWorkflows,
         delivery
       );

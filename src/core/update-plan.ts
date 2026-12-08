@@ -64,12 +64,9 @@ export interface UpdatePlan {
    */
   failures: UpdatePlanFailure[];
   /**
-   * Whether the real update, run at a terminal with the same flags, would ask
-   * the user at least one question about this project. Off a terminal it asks
-   * none and makes the changes listed here.
-   *
-   * The CLI's offer to upgrade itself is not counted: it turns on a version
-   * check over the network, which a dry run never makes.
+   * Whether an interactive update would prompt the user. Always false with
+   * `--force`. Excludes the CLI upgrade prompt, which depends on a version
+   * check a dry run never makes.
    */
   asks: boolean;
 }

@@ -5,9 +5,9 @@ import os from 'os';
 import { InitCommand } from '../../src/core/init.js';
 import { getGlobalConfigPath } from '../../src/core/global-config.js';
 
-const { upgrade } = vi.hoisted(() => ({ upgrade: { checks: 0, offers: 0 } }));
+const { upgrade } = vi.hoisted(() => ({ upgrade: { checks: 0, prompts: 0 } }));
 
-// A newer CLI is out, and this install can upgrade itself.
+// A newer CLI is available, and this install can upgrade itself.
 vi.mock('../../src/core/version-check.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/core/version-check.js')>();
   return {
@@ -22,7 +22,7 @@ vi.mock('../../src/core/version-check.js', async (importOriginal) => {
     displayCliUpdateNote: () => {},
     displayUpgradeCommand: () => {},
     offerCliUpgrade: async () => {
-      upgrade.offers++;
+      upgrade.prompts++;
       return 'declined';
     },
   };
@@ -43,12 +43,11 @@ vi.mock('../../src/core/standalone-tip.js', () => ({ maybeShowStandaloneTip: asy
 vi.mock('../../src/core/completion-tip.js', () => ({ maybeShowCompletionTip: async () => {} }));
 
 /**
- * `asks` covers the project's questions. The CLI's offer to upgrade itself
- * sits outside it: a dry run makes no version check, so it cannot foresee
- * the offer. These run the real `update` action at a (mocked) terminal with
- * a newer CLI available, to hold that boundary.
+ * `asks` excludes the CLI upgrade prompt: a dry run makes no version check.
+ * Runs the real `update` action in a mocked terminal with a newer CLI
+ * available.
  */
-describe('openspec update: asks and the CLI upgrade offer', () => {
+describe('openspec update: asks excludes the CLI upgrade prompt', () => {
   let testDir: string;
   let originalEnv: NodeJS.ProcessEnv;
   let stdout: string[];
@@ -70,14 +69,13 @@ describe('openspec update: asks and the CLI upgrade offer', () => {
     await fs.mkdir(path.dirname(configPath), { recursive: true });
     await fs.writeFile(configPath, JSON.stringify({ profile: 'core', delivery: 'both' }));
     upgrade.checks = 0;
-    upgrade.offers = 0;
+    upgrade.prompts = 0;
     stdout = [];
     vi.spyOn(console, 'log').mockImplementation((...args) => {
       stdout.push(args.join(' '));
     });
 
-    // An ordinary project: it has said where its skills live, so update has
-    // nothing of its own to ask.
+    // A project with no prompts of its own.
     await new InitCommand({ tools: 'claude', scope: 'project', force: true }).execute(testDir);
     await fs.appendFile(path.join(testDir, 'openspec', 'config.yaml'), 'skillsScope: project\n');
     stdout = [];
@@ -90,22 +88,15 @@ describe('openspec update: asks and the CLI upgrade offer', () => {
     await fs.rm(testDir, { recursive: true, force: true });
   });
 
-  it('reports asks: false without checking for a newer CLI', async () => {
-    await update('--dry-run', '--json');
-
-    expect(JSON.parse(stdout.join('\n')).asks).toBe(false);
-    expect(upgrade).toEqual({ checks: 0, offers: 0 });
-  });
-
   it.each([{ flags: [] }, { flags: ['--force'] }])(
-    'leaves the upgrade offer out of asks: the real update with $flags still makes it',
+    'reports asks: false with $flags, though the interactive update shows the prompt',
     async ({ flags }) => {
       await update(...flags, '--dry-run', '--json');
       expect(JSON.parse(stdout.join('\n')).asks).toBe(false);
-      expect(upgrade.offers).toBe(0);
+      expect(upgrade).toEqual({ checks: 0, prompts: 0 });
 
       await update(...flags);
-      expect(upgrade.offers).toBe(1);
+      expect(upgrade.prompts).toBe(1);
     }
   );
 });

@@ -14,7 +14,7 @@ const { prompts, terminal } = vi.hoisted(() => ({
   terminal: { interactive: false },
 }));
 
-// Every question is counted and answered the way that changes least.
+// Counts every prompt and gives the answer that changes least.
 vi.mock('@inquirer/prompts', () => ({
   confirm: async () => {
     prompts.asked++;
@@ -39,9 +39,9 @@ vi.mock('../../src/utils/interactive.js', async (importOriginal) => {
 });
 
 /**
- * `asks` in the dry-run plan: whether the same update, run at a terminal,
- * would put at least one question to the user. Each case is checked against
- * the real update at a (mocked) terminal, so the two cannot drift apart.
+ * `asks` in the dry-run plan: whether an interactive update would prompt the
+ * user. Each case compares it with the prompts the real update shows in a
+ * mocked terminal.
  */
 describe('openspec update --dry-run: asks', () => {
   let testDir: string;
@@ -70,12 +70,12 @@ describe('openspec update --dry-run: asks', () => {
     await fs.rm(testDir, { recursive: true, force: true });
   });
 
-  /** The project has answered where its skills live, so update has nothing to ask about that. */
+  /** Records where the project's skills live, so update does not prompt for it. */
   async function keepSkillsInProject(): Promise<void> {
     await fs.appendFile(path.join(testDir, 'openspec', 'config.yaml'), 'skillsScope: project\n');
   }
 
-  /** A pre-opsx command file the user has edited: update cleans it up only on a yes. */
+  /** A pre-opsx command file the user has edited: update removes it only on a yes. */
   async function editedLegacyCommand(): Promise<void> {
     await fs.mkdir(path.join(testDir, '.cursor', 'commands'), { recursive: true });
     await fs.writeFile(path.join(testDir, '.cursor', 'commands', 'openspec-proposal.md'), 'mine\n');
@@ -92,14 +92,14 @@ describe('openspec update --dry-run: asks', () => {
     }
   }
 
-  /** The dry run's answer off a terminal, then how many questions the real update asks at one. */
-  async function asksAndQuestions(options: { force?: boolean } = {}) {
+  /** `asks` from a non-interactive dry run, then the prompts an interactive update shows. */
+  async function asksAndPrompts(options: { force?: boolean } = {}) {
     const plan = await new UpdateCommand({ ...options, dryRun: true }).plan(testDir);
     expect(prompts.asked).toBe(0);
 
     terminal.interactive = true;
     await new UpdateCommand(options).execute(testDir);
-    return { asks: plan.asks, questions: prompts.asked };
+    return { asks: plan.asks, prompts: prompts.asked };
   }
 
   beforeEach(() => {
@@ -109,56 +109,56 @@ describe('openspec update --dry-run: asks', () => {
   it('is false for an ordinary refresh', async () => {
     await keepSkillsInProject();
 
-    expect(await asksAndQuestions()).toEqual({ asks: false, questions: 0 });
+    expect(await asksAndPrompts()).toEqual({ asks: false, prompts: 0 });
   });
 
-  it('is true when update asks where the project keeps its skills', async () => {
-    expect(await asksAndQuestions()).toEqual({ asks: true, questions: 1 });
+  it('is true when update prompts for where the project keeps its skills', async () => {
+    expect(await asksAndPrompts()).toEqual({ asks: true, prompts: 1 });
   });
 
-  it('is true when update offers to set up skills for this machine', async () => {
+  it('is true when update prompts to set up skills for this machine', async () => {
     await fs.rm(path.join(testDir, '.agents'), { recursive: true, force: true });
     await fs.rm(path.join(testDir, '.claude'), { recursive: true, force: true });
 
-    expect(await asksAndQuestions()).toEqual({ asks: true, questions: 1 });
+    expect(await asksAndPrompts()).toEqual({ asks: true, prompts: 1 });
   });
 
-  it('is true when legacy files need a yes to clean up', async () => {
+  it('is true when update prompts before cleaning up legacy files', async () => {
     await keepSkillsInProject();
     await editedLegacyCommand();
 
-    expect(await asksAndQuestions()).toEqual({ asks: true, questions: 1 });
+    expect(await asksAndPrompts()).toEqual({ asks: true, prompts: 1 });
   });
 
   it('is false when the legacy files are unchanged output of an earlier release', async () => {
     await keepSkillsInProject();
     await released1xCommands('claude');
 
-    expect(await asksAndQuestions()).toEqual({ asks: false, questions: 0 });
+    expect(await asksAndPrompts()).toEqual({ asks: false, prompts: 0 });
   });
 
-  it('is true when prompts in the home folder join that cleanup', async () => {
+  it('is true when that cleanup includes prompt files in the home folder', async () => {
     await keepSkillsInProject();
     await released1xCommands('claude');
     const promptDir = path.join(process.env.CODEX_HOME!, 'prompts');
     await fs.mkdir(promptDir, { recursive: true });
     await fs.writeFile(path.join(promptDir, 'opsx-archive.md'), releasedCodexPrompt('opsx-archive.md'));
 
-    expect(await asksAndQuestions()).toEqual({ asks: true, questions: 1 });
+    expect(await asksAndPrompts()).toEqual({ asks: true, prompts: 1 });
   });
 
-  it('is true when a move out of a renamed tool directory needs consent', async () => {
+  it('is true when update prompts before moving files out of a renamed tool directory', async () => {
     await keepSkillsInProject();
     await released1xCommands('devin', { from: '.devin', to: '.windsurf' });
 
-    const { asks, questions } = await asksAndQuestions();
+    const { asks, prompts: shown } = await asksAndPrompts();
     expect(asks).toBe(true);
-    expect(questions).toBeGreaterThan(0);
+    expect(shown).toBeGreaterThan(0);
   });
 
-  it('is false with --force, which answers every question', async () => {
+  it('is false with --force, which skips prompts', async () => {
     await editedLegacyCommand();
 
-    expect(await asksAndQuestions({ force: true })).toEqual({ asks: false, questions: 0 });
+    expect(await asksAndPrompts({ force: true })).toEqual({ asks: false, prompts: 0 });
   });
 });

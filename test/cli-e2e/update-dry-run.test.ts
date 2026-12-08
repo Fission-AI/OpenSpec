@@ -46,13 +46,29 @@ describe('openspec update --dry-run --json over a pipe', () => {
     const result = await runCLI(['update', '--dry-run', '--json'], { cwd: project, env });
 
     expect(result.exitCode).toBe(0);
-    expect(typeof JSON.parse(result.stdout).asks).toBe('boolean');
     expect(JSON.parse(result.stdout).changes).toContainEqual({
       path: '.agents/skills/openspec-propose/SKILL.md',
       action: 'update',
       tool: 'openspec',
     });
     expect(await fs.readFile(skill, 'utf-8')).toBe('hand-edited\n');
+  });
+
+  it('reports asks: true when an interactive update would prompt, and false with --force', async () => {
+    const project = path.join(tempRoot, 'project');
+    await fs.mkdir(project);
+    const env = { HOME: tempRoot, USERPROFILE: tempRoot, XDG_CONFIG_HOME: path.join(tempRoot, 'xdg') };
+    // Skills in the project with no recorded choice: update prompts for where to keep them.
+    const init = await runCLI(['init', '--tools', 'claude', '--scope', 'project'], { cwd: project, env });
+    expect(init.exitCode).toBe(0);
+
+    const plain = await runCLI(['update', '--dry-run', '--json'], { cwd: project, env });
+    const forced = await runCLI(['update', '--dry-run', '--json', '--force'], { cwd: project, env });
+
+    expect(plain.exitCode).toBe(0);
+    expect(JSON.parse(plain.stdout).asks).toBe(true);
+    expect(forced.exitCode).toBe(0);
+    expect(JSON.parse(forced.stdout).asks).toBe(false);
   });
 
   it('refuses --json without --dry-run with exit 1 and nothing on stdout', async () => {
