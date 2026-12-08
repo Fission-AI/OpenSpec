@@ -812,6 +812,12 @@ export function emitStoreRootBanner(root: ResolvedOpenSpecRoot): void {
 }
 
 function formatFlagPath(targetPath: string): string {
+  if (process.platform === 'win32') {
+    if (!/[\s"'`&|<>^%()]/.test(targetPath)) {
+      return targetPath;
+    }
+    return `"${targetPath.replace(/"/g, '\\"')}"`;
+  }
   if (!/[\s"'`$()&;|<>?*[\]!\\]/.test(targetPath)) {
     return targetPath;
   }
