@@ -381,7 +381,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
       },
       {
         name: 'register',
-        description: 'Register an existing store directory',
+        description: 'Register an existing OpenSpec root as a local alias without modifying it',
         acceptsPositional: true,
         positionals: [{ name: 'path', type: 'path', optional: true }],
         flags: [
@@ -392,7 +392,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           },
           {
             name: 'yes',
-            description: 'Confirm creating store identity metadata',
+            description: 'Accepted for compatibility (register does not modify the target folder)',
           },
           COMMON_FLAGS.json,
         ],

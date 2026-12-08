@@ -362,32 +362,6 @@ async function confirmRemove(id: string, root: string, options: StoreRemoveOptio
   }
 }
 
-function isRegisterIdentityConfirmationError(error: unknown): boolean {
-  return (
-    error instanceof StoreError &&
-    error.diagnostic.code === 'store_register_identity_confirmation_required'
-  );
-}
-
-async function confirmRegisterConversion(error: unknown): Promise<void> {
-  const { confirm } = await import('@inquirer/prompts');
-  const confirmed = await confirm({
-    message: asErrorMessage(error),
-    default: false,
-  });
-
-  if (!confirmed) {
-    throw new StoreError(
-      'Store register cancelled.',
-      'store_register_cancelled',
-      {
-        target: 'store.metadata',
-        fix: 'Rerun register when you are ready to create store identity metadata.',
-      }
-    );
-  }
-}
-
 function printMutationHuman(
   title: string,
   payload: StoreMutationOutput,
@@ -400,6 +374,13 @@ function printMutationHuman(
   console.log(`${title}: ${payload.store.id}`);
   console.log(`Location: ${formatPathForHuman(payload.store.root)}`);
   console.log('OpenSpec root: ready');
+  console.log(
+    `Identity: ${
+      payload.store.metadata_path
+        ? 'committed (.openspec-store/store.yaml)'
+        : 'local alias (no .openspec-store/store.yaml)'
+    }`
+  );
   console.log(`Registry: ${payload.registry.already_registered ? 'already registered' : 'registered'}`);
   for (const status of payload.status) {
     console.log(`${status.severity === 'error' ? 'Issue' : 'Note'}: ${status.message}`);
@@ -456,8 +437,8 @@ function printListHuman(payload: StoreListOutput): void {
 }
 
 function formatMetadataHuman(store: StoreDoctorOutput['stores'][number]): string {
-  if (store.metadata.valid) return 'ok';
-  if (store.metadata.present === false) return 'missing';
+  if (store.metadata.valid === true) return 'ok';
+  if (store.metadata.present === false) return 'none (local alias)';
   if (store.metadata.present === null) return 'unknown';
   return 'invalid';
 }
@@ -542,25 +523,10 @@ export class StoreCommand {
 
   async register(inputPath: string | undefined, options: StoreRegisterOptions = {}): Promise<void> {
     try {
-      let result: StoreMutationResult;
-      try {
-        result = await registerExistingStore({
-          path: inputPath,
-          id: options.id,
-          allowCreateIdentity: options.yes,
-        });
-      } catch (error) {
-        if (!isRegisterIdentityConfirmationError(error) || options.json || !isInteractive()) {
-          throw error;
-        }
-
-        await confirmRegisterConversion(error);
-        result = await registerExistingStore({
-          path: inputPath,
-          id: options.id,
-          allowCreateIdentity: true,
-        });
-      }
+      const result = await registerExistingStore({
+        path: inputPath,
+        id: options.id,
+      });
 
       const payload = toMutationOutput(result);
 

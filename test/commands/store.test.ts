@@ -608,63 +608,106 @@ describe('store command', { timeout: 30_000 }, () => {
     expect(fs.existsSync(path.join(storeRoot, 'openspec', 'changes', 'archive'))).toBe(false);
   });
 
-  it('requires confirmation before registering a healthy root without identity', async () => {
+  it('registers a healthy OpenSpec root without mutating it or requiring --yes', async () => {
     const storeRoot = mkdir('team-context');
     createHealthyOpenSpecRoot(storeRoot);
 
-    const refused = await runCLI(
+    const registered = await runCLI(
       ['store', 'register', storeRoot, '--json'],
       { cwd: tempDir, env }
     );
 
-    expect(refused.exitCode).toBe(1);
-    expect(parseJson(refused).status[0]).toEqual(
-      expect.objectContaining({
-        code: 'store_register_identity_confirmation_required',
-      })
-    );
+    expect(registered.exitCode).toBe(0);
+    const payload = parseJson(registered);
+    expect(payload.store).toEqual({
+      id: 'team-context',
+      root: expectedExistingPath(storeRoot),
+    });
+    expect(payload.created_files).toEqual([]);
+    expect(payload.registry).toEqual({
+      path: expect.any(String),
+      registered: true,
+      already_registered: false,
+    });
     expect(fs.existsSync(getStoreMetadataPath(storeRoot))).toBe(false);
 
-    const confirmed = await runCLI(
+    // Compatibility: --yes is still accepted as a no-op and does not create store.yaml.
+    const rerunWithYes = await runCLI(
       ['store', 'register', storeRoot, '--yes', '--json'],
       { cwd: tempDir, env }
     );
-
-    expect(confirmed.exitCode).toBe(0);
-    expect(parseJson(confirmed).created_files).toEqual(['.openspec-store/store.yaml']);
-    await expect(readStoreMetadataState(storeRoot)).resolves.toEqual({
-      version: 1,
-      id: 'team-context',
-    });
+    expect(rerunWithYes.exitCode).toBe(0);
+    expect(parseJson(rerunWithYes).created_files).toEqual([]);
+    expect(fs.existsSync(getStoreMetadataPath(storeRoot))).toBe(false);
   });
 
-  it('writes nothing when interactive register conversion is declined', async () => {
-    process.env = {
-      ...process.env,
-      XDG_DATA_HOME: dataHome,
-      XDG_CONFIG_HOME: configHome,
-      OPENSPEC_TELEMETRY: '0',
-    };
-    delete process.env.OPEN_SPEC_INTERACTIVE;
-    delete process.env.CI;
-    process.chdir(tempDir);
-    (process.stdin as NodeJS.ReadStream & { isTTY?: boolean }).isTTY = true;
-    consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-    consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { confirm } = await getPromptMocks();
-    confirm.mockResolvedValue(false);
-    const storeRoot = mkdir('team-context');
+  it('registers a read-only OpenSpec root without writing into the target folder', async () => {
+    if (process.platform === 'win32') return;
+    const storeRoot = mkdir('readonly-specs');
     createHealthyOpenSpecRoot(storeRoot);
+    fs.chmodSync(storeRoot, 0o555);
+    try {
+      const result = await runCLI(
+        ['store', 'register', storeRoot, '--id', 'ro-specs', '--json'],
+        { cwd: tempDir, env }
+      );
+      expect(result.exitCode).toBe(0);
+      const payload = parseJson(result);
+      expect(payload.store).toEqual({
+        id: 'ro-specs',
+        root: expectedExistingPath(storeRoot),
+      });
+      expect(payload.created_files).toEqual([]);
+      expect(fs.existsSync(getStoreMetadataPath(storeRoot))).toBe(false);
 
-    await runStoreCommand(['register', storeRoot]);
+      // And doctor reports it cleanly as a healthy local alias.
+      const doctor = await runCLI(['store', 'doctor', 'ro-specs', '--json'], { cwd: tempDir, env });
+      expect(doctor.exitCode).toBe(0);
+      const docStore = parseJson(doctor).stores[0];
+      expect(docStore.openspec_root.healthy).toBe(true);
+      expect(docStore.metadata).toEqual({ present: false, valid: null, remote: null });
+      expect(docStore.status).toEqual([]);
 
-    expect(confirm).toHaveBeenCalledWith({
-      message: "Turn this OpenSpec root into store 'team-context'?",
-      default: false,
+      const doctorHuman = await runCLI(['store', 'doctor', 'ro-specs'], { cwd: tempDir, env });
+      expect(doctorHuman.exitCode).toBe(0);
+      expect(doctorHuman.stdout).toContain('Metadata: none (local alias)');
+    } finally {
+      fs.chmodSync(storeRoot, 0o755);
+    }
+  });
+
+  it('reports origin drift in store doctor for alias-only registered Git roots', async () => {
+    const storeRoot = mkdir('alias-repo');
+    createHealthyOpenSpecRoot(storeRoot);
+    execFileSync('git', ['init'], { cwd: storeRoot, stdio: 'ignore' });
+    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: storeRoot, stdio: 'ignore' });
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: storeRoot, stdio: 'ignore' });
+    execFileSync('git', ['remote', 'add', 'origin', 'https://example.invalid/org/original.git'], {
+      cwd: storeRoot,
+      stdio: 'ignore',
     });
-    expect(fs.existsSync(getStoreMetadataPath(storeRoot))).toBe(false);
-    await expect(readStoreRegistryState({ globalDataDir })).resolves.toBeNull();
-    expect(process.exitCode).toBe(1);
+    execFileSync('git', ['add', '.'], { cwd: storeRoot, stdio: 'ignore' });
+    execFileSync('git', ['commit', '-m', 'init'], { cwd: storeRoot, stdio: 'ignore' });
+
+    const reg = await runCLI(['store', 'register', storeRoot, '--json'], { cwd: tempDir, env });
+    expect(reg.exitCode).toBe(0);
+
+    // Mutate git origin after registration.
+    execFileSync('git', ['remote', 'set-url', 'origin', 'https://example.invalid/org/different.git'], {
+      cwd: storeRoot,
+      stdio: 'ignore',
+    });
+
+    const doctor = await runCLI(['store', 'doctor', 'alias-repo', '--json'], { cwd: tempDir, env });
+    expect(doctor.exitCode).toBe(0);
+    expect(parseJson(doctor).stores[0].status).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          severity: 'info',
+          code: 'store_registered_remote_divergence',
+        }),
+      ])
+    );
   });
 
   it('reports repeated setup and register as no-op success', async () => {

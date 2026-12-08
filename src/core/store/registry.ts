@@ -26,6 +26,7 @@ export interface RegisterStoreInput extends StorePathOptions {
   remote?: string;
   branch?: string;
   cwd?: string;
+  writeMetadataIfMissing?: boolean;
 }
 
 export interface ResolveRegisteredStoreInput extends StorePathOptions {
@@ -226,27 +227,31 @@ function withoutRegisteredStore(
 async function ensureStoreMetadata(
   storeRoot: string,
   id: string,
-  options: { writeIfMissing: boolean }
+  options: { writeIfMissing: boolean; allowMissing?: boolean }
 ): Promise<boolean> {
   const metadata = await readOptionalStoreMetadataState(storeRoot);
 
   if (!metadata) {
-    if (!options.writeIfMissing) {
-      throw new StoreError(
-        `Registered store '${id}' is missing metadata at ${getStoreMetadataPath(storeRoot)}`,
-        'store_metadata_missing',
-        {
-          target: 'store.metadata',
-          fix: `Create ${getStoreMetadataPath(storeRoot)} or rerun "openspec store register <path>".`,
-        }
-      );
+    if (options.writeIfMissing) {
+      await writeStoreMetadataState(storeRoot, {
+        version: 1,
+        id,
+      });
+      return true;
     }
 
-    await writeStoreMetadataState(storeRoot, {
-      version: 1,
-      id,
-    });
-    return true;
+    if (options.allowMissing) {
+      return false;
+    }
+
+    throw new StoreError(
+      `Registered store '${id}' is missing metadata at ${getStoreMetadataPath(storeRoot)}`,
+      'store_metadata_missing',
+      {
+        target: 'store.metadata',
+        fix: `Create ${getStoreMetadataPath(storeRoot)} or rerun "openspec store register <path>".`,
+      }
+    );
   }
 
   if (metadata.id !== id) {
@@ -277,6 +282,7 @@ export async function commitStoreRegistration(
   try {
     metadataCreated = await ensureStoreMetadata(storeRoot, id, {
       writeIfMissing: input.writeMetadataIfMissing,
+      allowMissing: !input.writeMetadataIfMissing,
     });
     const registry = await readStoreRegistryState({
       globalDataDir: input.globalDataDir,
@@ -341,7 +347,7 @@ export async function registerStore(
   const committed = await commitStoreRegistration({
     id,
     backend,
-    writeMetadataIfMissing: true,
+    writeMetadataIfMissing: input.writeMetadataIfMissing ?? true,
     ...(input.globalDataDir ? { globalDataDir: input.globalDataDir } : {}),
   });
   return {
@@ -460,7 +466,7 @@ export async function resolveRegisteredStore(
   const entry = getRegisteredStoreOrThrow(registry, id);
   const backend = entry.backend;
   const storeRoot = getStoreRootForBackend(backend);
-  await ensureStoreMetadata(storeRoot, id, { writeIfMissing: false });
+  await ensureStoreMetadata(storeRoot, id, { writeIfMissing: false, allowMissing: true });
 
   return {
     id,

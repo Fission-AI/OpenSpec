@@ -190,13 +190,44 @@ describe('resolveOpenSpecRoot', () => {
     expect(error.diagnostic.fix).toContain('store doctor');
   });
 
-  it('rejects a store with missing identity metadata before root-health checks', async () => {
-    // Root is also unhealthy; the identity failure must win.
+  it('resolves a healthy registered root without store.yaml as a local alias', async () => {
+    const storeRoot = await registerStore('team-context', { healthyRoot: true, metadataId: null });
+
+    const resolved = await resolveOpenSpecRoot({ store: 'team-context', globalDataDir });
+    expect(resolved.source).toBe('store');
+    expect(resolved.storeId).toBe('team-context');
+    expect(resolved.path).toBe(storeRoot);
+  });
+
+  it('rejects an unhealthy registered root without store.yaml with unhealthy_store_root', async () => {
     await registerStore('team-context', { healthyRoot: false, metadataId: null });
 
     const error = await expectRootSelectionError(
       resolveOpenSpecRoot({ store: 'team-context', globalDataDir }),
-      'store_identity_mismatch'
+      'unhealthy_store_root'
+    );
+    expect(error.diagnostic.fix).toContain('store doctor');
+  });
+
+  it('rejects a registered path converted into a config-only store pointer', async () => {
+    const pointerRoot = mkdir('pointer-as-store');
+    fs.mkdirSync(path.join(pointerRoot, 'openspec'), { recursive: true });
+    fs.writeFileSync(path.join(pointerRoot, 'openspec', 'config.yaml'), 'store: other-store\n');
+    await writeStoreRegistryState(
+      {
+        version: 1,
+        stores: {
+          'pointer-as-store': {
+            backend: { type: 'git', local_path: pointerRoot },
+          },
+        },
+      },
+      { globalDataDir }
+    );
+
+    const error = await expectRootSelectionError(
+      resolveOpenSpecRoot({ store: 'pointer-as-store', globalDataDir }),
+      'store_root_pointer_declared'
     );
     expect(error.diagnostic.fix).toContain('store doctor');
   });

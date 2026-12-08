@@ -396,10 +396,15 @@ describe('store registry facade', () => {
       resolveRegisteredStore({ id: 'unknown-context', globalDataDir: tempDir })
     ).rejects.toThrow(/Unknown store/u);
 
-    await expect(
-      resolveRegisteredStore({ id: 'missing-metadata', globalDataDir: tempDir })
-    ).rejects.toThrow(new RegExp(getStoreMetadataPath(missingMetadataRoot).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'u'));
+    // Absent store.yaml is allowed (local alias registration).
+    const aliasResolved = await resolveRegisteredStore({
+      id: 'missing-metadata',
+      globalDataDir: tempDir,
+    });
+    expect(aliasResolved.id).toBe('missing-metadata');
+    expectSameExistingPath(aliasResolved.storeRoot, missingMetadataRoot);
 
+    // Present store.yaml with a mismatched id still fails closed.
     await expect(
       resolveRegisteredStore({ id: 'mismatched', globalDataDir: tempDir })
     ).rejects.toThrow(/does not match registered id/u);
