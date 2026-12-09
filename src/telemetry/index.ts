@@ -1,13 +1,13 @@
 /**
- * Telemetry module for anonymous usage analytics.
+ * Telemetry module for command usage analytics.
  *
  * Privacy-first design:
- * - Only tracks command name and version
+ * - Tracks commands by name and CLI version
  * - No arguments, file paths, or content
  * - Opt-out via OPENSPEC_TELEMETRY=0, DO_NOT_TRACK=1, or
  *   `openspec config set telemetry.enabled false`
  * - Auto-disabled in CI environments
- * - Anonymous ID is a random UUID with no relation to the user
+ * - A random installation ID links events across runs
  *
  * Events are sent with a plain fetch to PostHog's stable public `/batch/`
  * endpoint — the same one posthog-node used — instead of through the SDK.
@@ -103,7 +103,7 @@ export function isTelemetryEnabled(): boolean {
 }
 
 /**
- * Get or create the anonymous user ID.
+ * Get or create the installation ID.
  * Lazily generates a UUID on first call and persists it.
  */
 export async function getOrCreateAnonymousId(): Promise<string> {
@@ -180,7 +180,7 @@ export async function trackCommand(commandName: string, version: string): Promis
       command: commandName,
       version: version,
       surface: 'cli',
-      $ip: null, // Explicitly disable IP tracking
+      $ip: null,
     });
   } catch {
     // Silent failure - telemetry should never break CLI
@@ -213,7 +213,7 @@ export async function maybeShowTelemetryNotice(
     // Display notice on stderr, not stdout: stdout is reserved for command
     // output (raw passthrough text, JSON, etc.) and must stay parser/pipe-safe.
     console.error(
-      'Note: OpenSpec collects anonymous usage stats. Opt out: OPENSPEC_TELEMETRY=0 or openspec config set telemetry.enabled false'
+      'Note: OpenSpec collects command usage statistics. Opt out: OPENSPEC_TELEMETRY=0 or openspec config set telemetry.enabled false'
     );
 
     // Mark as seen

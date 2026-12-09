@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This spec defines how OpenSpec collects anonymous usage telemetry to help improve the tool. It governs the `src/telemetry/` module, which handles PostHog integration, privacy-preserving event design, user opt-out mechanisms, and first-run notice display. The spec ensures telemetry is minimal, transparent, and respects user privacy.
+This spec defines how OpenSpec collects command usage telemetry to help improve the tool. It governs the `src/telemetry/` module, which handles PostHog integration, privacy-preserving event design, user opt-out mechanisms, and first-run notice display. The spec ensures telemetry is minimal, transparent, and respects user privacy.
 
 ## Requirements
 
@@ -26,7 +26,7 @@ The system SHALL NOT include command arguments, file paths, project names, spec 
 
 #### Scenario: IP address exclusion
 - **WHEN** the system sends a telemetry event
-- **THEN** the event explicitly sets `$ip: null` to prevent IP tracking
+- **THEN** the event explicitly sets `$ip: null` in the outgoing payload
 
 ### Requirement: Environment variable opt-out
 The system SHALL disable telemetry when `OPENSPEC_TELEMETRY=0` or `DO_NOT_TRACK=1` environment variables are set.
@@ -62,7 +62,7 @@ The system SHALL display a one-line telemetry disclosure notice on the first com
 #### Scenario: First command execution
 - **WHEN** a user runs their first openspec command without `--json`
 - **AND** telemetry is enabled
-- **THEN** the system displays on stderr: "Note: OpenSpec collects anonymous usage stats. Opt out: OPENSPEC_TELEMETRY=0 or openspec config set telemetry.enabled false"
+- **THEN** the system displays on stderr: "Note: OpenSpec collects command usage statistics. Opt out: OPENSPEC_TELEMETRY=0 or openspec config set telemetry.enabled false"
 
 #### Scenario: Subsequent command execution
 - **WHEN** a user has already seen the notice (noticeSeen: true in config)

@@ -224,9 +224,7 @@ Every change starts as an issue. We discuss it there, and if we agree to pursue 
 <details>
 <summary><strong>Telemetry</strong></summary>
 
-OpenSpec collects anonymous usage stats.
-
-We collect only command names and version to understand usage patterns. No arguments, paths, content, or PII. Automatically disabled in CI.
+The CLI collects command usage statistics. Reports exclude project content, and telemetry is off in CI. See our [Privacy Policy](https://openspec.dev/legal/privacy/) for details.
 
 **Opt-out (any one is enough):**
 - `openspec config set telemetry.enabled false` (global config; unset means on)

@@ -132,7 +132,9 @@ OpenSpec works best with high-reasoning models. The README recommends models lik
 
 ### Does OpenSpec collect data?
 
-It collects anonymous usage stats: command names and version only. No arguments, paths, content, or personal data, and it's off automatically in CI. Opt out with `export OPENSPEC_TELEMETRY=0` or `export DO_NOT_TRACK=1`.
+The CLI collects command usage statistics. These reports exclude command arguments, file paths, code, specs, and prompts. See the [Privacy Policy](https://openspec.dev/legal/privacy/) for details.
+
+Telemetry is off in CI. To turn it off locally, run `openspec config set telemetry.enabled false`, or set `OPENSPEC_TELEMETRY=0` or `DO_NOT_TRACK=1` in your environment.
 
 ### How do I upgrade?
 
