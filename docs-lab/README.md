@@ -31,9 +31,8 @@ it or cut it.
 README, `message-map.md`, and `sources.md`. Most folders publish as one
 sidebar group; `guides/` publishes as the Guides group, holding three collapsible
 subgroups (Understanding OpenSpec, Using OpenSpec, Adopting OpenSpec), all expanded
-by default (held back from the site until the pages are drafted: the whole section is
-commented out in `website/docs.sync.config.mjs`, and links to a guide fall back to its
-source on GitHub until it's re-listed). Reference holds three nested
+by default. Each guide publishes when its draft is ready. Links to guides held back
+in `website/docs.sync.config.mjs` go to their source on GitHub. Reference holds three nested
 folders (`reference/architecture/`, `reference/schemas/`, and
 `reference/configuration/`), each publishing as a collapsible group with `index.md` as
 its landing page; the spec-driven schema publishes as a single page
