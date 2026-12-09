@@ -130,12 +130,6 @@ Yes, with custom schemas. A schema defines which artifacts exist and how they de
 
 OpenSpec works best with high-reasoning models. The README recommends models like Codex 5.5 and Opus 4.7 for both planning and implementation. Also keep your context window clean: clear it before implementation for best results.
 
-### Does OpenSpec collect data?
-
-The CLI collects command usage statistics. These reports exclude command arguments, file paths, code, specs, and prompts. See the [Privacy Policy](https://openspec.dev/legal/privacy/) for details.
-
-Telemetry is off in CI. To turn it off locally, run `openspec config set telemetry.enabled false`, or set `OPENSPEC_TELEMETRY=0` or `DO_NOT_TRACK=1` in your environment.
-
 ### How do I upgrade?
 
 Two steps. Upgrade the package (`npm install -g @fission-ai/openspec@latest`), then run `openspec update` inside each project to refresh the generated skills and commands.

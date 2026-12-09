@@ -221,7 +221,7 @@ describe('telemetry/index', () => {
       await maybeShowTelemetryNotice();
       expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
       expect(consoleErrorSpy).toHaveBeenCalledWith(
-        expect.stringContaining('OpenSpec collects command usage statistics')
+        'OpenSpec collects anonymous usage statistics. Opt out: openspec config set telemetry.enabled false'
       );
 
       // noticeSeen is now persisted: a second run stays quiet.
@@ -243,7 +243,7 @@ describe('telemetry/index', () => {
       await maybeShowTelemetryNotice();
       expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
       expect(consoleErrorSpy).toHaveBeenCalledWith(
-        expect.stringContaining('OpenSpec collects command usage statistics')
+        'OpenSpec collects anonymous usage statistics. Opt out: openspec config set telemetry.enabled false'
       );
     });
   });

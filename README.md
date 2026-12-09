@@ -224,11 +224,9 @@ Every change starts as an issue. We discuss it there, and if we agree to pursue 
 <details>
 <summary><strong>Telemetry</strong></summary>
 
-The CLI collects command usage statistics. Reports exclude project content, and telemetry is off in CI. See our [Privacy Policy](https://openspec.dev/legal/privacy/) for details.
+OpenSpec collects anonymous usage statistics to improve the tool. See our [Privacy Policy](https://openspec.dev/legal/privacy/).
 
-**Opt-out (any one is enough):**
-- `openspec config set telemetry.enabled false` (global config; unset means on)
-- `export OPENSPEC_TELEMETRY=0` or `export DO_NOT_TRACK=1` (env overrides config)
+To disable telemetry, run `openspec config set telemetry.enabled false`.
 
 </details>
 
