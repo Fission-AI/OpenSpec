@@ -501,11 +501,25 @@ program
       const listCommand = new ListCommand();
       const mode: 'changes' | 'specs' = options?.specs ? 'specs' : 'changes';
       const sort = options?.sort === 'name' ? 'name' : 'recent';
+      // Changes that live outside this root: spec updates waiting in connected
+      // projects, and changes planned in the store this project's specs are in.
+      let connected = {};
+      if (mode === 'changes' && !options?.archived) {
+        const { listIncomingSpecUpdates, listStoreChanges } = await import('../core/connected-changes.js');
+        connected = {
+          incoming: await listIncomingSpecUpdates(root),
+          ...(root.specsStore
+            ? { storeChanges: { store_id: root.specsStore.id, changes: await listStoreChanges(root) } }
+            : {}),
+        };
+      }
       await listCommand.execute(root.path, mode, {
         sort,
         json: options?.json,
         archived: options?.archived,
         all: options?.all,
+        specsDir: root.specsDir,
+        ...connected,
         ...(options?.json ? { root: toRootOutput(root) } : {}),
       });
     } catch (error) {
@@ -537,7 +551,7 @@ program
         return;
       }
       const viewCommand = new ViewCommand();
-      await viewCommand.execute(root.path);
+      await viewCommand.execute(root.path, root.specsDir);
     } catch (error) {
       await failWithError(error);
       process.exit(1);
@@ -623,6 +637,10 @@ program
   .option('--skip-specs', 'Skip spec update operations (useful for infrastructure, tooling, or doc-only changes)')
   .option('--no-validate', 'Skip validation (not recommended, requires confirmation)')
   .option('--json', 'Output as JSON (non-interactive)')
+  .option(
+    '--from <path>',
+    'Publish a change that lives in another project: apply its spec updates here and record it in this archive'
+  )
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
   .addOption(hiddenStorePathOption())
   .action(async (changeName?: string, options?: ArchiveOptions) => {

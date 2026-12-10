@@ -68,6 +68,18 @@ export interface ResolvedOpenSpecRoot {
   defaultSchema: 'spec-driven';
   source: OpenSpecRootSource;
   storeId?: string;
+  /**
+   * Set when the project keeps its specs in a store (`store:` in its config).
+   * Changes, config and archive stay in the project; only `specsDir` points
+   * into the store.
+   */
+  specsStore?: SpecsStore;
+}
+
+export interface SpecsStore {
+  id: string;
+  /** The registered checkout the specs are read from. */
+  path: string;
 }
 
 export interface RootSelectionDiagnostic {
@@ -299,22 +311,51 @@ function findQualifyingRootSync(startPath: string): string | null {
   return null;
 }
 
+/**
+ * Whether a project has specs of its own: at least one `spec.md` under its
+ * `openspec/specs/`. An empty folder (what `openspec init` creates) does not
+ * count, so adding `store:` to a freshly initialized project is enough.
+ */
+function hasOwnSpecsSync(projectRoot: string): boolean {
+  const walk = (dir: string, depth: number): boolean => {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return false;
+    }
+    return entries.some((entry) =>
+      entry.isDirectory()
+        ? depth < 8 && walk(path.join(dir, entry.name), depth + 1)
+        : entry.name === 'spec.md'
+    );
+  };
+  return walk(path.join(projectRoot, 'openspec', 'specs'), 0);
+}
+
+/**
+ * The nearest `openspec/` directory is the project's root: its changes, its
+ * config and its archive live there, in the checkout the command runs in.
+ *
+ * A `store:` declaration says where the project's specs are kept. It moves
+ * `specsDir` into that store and nothing else, so new work never lands in a
+ * checkout other sessions share. A project that has specs of its own ignores
+ * the declaration.
+ */
 async function resolveNearestOrDeclaredRoot(
   nearestRoot: string,
   globalDataDir?: string
 ): Promise<ResolvedOpenSpecRoot> {
   const { hasPlanningShape, pointer } = classifyOpenSpecDir(nearestRoot);
 
-  if (hasPlanningShape) {
-    if (pointer.value !== undefined) {
-      console.error(
-        `Warning: ${pointer.filePath} declares store '${pointer.value}', but this directory is a real OpenSpec root; the declaration is ignored.`
-      );
-    }
+  if (pointer.value !== undefined && hasOwnSpecsSync(nearestRoot)) {
+    console.error(
+      `Warning: ${pointer.filePath} declares store '${pointer.value}', but this project has specs of its own in openspec/specs/; the declaration is ignored.`
+    );
     return makeRoot(nearestRoot, 'nearest');
   }
 
-  if (pointer.malformed) {
+  if (pointer.malformed && !hasPlanningShape) {
     const problem = storePointerProblem(pointer.malformed);
     throw new RootSelectionError(
       `Invalid store declaration in ${pointer.filePath}: ${problem}.`,
@@ -334,7 +375,12 @@ async function resolveNearestOrDeclaredRoot(
   }
 
   try {
-    return await resolveStoreRoot(pointer.value, globalDataDir, 'declared');
+    const store = await resolveStoreRoot(pointer.value, globalDataDir, 'declared');
+    return {
+      ...makeRoot(nearestRoot, 'nearest'),
+      specsDir: store.specsDir,
+      specsStore: { id: pointer.value, path: store.path },
+    };
   } catch (error) {
     if (error instanceof RootSelectionError) {
       // Rewrap with the declaration origin. The unknown-store fix is
@@ -508,6 +554,8 @@ export interface RootOutput {
   path: string;
   source: OpenSpecRootSource;
   store_id?: string;
+  /** Present only when the project's specs are kept in a store. */
+  specs?: { store_id: string; path: string };
 }
 
 export function toRootOutput(root: ResolvedOpenSpecRoot): RootOutput {
@@ -515,6 +563,9 @@ export function toRootOutput(root: ResolvedOpenSpecRoot): RootOutput {
     path: root.path,
     source: root.source,
     ...(root.storeId ? { store_id: root.storeId } : {}),
+    ...(root.specsStore
+      ? { specs: { store_id: root.specsStore.id, path: root.specsDir } }
+      : {}),
   };
 }
 
@@ -578,6 +629,7 @@ export function toPlanningHome(root: ResolvedOpenSpecRoot): PlanningHome {
     kind: 'repo',
     root: root.path,
     changesDir: root.changesDir,
+    specsDir: root.specsDir,
     defaultSchema: root.defaultSchema,
   };
 }

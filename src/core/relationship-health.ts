@@ -75,8 +75,8 @@ export function inspectRelationships(input: InspectRelationshipsInput): Relation
     status.push(
       warning(
         'root_pointer_ignored',
-        `${input.bothShapesPointer.filePath} declares store '${input.bothShapesPointer.value}', but this directory is a real OpenSpec root; the declaration is ignored.`,
-        `Remove the store: line from ${input.bothShapesPointer.filePath}, or move the planning files into the store.`
+        `${input.bothShapesPointer.filePath} declares store '${input.bothShapesPointer.value}', but this project has specs of its own in openspec/specs/; the declaration is ignored.`,
+        `Remove the store: line from ${input.bothShapesPointer.filePath}, or move this project's specs into the store.`
       )
     );
   }

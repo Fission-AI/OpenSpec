@@ -158,12 +158,19 @@ export async function newChangeCommand(name: string | undefined, options: NewCha
       spinner.start(`Creating change '${name}' with schema '${resolvedSchema}'...`);
     }
 
+    // A project that keeps its specs in a store plans against whatever that
+    // checkout holds right now. Record it, so publishing can tell later.
+    const specsRevision = root.specsStore
+      ? await (await import('../../core/store/git.js')).gitHeadRevision(root.specsStore.path)
+      : null;
+
     const result = await createChange(projectRoot, name, {
       schema: resolvedSchema,
       defaultSchema: root.defaultSchema,
       changesDir: root.changesDir,
       metadata: {
         ...(options.goal ? { goal: options.goal } : {}),
+        ...(specsRevision ? { specs_revision: specsRevision } : {}),
       },
     });
 

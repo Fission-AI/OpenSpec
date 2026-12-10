@@ -5,7 +5,7 @@
  * templates file into workflow-focused modules.
  */
 import type { SkillTemplate, CommandTemplate } from '../types.js';
-import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
+import { STORE_PUBLISH_GUIDANCE, STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
 
 const ARCHIVE_AFTER_SYNC_CHOICE = `After a pause, reuse the archive inputs from step 1 without fetching them again. Check the archive target again now. If \`<planningHome.changesDir>/archive/<target-name>\` exists, stop before writing any main spec, leave \`changeRoot\` where it is, and suggest renaming the existing archive or this change.
@@ -53,6 +53,8 @@ export function getArchiveChangeSkillTemplate(): SkillTemplate {
 ${STORE_SELECTION_GUIDANCE}
 
 ${PROJECT_ROOT_GUARD}
+
+${STORE_PUBLISH_GUIDANCE}
 
 \`<capability-path>\` is the spec directory relative to \`specs/\` (for example, \`user-auth\` or \`identity/user-auth\`). Preserve the full path from each delta spec when resolving its main spec.
 
@@ -273,6 +275,8 @@ export function getOpsxArchiveCommandTemplate(): CommandTemplate {
 ${STORE_SELECTION_GUIDANCE}
 
 ${PROJECT_ROOT_GUARD}
+
+${STORE_PUBLISH_GUIDANCE}
 
 \`<capability-path>\` is the spec directory relative to \`specs/\` (for example, \`user-auth\` or \`identity/user-auth\`). Preserve the full path from each delta spec when resolving its main spec.
 

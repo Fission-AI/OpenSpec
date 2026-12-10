@@ -7,7 +7,7 @@ compatibility: Requires openspec CLI.
 metadata:
   author: openspec
   version: "1.0"
-  references: "eac6a9f83d3b"
+  references: "c9d9a59522c3"
 ---
 
 OpenSpec helps people and coding agents agree on what software should do, and keeps that agreement true as the code changes. Each change is planned as an update to the specs, reviewed before code is written, and merged into them once it is built.
@@ -56,6 +56,7 @@ When the user asks for work, find the row that matches, then use that skill and 
 | update the main specs from a change and keep the change open | `openspec-sync-specs` |
 | finish a change and archive it | `openspec-archive-change` |
 | archive several finished changes at once | `openspec-bulk-archive-change` |
+| publish spec updates waiting from other projects (`incoming`) | `openspec-archive-change` |
 | take a guided first run through OpenSpec | `openspec-onboard` |
 
 - If the request could mean more than one row, ask which, naming the choices.

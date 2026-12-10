@@ -35,6 +35,12 @@ import {
 import { confirmPrompt, isNonInteractivePromptError } from '../utils/interactive.js';
 import { FileSystemUtils } from '../utils/file-system.js';
 import { folderStyleNameProblem } from './id.js';
+import { gitFileAtRevision } from './store/git.js';
+import {
+  extractRequirementsSection,
+  normalizeRequirementName,
+  parseDeltaSpec,
+} from './parsers/requirement-blocks.js';
 import {
   describeNestedChange,
   findNestedChangesIn,
@@ -190,6 +196,12 @@ export interface ArchiveOptions {
   json?: boolean;
   store?: string;
   storePath?: string;
+  /**
+   * A project (or change folder) elsewhere on this machine whose change is
+   * published into this root: its spec updates are applied here and the change
+   * is recorded in this archive. The source is only read.
+   */
+  from?: string;
 }
 
 interface ArchiveDiagnostic {
@@ -204,6 +216,11 @@ interface ArchiveResult {
   archivedAs: string;
   path: string;
   specsUpdated: boolean;
+  /**
+   * Spec updates this archive did not apply because the project's specs are
+   * kept in a store. `publish` is the command to run in a checkout of it.
+   */
+  specsPending?: { store_id: string; specs: string[]; publish: string };
   totals?: { added: number; modified: number; removed: number; renamed: number };
   /** Non-blocking spec-merge warnings (e.g. a REMOVED requirement that was already gone). */
   warnings?: string[];
@@ -1293,6 +1310,168 @@ async function finalizeRetirementBackups(
   }
 }
 
+interface StagedIncomingChange {
+  name: string;
+  stagedDir: string;
+  alreadyPublished?: string;
+}
+
+/** The change folder `from` names: the folder itself, or `<name>` in that project, active or archived. */
+async function locateIncomingChange(from: string, changeName: string): Promise<string | null> {
+  const base = path.resolve(from);
+  const isChangeDir = async (dir: string): Promise<boolean> =>
+    fs.stat(path.join(dir, METADATA_FILENAME)).then((stat) => stat.isFile(), () => false);
+  if (path.basename(base).endsWith(changeName) && (await isChangeDir(base))) return base;
+
+  const changesDir = path.join(base, 'openspec', 'changes');
+  const active = path.join(changesDir, changeName);
+  if (await fs.stat(active).then((stat) => stat.isDirectory(), () => false)) return active;
+
+  const archiveDir = path.join(changesDir, 'archive');
+  const archived = (await fs.readdir(archiveDir).catch(() => [] as string[]))
+    .filter((entry) => entry === changeName || archivedNameMatches(entry, changeName))
+    .sort();
+  const latest = archived.at(-1);
+  return latest ? path.join(archiveDir, latest) : null;
+}
+
+function archivedNameMatches(entry: string, changeName: string): boolean {
+  return ARCHIVE_DATE_PREFIX_PATTERN.test(entry) && entry.slice(11) === changeName;
+}
+
+/**
+ * Guards against lost work when two changes rewrite the same requirement.
+ *
+ * A MODIFIED, REMOVED or RENAMED entry replaces a requirement wholesale. If
+ * that requirement changed here after the change was planned, applying the
+ * entry would silently undo someone else's published update. The change
+ * records the revision it was planned against (`specs_revision`), so the two
+ * versions of each rewritten requirement can be compared. ADDED entries are
+ * not checked: the merge already refuses a requirement that exists.
+ *
+ * Skipped, never failed, when there is nothing to compare against: no
+ * recorded revision, this root is not a Git checkout, or the revision is not
+ * in its history.
+ */
+async function assertSpecsUnchangedSincePlanned(
+  source: string,
+  root: ResolvedOpenSpecRoot
+): Promise<void> {
+  let revision: string | undefined;
+  try {
+    const metadata = await fs.readFile(path.join(source, METADATA_FILENAME), 'utf-8');
+    revision = /^specs_revision:\s*["']?([0-9a-f]{7,64})["']?\s*$/m.exec(metadata)?.[1];
+  } catch {
+    return;
+  }
+  if (!revision) return;
+
+  const changed: string[] = [];
+  for (const { id, specFile } of await discoverSpecFiles(path.join(source, 'specs'))) {
+    const plan = parseDeltaSpec(await fs.readFile(specFile, 'utf-8'));
+    const rewritten = [
+      ...plan.modified.map((block) => block.name),
+      ...plan.removed,
+      ...plan.renamed.map((rename) => rename.from),
+    ];
+    if (rewritten.length === 0) continue;
+
+    const relative = path.posix.join('openspec', 'specs', ...id.split('/'), 'spec.md');
+    const planned = await gitFileAtRevision(root.path, revision, relative);
+    if (planned === null) continue;
+    const current = await fs.readFile(path.join(root.specsDir, ...id.split('/'), 'spec.md'), 'utf-8').catch(() => '');
+
+    const blocksOf = (content: string): Map<string, string> =>
+      new Map(
+        extractRequirementsSection(content).bodyBlocks.map((block) => [
+          normalizeRequirementName(block.name),
+          block.raw.trim(),
+        ])
+      );
+    const before = blocksOf(planned);
+    const now = blocksOf(current);
+    for (const name of rewritten) {
+      const key = normalizeRequirementName(name);
+      if (before.get(key) !== now.get(key)) changed.push(`${id}: ${name}`);
+    }
+  }
+
+  if (changed.length > 0) {
+    throw new ArchiveBlockedError(
+      'archive_specs_changed_since_planned',
+      `These requirements changed here after the change was planned (at ${revision.slice(0, 8)}), and publishing would overwrite them: ${changed.join('; ')}.`,
+      `In ${source}, rewrite those delta entries against the current spec so nothing published since is lost, set specs_revision in its ${METADATA_FILENAME} to the revision you compared with, then publish again.`
+    );
+  }
+}
+
+/**
+ * Publishing a change that lives in another project: copy it into this root's
+ * changes folder so the ordinary archive flow applies its spec updates here
+ * and records it in this archive. The source is read, never written.
+ */
+async function stageIncomingChange(
+  changeName: string | undefined,
+  from: string,
+  root: ResolvedOpenSpecRoot
+): Promise<StagedIncomingChange> {
+  if (!changeName) {
+    throw new ArchiveBlockedError(
+      'archive_change_name_required',
+      'A change name is required with --from.',
+      'openspec archive <change-name> --from <project>'
+    );
+  }
+  const nameProblem = folderStyleNameProblem(changeName, 'Change name');
+  if (nameProblem) {
+    throw new ArchiveBlockedError('archive_change_name_invalid', nameProblem);
+  }
+  if (root.specsStore) {
+    throw new ArchiveBlockedError(
+      'archive_from_needs_spec_root',
+      `This project keeps its specs in the '${root.specsStore.id}' store, so spec updates cannot be published here.`,
+      `Run the command in a checkout of '${root.specsStore.id}'.`
+    );
+  }
+
+  const source = await locateIncomingChange(from, changeName);
+  if (!source) {
+    throw new ArchiveBlockedError(
+      'archive_change_not_found',
+      `Change '${describeChangeName(changeName)}' not found in ${path.resolve(from)}.`
+    );
+  }
+
+  const bareName = archivedNameMatches(path.basename(source), changeName) ? changeName : path.basename(source);
+  const sourceSpecs = await fingerprintDirectoryContents(path.join(source, 'specs')).catch(() => '');
+  for (const entry of await fs.readdir(root.archiveDir).catch(() => [] as string[])) {
+    if (entry !== bareName && !archivedNameMatches(entry, bareName)) continue;
+    const recorded = await fingerprintDirectoryContents(path.join(root.archiveDir, entry, 'specs')).catch(() => '');
+    if (recorded === sourceSpecs) {
+      return { name: bareName, stagedDir: '', alreadyPublished: entry };
+    }
+  }
+
+  await assertSpecsUnchangedSincePlanned(source, root);
+
+  const stagedDir = path.join(root.changesDir, bareName);
+  if (await fs.lstat(stagedDir).then(() => true, () => false)) {
+    throw new ArchiveBlockedError(
+      'archive_incoming_name_taken',
+      `This root already has an active change named '${describeChangeName(bareName)}'.`,
+      'Archive or rename that change first.'
+    );
+  }
+  await fs.mkdir(root.changesDir, { recursive: true });
+  try {
+    await fs.cp(source, stagedDir, { recursive: true, errorOnExist: true, force: false });
+  } catch (error) {
+    await fs.rm(stagedDir, { recursive: true, force: true }).catch(() => undefined);
+    throw error;
+  }
+  return { name: bareName, stagedDir };
+}
+
 export class ArchiveCommand {
   async execute(changeName?: string, options: ArchiveOptions = {}): Promise<void> {
     const json = !!options.json;
@@ -1311,6 +1490,52 @@ export class ArchiveCommand {
       throw error;
     }
 
+    let staged: StagedIncomingChange | undefined;
+    if (options.from !== undefined) {
+      try {
+        const incoming = await stageIncomingChange(changeName, options.from, root);
+        if (incoming.alreadyPublished) {
+          if (json) {
+            console.log(
+              JSON.stringify(
+                { archive: null, alreadyPublished: incoming.alreadyPublished, root: toRootOutput(root) },
+                null,
+                2
+              )
+            );
+          } else {
+            console.log(
+              `Change '${incoming.name}' is already published here as '${incoming.alreadyPublished}'. Nothing to do.`
+            );
+          }
+          return;
+        }
+        staged = incoming;
+        changeName = incoming.name;
+      } catch (error) {
+        if (json) {
+          this.printJsonFailure(root, toArchiveDiagnostic(error));
+          return;
+        }
+        throw error;
+      }
+    }
+
+    try {
+      await this.dispatch(changeName, options, root, json);
+    } finally {
+      // The staged copy moves into the archive on success. Anything left
+      // behind is a publish that did not happen.
+      if (staged) await fs.rm(staged.stagedDir, { recursive: true, force: true }).catch(() => undefined);
+    }
+  }
+
+  private async dispatch(
+    changeName: string | undefined,
+    options: ArchiveOptions,
+    root: ResolvedOpenSpecRoot,
+    json: boolean
+  ): Promise<void> {
     if (json) {
       try {
         const result = await this.run(changeName, options, root, true);
@@ -1366,7 +1591,7 @@ export class ArchiveCommand {
       [root.path, openspecDir, true],
       [openspecDir, changesDir, true],
       [changesDir, archiveDir, false],
-      [openspecDir, mainSpecsDir, true],
+      ...(root.specsStore ? [] : [[openspecDir, mainSpecsDir, true] as const]),
     ] as const) {
       try {
         if (allowLinkedLeaf) {
@@ -1685,7 +1910,20 @@ export class ArchiveCommand {
       let totals: ArchiveResult['totals'];
       const specWarnings: string[] = [];
       let changeArchived = false;
-      if (options.skipSpecs) {
+      let specsPending: ArchiveResult['specsPending'];
+      if (root.specsStore) {
+        // The specs belong to a store. Finishing a change never writes to a
+        // checkout the session does not own; the updates are published from a
+        // checkout of the store instead.
+        const pendingSpecs = (await findSpecUpdates(changeDir, mainSpecsDir)).map((update) => update.id);
+        if (pendingSpecs.length > 0) {
+          specsPending = {
+            store_id: root.specsStore.id,
+            specs: pendingSpecs,
+            publish: `openspec archive ${quoteChangeName(changeName)} --from ${quoteForShell(root.path) ?? '<this project>'}`,
+          };
+        }
+      } else if (options.skipSpecs) {
       if (!json) {
         console.log('Skipping spec updates (--skip-specs flag provided).');
       }
@@ -2327,6 +2565,13 @@ export class ArchiveCommand {
 
       if (!json) {
         console.log(`Change '${changeName}' archived as '${archiveName}'.`);
+        if (specsPending) {
+          console.log(
+            `\nSpec updates not published yet: ${specsPending.specs.join(', ')}.\n` +
+              `This project keeps its specs in the '${specsPending.store_id}' store, so nothing was written there.\n` +
+              `To publish them, run this in a checkout of that store that is yours to change:\n  ${specsPending.publish}`
+          );
+        }
       }
 
       return {
@@ -2334,6 +2579,7 @@ export class ArchiveCommand {
         archivedAs: archiveName,
         path: archivePath,
         specsUpdated,
+        ...(specsPending ? { specsPending } : {}),
         ...(totals ? { totals } : {}),
         ...(specWarnings.length > 0 || unknownMetadataWarning
           ? {
