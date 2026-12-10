@@ -30,10 +30,7 @@ Otherwise, with no root, what happens next depends on how this workflow was reac
 
 In both branches, never create the root as a side effect: do not run `openspec init` until the user asks for it, do not hand-create `openspec/` files, and do not let a command create it.
 
-**Finishing a change whose specs live in a store:** Check `openspec list --json` first.
-
-- **`root.specs` is present:** do not sync specs and do not move the change yourself. Do the completion checks below, then run `openspec archive "<name>" --yes --json`. It archives the change in this project and leaves the store alone. If the result has `specsPending`, tell the user those spec updates are not published yet and give them its `publish` command, which runs in a checkout of the store.
-- **`incoming` is present:** this root is a store, and those changes in other projects carry spec updates that are not applied here yet. When the user asks to publish, apply or pull in spec updates, run each entry's `publish` command from this root with `--yes --json` added, in place of the sync and move steps below. It applies the updates here and records the change in this archive. The other project is only read. If it stops with `archive_specs_changed_since_planned`, follow its `fix` rather than forcing it. Commit or push only if the user asked.
+**Syncing when specs live in a store:** Check `openspec list --json` first. If `root.specs` is present, this project's main specs are in that store and are not written from here. Do not sync, do not archive the change, and do not create main specs in this project. Tell the user the change stays active here and that its spec updates reach the store when someone runs `openspec archive "<name>" --from <this project>` in a checkout of the store, which also records the change there. Then stop.
 
 `<capability-path>` is the spec directory relative to `specs/` (for example, `user-auth` or `identity/user-auth`). Preserve the full path from each delta spec when resolving its main spec.
 

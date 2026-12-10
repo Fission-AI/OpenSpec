@@ -10,8 +10,8 @@ import { cleanupTempPath } from '../helpers/temp-cleanup.js';
 const execFileAsync = promisify(execFile);
 
 /**
- * A project keeps its main specs in a store and its changes in its own
- * checkout. Two detached worktrees of the project plan concurrently, finish,
+ * A project sets `specs.store`: it reads its main specs from a store and keeps
+ * its changes in its own checkout. Two detached worktrees of the project plan concurrently, finish,
  * and their spec updates are published from a worktree of the store.
  *
  * Every step asserts on files and Git state, not on what a command prints.
@@ -144,7 +144,7 @@ describe('a project that keeps its specs in a store', () => {
     await git(project, ['init', '-q', '-b', 'main']);
     const init = await cli(project, ['init', '--tools', 'none']);
     expect(init.exitCode, init.stderr).toBe(0);
-    await fs.appendFile(path.join(project, 'openspec', 'config.yaml'), `\nstore: ${STORE_ID}\n`);
+    await fs.appendFile(path.join(project, 'openspec', 'config.yaml'), `\nspecs:\n  store: ${STORE_ID}\n`);
     await git(project, ['add', '-A']);
     await git(project, ['commit', '-qm', 'project']);
 
@@ -305,6 +305,26 @@ The system SHALL let a user sign in with an email and password, and SHALL lock t
       expect(listed.body.storeChanges.changes.map((change: { name: string }) => change.name)).toContain(
         'pricing-rework'
       );
+    },
+    TIMEOUT_MS
+  );
+  it(
+    'leaves a project that sets store: exactly as before: its changes live in the store',
+    async () => {
+      const pointer = path.join(base, 'pointer-only');
+      await write(path.join(pointer, 'openspec', 'config.yaml'), `store: ${STORE_ID}\n`);
+
+      const listed = await json(pointer, ['list']);
+      expect(listed.body.root).toEqual({ path: store, source: 'declared', store_id: STORE_ID });
+      expect(listed.body.storeChanges).toBeUndefined();
+
+      const created = await json(pointer, ['new', 'change', 'central-change']);
+      expect(created.result.exitCode, created.result.stderr).toBe(0);
+      expect(existsSync(path.join(store, 'openspec', 'changes', 'central-change'))).toBe(true);
+      expect(existsSync(path.join(pointer, 'openspec', 'changes'))).toBe(false);
+      expect(
+        await fs.readFile(path.join(store, 'openspec', 'changes', 'central-change', '.openspec.yaml'), 'utf8')
+      ).not.toContain('specs_revision');
     },
     TIMEOUT_MS
   );

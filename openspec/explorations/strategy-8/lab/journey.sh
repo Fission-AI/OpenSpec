@@ -21,14 +21,16 @@ PB="Propose a change to add refunds."
 # spec repository on this machine and name it in the project's config.
 connect() { # <code repo> <specs repo>
   openspec store register "$2" --id team-specs --yes >/dev/null
-  case "$BUILD" in
-    main*)
-      # On main a project with its own changes/ or specs/ folder ignores the
-      # declaration, so the folders have to go.
+  case "${S8_CONNECT:-$BUILD}" in
+    main*|pointer)
+      # The existing setting: `store:` moves the whole project into the store.
+      # A project with its own changes/ or specs/ folder ignores it, so the
+      # folders have to go.
       rm -r "$1/openspec/specs" "$1/openspec/changes"
       printf 'store: team-specs\n' > "$1/openspec/config.yaml" ;;
     *)
-      printf '\nstore: team-specs\n' >> "$1/openspec/config.yaml" ;;
+      # The new setting: changes stay here, main specs are read from the store.
+      printf '\nspecs:\n  store: team-specs\n' >> "$1/openspec/config.yaml" ;;
   esac
 }
 

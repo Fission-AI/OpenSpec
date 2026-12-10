@@ -76,8 +76,7 @@ async function gatherHealth(
   if (root.source === 'nearest') {
     const { hasPlanningShape, pointer } = classifyOpenSpecDir(root.path);
     if (hasPlanningShape && pointer.filePath) {
-      // A declared store that supplies this project's specs is in use, not ignored.
-      if (pointer.value !== undefined && !root.specsStore) {
+      if (pointer.value !== undefined) {
         input.bothShapesPointer = { value: pointer.value, filePath: pointer.filePath };
       } else if (pointer.malformed) {
         input.malformedPointer = { filePath: pointer.filePath, reason: pointer.malformed };
@@ -144,19 +143,12 @@ function printEntrySection<T extends { status: { message: string; fix?: string }
   }
 }
 
-function printHumanHealth(
-  health: RelationshipHealth,
-  declaredReferenceCount: number,
-  root: ResolvedOpenSpecRoot
-): void {
+function printHumanHealth(health: RelationshipHealth, declaredReferenceCount: number): void {
   console.log('Doctor');
   console.log('');
   console.log('Root');
   console.log(`  Location: ${health.root.path}`);
   console.log(`  OpenSpec root: ${health.root.healthy ? 'ok' : 'unhealthy'}`);
-  if (root.specsStore) {
-    console.log(`  Specs: store '${root.specsStore.id}' (${root.specsStore.path})`);
-  }
   if (health.store) {
     const metadataNote = health.store.metadata.valid ? 'metadata ok' : 'metadata invalid';
     console.log(`  Store: ${health.store.id} (${metadataNote})`);
@@ -208,7 +200,7 @@ export async function doctorCommand(options: DoctorOptions): Promise<void> {
       printJson(health);
       return;
     }
-    printHumanHealth(health, declaredReferenceCount, root);
+    printHumanHealth(health, declaredReferenceCount);
   } catch (error) {
     emitFailure(options.json, FAILURE_PAYLOAD, error, 'doctor_failed');
   }

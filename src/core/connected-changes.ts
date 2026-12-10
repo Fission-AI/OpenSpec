@@ -18,7 +18,7 @@ import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 
 import { readKnownProjects } from './known-projects.js';
-import { readStorePointer } from './project-config.js';
+import { readSpecsStore } from './project-config.js';
 import { readOptionalStoreMetadataState } from './store/foundation.js';
 import { gitWorktreePaths } from './store/git.js';
 import { discoverSpecFiles } from '../utils/spec-discovery.js';
@@ -107,7 +107,7 @@ export async function listIncomingSpecUpdates(
   const byName = new Map<string, IncomingSpecUpdate>();
   for (const checkout of [...checkouts].sort()) {
     if (checkout === self) continue;
-    if (readStorePointer(checkout).value !== metadata.id) continue;
+    if (readSpecsStore(checkout).value !== metadata.id) continue;
 
     const changesDir = path.join(checkout, 'openspec', 'changes');
     const archiveDir = path.join(changesDir, 'archive');

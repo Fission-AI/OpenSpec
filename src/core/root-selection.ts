@@ -38,7 +38,7 @@ import { gitOriginUrl, repoNameFromGitUrl } from './store/git.js';
 import { toKebabCase, isKebabId } from './id.js';
 import { inspectOpenSpecRoot } from './openspec-root.js';
 import { findRepoPlanningRootSync, type PlanningHome } from './planning-home.js';
-import { classifyOpenSpecDir, storePointerProblem } from './project-config.js';
+import { classifyOpenSpecDir, readSpecsStore, storePointerProblem } from './project-config.js';
 import { getGlobalConfig } from './global-config.js';
 import { FileSystemUtils } from '../utils/file-system.js';
 
@@ -69,9 +69,9 @@ export interface ResolvedOpenSpecRoot {
   source: OpenSpecRootSource;
   storeId?: string;
   /**
-   * Set when the project keeps its specs in a store (`store:` in its config).
-   * Changes, config and archive stay in the project; only `specsDir` points
-   * into the store.
+   * Set when the project reads its main specs from a store (`specs.store` in
+   * its config). Changes, config and archive stay in the project. Only
+   * `specsDir` points into the store.
    */
   specsStore?: SpecsStore;
 }
@@ -311,10 +311,73 @@ function findQualifyingRootSync(startPath: string): string | null {
   return null;
 }
 
+async function resolveNearestOrDeclaredRoot(
+  nearestRoot: string,
+  globalDataDir?: string
+): Promise<ResolvedOpenSpecRoot> {
+  const { hasPlanningShape, pointer } = classifyOpenSpecDir(nearestRoot);
+
+  if (hasPlanningShape) {
+    if (pointer.value !== undefined) {
+      console.error(
+        `Warning: ${pointer.filePath} declares store '${pointer.value}', but this directory is a real OpenSpec root; the declaration is ignored.`
+      );
+    }
+    return withSpecsStore(makeRoot(nearestRoot, 'nearest'), globalDataDir);
+  }
+
+  if (pointer.malformed) {
+    const problem = storePointerProblem(pointer.malformed);
+    throw new RootSelectionError(
+      `Invalid store declaration in ${pointer.filePath}: ${problem}.`,
+      'invalid_store_pointer',
+      {
+        target: 'store.pointer',
+        fix:
+          pointer.malformed === 'unparseable'
+            ? `Fix the YAML syntax in ${pointer.filePath}.`
+            : `Edit ${pointer.filePath} so the store key is a registered store id, or remove it.`,
+      }
+    );
+  }
+
+  if (pointer.value === undefined) {
+    return withSpecsStore(makeRoot(nearestRoot, 'nearest'), globalDataDir);
+  }
+
+  try {
+    const store = await resolveStoreRoot(pointer.value, globalDataDir, 'declared');
+    if (readSpecsStore(nearestRoot).value !== undefined) {
+      console.error(
+        `Warning: ${pointer.filePath} sets both store: and specs.store. store: moves this project into '${pointer.value}', so specs.store is ignored.`
+      );
+    }
+    return store;
+  } catch (error) {
+    if (error instanceof RootSelectionError) {
+      // Rewrap with the declaration origin. The unknown-store fix is
+      // reshaped for the actual mistake: the user declared a pointer,
+      // they did not pass --store.
+      const declarationFix =
+        error.diagnostic.code === 'unknown_store'
+          ? `Register the store (openspec store register <path> --id ${pointer.value}) or edit ${pointer.filePath} to name a registered store.`
+          : error.diagnostic.fix;
+      throw new RootSelectionError(
+        `Declared in ${pointer.filePath}: ${error.message}`,
+        error.diagnostic.code,
+        {
+          ...(error.diagnostic.target ? { target: error.diagnostic.target } : {}),
+          ...(declarationFix ? { fix: declarationFix } : {}),
+        }
+      );
+    }
+    throw error;
+  }
+}
+
 /**
  * Whether a project has specs of its own: at least one `spec.md` under its
- * `openspec/specs/`. An empty folder (what `openspec init` creates) does not
- * count, so adding `store:` to a freshly initialized project is enough.
+ * `openspec/specs/`. The empty folder `openspec init` creates does not count.
  */
 function hasOwnSpecsSync(projectRoot: string): boolean {
   const walk = (dir: string, depth: number): boolean => {
@@ -334,68 +397,50 @@ function hasOwnSpecsSync(projectRoot: string): boolean {
 }
 
 /**
- * The nearest `openspec/` directory is the project's root: its changes, its
- * config and its archive live there, in the checkout the command runs in.
- *
- * A `store:` declaration says where the project's specs are kept. It moves
- * `specsDir` into that store and nothing else, so new work never lands in a
- * checkout other sessions share. A project that has specs of its own ignores
- * the declaration.
+ * Applies `specs.store` to a project root: main specs are read from that
+ * store, and everything else stays where it is. A project without the setting
+ * comes back unchanged, so existing configurations resolve exactly as before.
  */
-async function resolveNearestOrDeclaredRoot(
-  nearestRoot: string,
+async function withSpecsStore(
+  root: ResolvedOpenSpecRoot,
   globalDataDir?: string
 ): Promise<ResolvedOpenSpecRoot> {
-  const { hasPlanningShape, pointer } = classifyOpenSpecDir(nearestRoot);
-
-  if (pointer.value !== undefined && hasOwnSpecsSync(nearestRoot)) {
-    console.error(
-      `Warning: ${pointer.filePath} declares store '${pointer.value}', but this project has specs of its own in openspec/specs/; the declaration is ignored.`
-    );
-    return makeRoot(nearestRoot, 'nearest');
-  }
-
-  if (pointer.malformed && !hasPlanningShape) {
-    const problem = storePointerProblem(pointer.malformed);
+  const declared = readSpecsStore(root.path);
+  if (declared.malformed === 'non_string') {
     throw new RootSelectionError(
-      `Invalid store declaration in ${pointer.filePath}: ${problem}.`,
-      'invalid_store_pointer',
+      `Invalid specs.store in ${declared.filePath}: it must be a single store id string.`,
+      'invalid_specs_store',
       {
-        target: 'store.pointer',
-        fix:
-          pointer.malformed === 'unparseable'
-            ? `Fix the YAML syntax in ${pointer.filePath}.`
-            : `Edit ${pointer.filePath} so the store key is a registered store id, or remove it.`,
+        target: 'specs.store',
+        fix: `Edit ${declared.filePath} so specs.store is a registered store id, or remove it.`,
       }
     );
   }
-
-  if (pointer.value === undefined) {
-    return makeRoot(nearestRoot, 'nearest');
+  if (declared.value === undefined) {
+    return root;
+  }
+  if (hasOwnSpecsSync(root.path)) {
+    console.error(
+      `Warning: ${declared.filePath} sets specs.store to '${declared.value}', but this project has specs of its own in openspec/specs/; the setting is ignored.`
+    );
+    return root;
   }
 
   try {
-    const store = await resolveStoreRoot(pointer.value, globalDataDir, 'declared');
-    return {
-      ...makeRoot(nearestRoot, 'nearest'),
-      specsDir: store.specsDir,
-      specsStore: { id: pointer.value, path: store.path },
-    };
+    const store = await resolveStoreRoot(declared.value, globalDataDir, 'declared');
+    return { ...root, specsDir: store.specsDir, specsStore: { id: declared.value, path: store.path } };
   } catch (error) {
     if (error instanceof RootSelectionError) {
-      // Rewrap with the declaration origin. The unknown-store fix is
-      // reshaped for the actual mistake: the user declared a pointer,
-      // they did not pass --store.
-      const declarationFix =
+      const fix =
         error.diagnostic.code === 'unknown_store'
-          ? `Register the store (openspec store register <path> --id ${pointer.value}) or edit ${pointer.filePath} to name a registered store.`
+          ? `Register the store (openspec store register <path> --id ${declared.value}) or edit ${declared.filePath} to name a registered store.`
           : error.diagnostic.fix;
       throw new RootSelectionError(
-        `Declared in ${pointer.filePath}: ${error.message}`,
+        `Declared as specs.store in ${declared.filePath}: ${error.message}`,
         error.diagnostic.code,
         {
           ...(error.diagnostic.target ? { target: error.diagnostic.target } : {}),
-          ...(declarationFix ? { fix: declarationFix } : {}),
+          ...(fix ? { fix } : {}),
         }
       );
     }
@@ -554,7 +599,7 @@ export interface RootOutput {
   path: string;
   source: OpenSpecRootSource;
   store_id?: string;
-  /** Present only when the project's specs are kept in a store. */
+  /** Present only when the project reads its main specs from a store. */
   specs?: { store_id: string; path: string };
 }
 
@@ -563,9 +608,7 @@ export function toRootOutput(root: ResolvedOpenSpecRoot): RootOutput {
     path: root.path,
     source: root.source,
     ...(root.storeId ? { store_id: root.storeId } : {}),
-    ...(root.specsStore
-      ? { specs: { store_id: root.specsStore.id, path: root.specsDir } }
-      : {}),
+    ...(root.specsStore ? { specs: { store_id: root.specsStore.id, path: root.specsDir } } : {}),
   };
 }
 
