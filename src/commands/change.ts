@@ -68,7 +68,7 @@ export class ChangeCommand {
 
   // rootPath is set only by root-aware callers (top-level `show`); the
   // deprecated noun-form commands stay cwd-based.
-  constructor(rootPath?: string) {
+  constructor(rootPath?: string, private readonly specsDir?: string) {
     this.converter = new JsonConverter();
     this.rootPath = rootPath;
   }
@@ -80,7 +80,7 @@ export class ChangeCommand {
   // Main specs resolve against the same root as changes, so `--diff` reads the
   // selected store's specs rather than whatever sits under the cwd.
   private getSpecsPath(): string {
-    return path.join(this.rootPath ?? process.cwd(), 'openspec', 'specs');
+    return this.specsDir ?? path.join(this.rootPath ?? process.cwd(), 'openspec', 'specs');
   }
 
   /**

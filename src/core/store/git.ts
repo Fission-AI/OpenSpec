@@ -341,3 +341,49 @@ export async function gitDirectoryHasTrackedFiles(
   const stdout = await gitProbe(storeRoot, ['ls-files', '--', relativeDir]);
   return stdout === null ? null : stdout.trim().length > 0;
 }
+
+/**
+ * Every working tree of the repository at `repoRoot`, itself included: the
+ * main checkout and each worktree a person or a coding tool added. Read-only.
+ * Empty when `repoRoot` is not a Git repository.
+ */
+export async function gitWorktreePaths(repoRoot: string): Promise<string[]> {
+  const stdout = await gitProbe(repoRoot, ['worktree', 'list', '--porcelain'], {
+    env: envWithoutGitRepoLocation(),
+  });
+  if (!stdout) return [];
+  return stdout
+    .split('\n')
+    .filter((line) => line.startsWith('worktree '))
+    .map((line) => line.slice('worktree '.length).trim())
+    .filter((entry) => entry.length > 0);
+}
+
+/** The commit a checkout is on, or null outside Git or before the first commit. */
+export async function gitHeadRevision(repoRoot: string): Promise<string | null> {
+  const stdout = await gitProbe(repoRoot, ['rev-parse', '--verify', 'HEAD'], {
+    env: envWithoutGitRepoLocation(),
+  });
+  const revision = stdout?.trim();
+  return revision ? revision : null;
+}
+
+/**
+ * A file's content at a commit, or null when the checkout is not a Git
+ * repository, the commit is not in it, or the file did not exist then.
+ */
+export async function gitFileAtRevision(
+  repoRoot: string,
+  revision: string,
+  relativePath: string
+): Promise<string | null> {
+  if (!/^[0-9a-f]{7,64}$/.test(revision)) return null;
+  try {
+    const { stdout } = await execFileAsync('git', ['-C', repoRoot, 'show', `${revision}:./${relativePath}`], {
+      env: envWithoutGitRepoLocation(),
+    });
+    return stdout;
+  } catch {
+    return null;
+  }
+}

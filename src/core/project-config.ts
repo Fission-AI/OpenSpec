@@ -76,6 +76,14 @@ export const ProjectConfigSchema = z.object({
     .optional()
     .describe('Store id used as the OpenSpec root when no local planning shape exists'),
 
+  // Optional: where this project's main specs are read from. Unlike `store`,
+  // it leaves changes, archive and config in the project. Root resolution
+  // reads it with readSpecsStore, which reports a malformed value.
+  specs: z
+    .object({ store: z.string() })
+    .optional()
+    .describe('Keep changes in this project and read main specs from the named store'),
+
   // Optional: GitHub Copilot integration preferences. `cloudAgent` is the
   // opt-in for generating the Copilot cloud coding-agent files (a GitHub
   // Actions workflow + agent file); absent means "not yet decided".
@@ -693,6 +701,45 @@ export function readStorePointer(projectRoot: string): StorePointerRead {
       return { filePath: configPath };
     }
     if (typeof value === 'string') {
+      return { value, filePath: configPath };
+    }
+    return { malformed: 'non_string', filePath: configPath };
+  } catch {
+    return { malformed: 'unparseable', filePath: configPath };
+  }
+}
+
+/**
+ * Warning-silent read of `specs.store`: the store a project reads its main
+ * specs from while its changes stay in the project.
+ *
+ * This is separate from the `store:` pointer on purpose. `store:` moves a
+ * config-only project into the store, changes and all. `specs.store` is for a
+ * project that keeps planning beside its code and only its specs elsewhere.
+ */
+export function readSpecsStore(projectRoot: string): StorePointerRead {
+  const configPath = resolveConfigFilePath(projectRoot);
+  if (configPath === null) {
+    return { filePath: null };
+  }
+
+  try {
+    const raw = parseConfigYaml(readFileSync(configPath, 'utf-8'));
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return { filePath: configPath };
+    }
+    const specs = (raw as Record<string, unknown>).specs;
+    if (specs === undefined) {
+      return { filePath: configPath };
+    }
+    if (!specs || typeof specs !== 'object' || Array.isArray(specs)) {
+      return { malformed: 'non_string', filePath: configPath };
+    }
+    const value = (specs as Record<string, unknown>).store;
+    if (value === undefined) {
+      return { filePath: configPath };
+    }
+    if (typeof value === 'string' && value.trim().length > 0) {
       return { value, filePath: configPath };
     }
     return { malformed: 'non_string', filePath: configPath };

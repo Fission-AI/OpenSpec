@@ -7,7 +7,7 @@ import { discoverSpecFiles } from '../utils/spec-discovery.js';
 import { loadChangeContext, formatChangeStatus, type ChangeStatus } from './artifact-graph/index.js';
 
 export class ViewCommand {
-  async execute(targetPath: string = '.'): Promise<void> {
+  async execute(targetPath: string = '.', specsDirOverride?: string): Promise<void> {
     const openspecDir = path.join(targetPath, 'openspec');
     
     if (!fs.existsSync(openspecDir)) {
@@ -20,7 +20,7 @@ export class ViewCommand {
 
     // Get changes and specs data
     const changesData = await this.getChangesData(openspecDir);
-    const specsData = await this.getSpecsData(openspecDir);
+    const specsData = await this.getSpecsData(openspecDir, specsDirOverride);
 
     // Display summary metrics
     this.displaySummary(changesData, specsData);
@@ -149,8 +149,11 @@ export class ViewCommand {
     return { draft, active, completed };
   }
 
-  private async getSpecsData(openspecDir: string): Promise<Array<{ name: string; requirementCount: number }>> {
-    const specsDir = path.join(openspecDir, 'specs');
+  private async getSpecsData(
+    openspecDir: string,
+    specsDirOverride?: string
+  ): Promise<Array<{ name: string; requirementCount: number }>> {
+    const specsDir = specsDirOverride ?? path.join(openspecDir, 'specs');
     
     if (!fs.existsSync(specsDir)) {
       return [];

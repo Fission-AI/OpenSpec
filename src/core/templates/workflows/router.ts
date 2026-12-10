@@ -59,7 +59,7 @@ Preserve existing actions and triggers. Confirm the proposed configuration with 
 
 ## Stores
 
-A store is a separate OpenSpec repository registered on this machine, for specs that live outside the code. \`openspec store --help\` lists its commands. Most commands accept \`--store <id>\` to work in a store instead of this project.
+A store is a separate OpenSpec repository registered on this machine, for specs that live outside the code. \`openspec store --help\` lists its commands. Most commands accept \`--store <id>\` to work in a store instead of this project. A project can also keep only its main specs in a store, by naming it under \`specs:\` as \`store: <id>\` in \`openspec/config.yaml\`. Its changes stay in the project, and \`openspec list --json\` shows \`root.specs\`. Archiving there leaves the spec updates to be published from a checkout of the store, where \`openspec list\` shows them under \`incoming\`.
 
 ## Something is wrong
 
@@ -106,6 +106,7 @@ When the user asks for work, find the row that matches, then use that skill and 
 | update the main specs from a change and keep the change open | \`/opsx:sync\` |
 | finish a change and archive it | \`/opsx:archive\` |
 | archive several finished changes at once | \`/opsx:bulk-archive\` |
+| publish spec updates waiting from other projects (\`incoming\`) | \`/opsx:archive\` |
 | take a guided first run through OpenSpec | \`/opsx:onboard\` |
 
 - If the request could mean more than one row, ask which, naming the choices.

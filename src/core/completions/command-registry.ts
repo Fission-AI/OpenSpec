@@ -228,6 +228,11 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         name: 'json',
         description: 'Output as JSON (non-interactive)',
       },
+      {
+        name: 'from',
+        description: 'Publish a change that lives in another project into this spec root',
+        takesValue: true,
+      },
       COMMON_FLAGS.store,
     ],
   },

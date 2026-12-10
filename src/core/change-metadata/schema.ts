@@ -29,6 +29,7 @@ export const CHANGE_METADATA_KNOWN_KEYS = [
   'initiative',
   'skip_specs',
   'retire_capabilities',
+  'specs_revision',
 ] as const;
 
 export type ChangeMetadataKnownKey = (typeof CHANGE_METADATA_KNOWN_KEYS)[number];
@@ -59,6 +60,14 @@ export const ChangeMetadataSchema = z.object({
   // tree - only from git - so it is the author's call, not an inference from the
   // shape of a delta.
   retire_capabilities: z.boolean().optional(),
+  // The commit of the store's checkout when this change was created, for a
+  // project that keeps its specs in a store. Publishing compares the
+  // requirements the change rewrites against this revision, so an update
+  // someone else published in the meantime is not overwritten unseen.
+  specs_revision: z
+    .string()
+    .regex(/^[0-9a-f]{7,64}$/, { message: 'specs_revision must be a Git commit id' })
+    .optional(),
 });
 
 export type ChangeMetadata = z.infer<typeof ChangeMetadataSchema>;

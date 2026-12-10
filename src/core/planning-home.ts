@@ -9,6 +9,8 @@ export interface PlanningHome {
   kind: PlanningHomeKind;
   root: string;
   changesDir: string;
+  /** Where the main specs live. May sit outside `root` when a store keeps them. */
+  specsDir?: string;
   defaultSchema: string;
 }
 

@@ -5,6 +5,7 @@ import { readFileSync, type Dirent } from 'fs';
 import { MarkdownParser } from './parsers/markdown-parser.js';
 import type { RootOutput } from './root-selection.js';
 import { discoverSpecFiles } from '../utils/spec-discovery.js';
+import type { IncomingSpecUpdate, StoreChange } from './connected-changes.js';
 import {
   describeNestedChange,
   findNestedChanges,
@@ -27,6 +28,12 @@ interface ListOptions {
   root?: RootOutput;
   archived?: boolean;
   all?: boolean;
+  /** Where the main specs live, when not under `targetPath`. */
+  specsDir?: string;
+  /** Spec updates in connected projects that this root has not published. */
+  incoming?: IncomingSpecUpdate[];
+  /** Changes planned in the store this project keeps its specs in. */
+  storeChanges?: { store_id: string; changes: StoreChange[] };
 }
 
 function isMissingPathError(error: unknown): boolean {
@@ -148,11 +155,44 @@ export class ListCommand {
         .map(entry => ({ name: entry.name, parent: archiveDir, archived: true }));
       const changeDirs = [...activeDirs, ...archivedDirs];
 
+      const incoming = options.incoming ?? [];
+      const storeChanges = options.storeChanges?.changes.length ? options.storeChanges : undefined;
+      // Additive: absent unless there is something to report, so a project
+      // with its specs beside its code sees the output it always has.
+      const connected = {
+        ...(storeChanges
+          ? {
+              storeChanges: {
+                store_id: storeChanges.store_id,
+                select: `--store ${storeChanges.store_id}`,
+                changes: storeChanges.changes,
+              },
+            }
+          : {}),
+        ...(incoming.length > 0 ? { incoming } : {}),
+      };
+      const printConnected = (): void => {
+        if (storeChanges) {
+          console.log(`\nIn the ${storeChanges.store_id} store (add --store ${storeChanges.store_id} to work on one):`);
+          for (const change of storeChanges.changes) {
+            console.log(`  ${change.name}     ${formatTaskStatus({ total: change.totalTasks, completed: change.completedTasks })}`);
+          }
+        }
+        if (incoming.length > 0) {
+          console.log('\nSpec updates waiting in connected projects:');
+          for (const update of incoming) {
+            console.log(`  ${update.name}     ${update.specs.join(', ')}     ${update.state}, ${formatTaskStatus({ total: update.totalTasks, completed: update.completedTasks })}`);
+            console.log(`    ${update.publish}`);
+          }
+        }
+      };
+
       if (changeDirs.length === 0) {
         if (json) {
-          console.log(JSON.stringify({ changes: [], ...(root ? { root } : {}) }, null, 2));
+          console.log(JSON.stringify({ changes: [], ...connected, ...(root ? { root } : {}) }, null, 2));
         } else {
           console.log(all ? 'No changes found.' : archived ? 'No archived changes found.' : 'No active changes found.');
+          printConnected();
         }
         return;
       }
@@ -216,6 +256,7 @@ export class ListCommand {
         console.log(JSON.stringify({
           changes: jsonOutput,
           ...(warnings.length > 0 ? { warnings } : {}),
+          ...connected,
           ...(root ? { root } : {})
         }, null, 2));
         return;
@@ -244,11 +285,12 @@ export class ListCommand {
         console.log('');
         console.log(`Warning: ${describeNestedChange(finding)}`);
       }
+      printConnected();
       return;
     }
 
     // specs mode
-    const specsDir = path.join(targetPath, 'openspec', 'specs');
+    const specsDir = options.specsDir ?? path.join(targetPath, 'openspec', 'specs');
     try {
       await fs.access(specsDir);
     } catch {
