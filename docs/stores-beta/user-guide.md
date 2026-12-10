@@ -45,7 +45,7 @@ and then every normal OpenSpec command can work in it from anywhere.
 Two rules keep this simple:
 
 1. **A store is just a git repo.** You commit, push, pull, and review it
-   yourself. OpenSpec never clones, syncs, or pushes anything on its own.
+   yourself. OpenSpec never clones, syncs, or pushes a store on its own.
 2. **Declarations, not machinery.** Repos can *declare* how they relate to
    stores (shown below). Declarations change what OpenSpec can tell you —
    never where your commands act.
@@ -416,8 +416,8 @@ tells you which case you're in.
   names, flags, file formats, JSON keys.
 - **One checkout per store id per machine.** Registering a second checkout
   under the same id fails with a hint to `store unregister` first.
-- **No sync, ever — by design.** OpenSpec never clones, pulls, or pushes.
-  A stale checkout shows stale specs until *you* pull; references are
+- **No sync, ever — by design.** OpenSpec never clones, pulls, or pushes
+  a store. A stale checkout shows stale specs until *you* pull; references are
   indexed live from whatever is on disk.
 - **Empty planning folders can be absent.** A new store may not have
   `openspec/changes/`, `openspec/specs/`, or `openspec/changes/archive/` in Git

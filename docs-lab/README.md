@@ -119,6 +119,7 @@ the page or rewriting the goal in both places, never letting them drift.
 | [Project configuration](customize/project-config.md) | Make the workflows plan changes the way you want with a few lines in config.yaml. |
 | [Lifecycle actions](customize/lifecycle-actions.md) | Add reusable actions at key checkpoints in your OpenSpec workflow. |
 | [Schemas](customize/schemas.md) | Change what OpenSpec produces: the artifacts, their order, and their templates. |
+| [Presets](customize/presets.md) | Use the same OpenSpec setup in many projects. |
 
 ### Multi-repo (beta): plan across repository boundaries
 
@@ -271,7 +272,7 @@ file's [Cutover](sources.md#cutover) section.
   workflows.md is unverified. Noted 2026-08-11. Related: message-map row 29 words
   apply.md's pacing question as drafting-time pacing, the same creation-stage choice;
   fix that row's wording or owner when this guide lands. Noted 2026-08-14.
-- Missing guide: working with git. OpenSpec never touches git, so every git decision
+- Missing guide: working with git. OpenSpec never commits or branches, so every git decision
   lands on the reader with no page to answer it: do you branch before or after propose,
   does a task get its own commit, what goes in the PR, where does the archive commit
   land. `guides/teams.md` owns the archive-vs-PR ordering; the rest is unowned. Likely a

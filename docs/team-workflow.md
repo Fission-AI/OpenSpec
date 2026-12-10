@@ -2,9 +2,9 @@
 
 Everything in the other guides works the same whether you're solo or on a team of twenty. What changes on a team is the questions around the edges: where do the specs live, how do teammates review a plan, and how does any of this fit the pull-request flow we already have?
 
-The short answer: a change is just files, and OpenSpec never touches git. So it fits your existing workflow instead of replacing it. This page spells out the conventions that work well.
+The short answer: a change is just files, and OpenSpec never commits, pushes, or pulls your project. So it fits your existing workflow instead of replacing it. This page spells out the conventions that work well.
 
-## One rule: OpenSpec doesn't touch git
+## One rule: OpenSpec doesn't commit or sync your project
 
 OpenSpec reads and writes plain Markdown under `openspec/`. It never commits, branches, pushes, or pulls in your project — and it never clones or syncs a [store](stores-beta/user-guide.md) on its own. That means:
 

@@ -399,7 +399,7 @@ references:
   - { id: team-context, remote: "git@github.com:acme/team-context.git" }
 ```
 
-Recording a remote is not sync: OpenSpec never clones, pulls, or pushes on its own.
+Recording a remote is not sync: OpenSpec never clones, pulls, or pushes a store on its own.
 
 ### Declaring a default store
 
@@ -1199,7 +1199,7 @@ openspec config <subcommand> [options]
 | `unset <key>` | Remove a key |
 | `reset` | Reset to defaults |
 | `edit` | Open in `$EDITOR` |
-| `profile [preset]` | Configure workflow profile interactively or via preset |
+| `profile [name]` | Configure workflow profile interactively or by name |
 
 **Examples:**
 
@@ -1235,7 +1235,7 @@ openspec config edit
 # Configure profile with action-based wizard
 openspec config profile
 
-# Fast preset: switch workflows to core (keeps delivery mode)
+# Shortcut: switch workflows to core (keeps delivery mode)
 openspec config profile core
 ```
 

@@ -18,10 +18,11 @@ Each OpenSpec project keeps its config file at `openspec/config.yaml`, in the pr
 | `references` | list | No | Stores whose specs are indexed into instructions |
 | `skillsScope` | string: `project` | No | The team keeps OpenSpec's skills in this repo |
 | `lifecycle` | map: `actions`, `triggers` | No | Agent actions attached to workflow hooks |
+| `presets` | list | No | Presets this project's changes can use |
 
 Invalid fields never fail a command. Each field is validated on its own, and a bad value is dropped with a warning. A file that cannot be read or is not valid YAML is ignored with a warning, except by `openspec validate`, which exits 1 so CI catches it.
 
-`lifecycle` is validated strictly instead. See [Validation](#validation).
+Two fields are validated strictly instead: [`lifecycle`](#validation) and [`presets`](#presets).
 
 What to write in these fields is covered in [Project configuration](../../customize/project-config.md).
 
@@ -154,6 +155,62 @@ Commands that do not use lifecycle configuration (such as `openspec list`, `open
 For a project whose root is a [store](../../multi-repo/stores.md), `lifecycle:` is read from the store's `openspec/config.yaml` only. Repo and store configs are never merged.
 
 A repo `config.yaml` that selects the store with `store:` can't carry `lifecycle:`. A block there is reported as invalid, with a message to move it into the store's config.
+
+### presets
+
+The presets this project's changes can use. What presets are for is covered in [Presets](../../customize/presets.md).
+
+```yaml
+presets:
+  - repo: https://github.com/acme/openspec-presets
+    sha: 3f9c2e1a7b5d4c0e9f8a1b2c3d4e5f6a7b8c9d0e
+    use: [strict-tdd, lightweight-tdd]
+  - path: /Users/you/my-presets
+    use: [experimental]
+```
+
+Each entry is one preset collection, from a git repo or a local folder:
+
+| Key | Contract |
+| --- | --- |
+| `repo` | Required for a git repo. An HTTPS URL with no username or password, or an SSH URL with no password. |
+| `sha` | Required for a git repo. The full hash of the commit to use. |
+| `path` | Required for a local folder. The folder's absolute path. |
+| `use` | Required. The names of the presets to link, at least one. |
+
+The first preset in the list is the default for new changes.
+
+A name must match its file in the preset collection's `presets/` folder exactly, including capital letters. Two presets with the same name can't be linked.
+
+#### Preset files
+
+A preset is `presets/<name>.yaml` in a preset collection. It can set these fields:
+
+| Key | Contract |
+| --- | --- |
+| `schema` | Required. The name of a schema in the preset collection's `schemas/` folder, or of a built-in schema. If both have that name, the preset collection's is used. |
+| `context`, `rules`, `operations`, `lifecycle` | Optional. Same as in `config.yaml`. |
+
+Any other field is an error.
+
+#### Downloads
+
+OpenSpec uses Git to download each commit once, into a `presets` folder in its data directory:
+
+| Platform | Folder |
+| --- | --- |
+| macOS, Linux | `~/.local/share/openspec/presets/` |
+| Windows | `%LOCALAPPDATA%\openspec\presets\` |
+
+If `XDG_DATA_HOME` is set, the folder is `$XDG_DATA_HOME/openspec/presets/` on every platform. You can delete it at any time.
+
+#### Errors
+
+A problem with any linked preset stops commands that use the project, until you fix it or remove the link. With `--json`, the error's `code` starts with `preset_`. `openspec init`, `openspec update`, and `openspec doctor` still run.
+
+#### Stores
+
+For a project whose root is a [store](../../multi-repo/stores.md), `presets` is read from the store's `openspec/config.yaml`. A repo `config.yaml` that selects the store with `store:` can't set `presets`.
 
 ## Example
 

@@ -356,5 +356,5 @@ References
 ## Beta limits
 
 - **The shape may change**: command names, flags, and file formats can change between releases. Re-read this page after upgrading.
-- **No sync, by design**: OpenSpec never clones, pulls, or pushes. A stale checkout shows stale specs until you pull, and references are read from whatever is on disk.
+- **No sync, by design**: OpenSpec never clones, pulls, or pushes a store. A stale checkout shows stale specs until you pull, and references are read from whatever is on disk.
 - **One checkout per store name**: registering a second folder under a name that's already registered fails, with a hint to run `openspec store unregister` first.

@@ -1,3 +1,5 @@
+import path from 'path';
+import { loadChangePreset } from '../utils/change-metadata.js';
 import { isInteractive } from '../utils/interactive.js';
 import { getActiveChangeIds, getSpecIds } from '../utils/item-discovery.js';
 import {
@@ -179,6 +181,9 @@ export class ShowCommand {
 
     this.warnIrrelevantFlags(resolvedType, params.options);
     if (resolvedType === 'change') {
+      if (isChange) {
+        loadChangePreset(path.join(root.changesDir, itemName), root.path);
+      }
       const cmd = new ChangeCommand(root.path);
       await cmd.show(itemName, this.delegateOptions(root, params.options) as any);
       return;

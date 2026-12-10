@@ -21,10 +21,11 @@ import { getAvailableChanges } from './workflow/shared.js';
 import { nearestMatches } from '../utils/match.js';
 import { promises as fs } from 'fs';
 import { getTaskProgressDetailForChange, type SchemaGlobCache } from '../utils/task-progress.js';
+import { loadChangePreset } from '../utils/change-metadata.js';
 import { FileSystemUtils } from '../utils/file-system.js';
 import { folderStyleNameProblem } from '../core/id.js';
 import { readConfigParseError } from '../core/project-config.js';
-import { readLifecycleConfigForRoot } from '../core/lifecycle.js';
+import { checkLifecycleConfigs } from '../core/lifecycle.js';
 
 type ItemType = 'change' | 'spec';
 /** Bulk results also carry project config checks (`validate --all` only). */
@@ -361,6 +362,7 @@ export class ValidateCommand {
         process.exitCode = 1;
         return;
       }
+      loadChangePreset(changeDir, root.path);
       const report = await validator.validateChangeDeltaSpecs(changeDir, {
         mainSpecsDir: root.specsDir,
         projectRoot: root.path,
@@ -500,6 +502,7 @@ export class ValidateCommand {
             durationMs: Date.now() - start,
           };
         }
+        loadChangePreset(changeDir, root.path);
         const report = await validator.validateChangeDeltaSpecs(changeDir, {
           mainSpecsDir: root.specsDir,
           projectRoot: root.path,
@@ -510,14 +513,12 @@ export class ValidateCommand {
     }
     // Strict lifecycle config is checked by --all only, so a lifecycle typo
     // never blocks --specs, --changes, or single-item validation.
-    const lifecycle = scope.config ? readLifecycleConfigForRoot(root) : { status: 'unconfigured' as const };
-    const configResults: BulkItemResult[] = lifecycle.status === 'unconfigured' ? [] : [{
+    const lifecycleIssues = scope.config ? checkLifecycleConfigs(root) : null;
+    const configResults: BulkItemResult[] = lifecycleIssues === null ? [] : [{
       id: 'lifecycle',
       type: 'config',
-      valid: lifecycle.status === 'ok',
-      issues: lifecycle.status === 'invalid'
-        ? lifecycle.issues.map((message) => ({ level: 'ERROR' as const, path: 'lifecycle', message }))
-        : [],
+      valid: lifecycleIssues.length === 0,
+      issues: lifecycleIssues.map((message) => ({ level: 'ERROR' as const, path: 'lifecycle', message })),
       durationMs: 0,
     }];
     for (const id of specIds) {

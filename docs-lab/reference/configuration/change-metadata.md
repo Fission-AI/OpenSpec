@@ -4,13 +4,14 @@
 
 ## Location
 
-Each change keeps its metadata at `openspec/changes/<change-name>/.openspec.yaml`, next to its artifacts. Creating a change writes the file with `schema` and `created` filled in.
+Each change keeps its metadata at `openspec/changes/<change-name>/.openspec.yaml`, next to its artifacts. Creating a change writes the file with `created` and either `schema` or `preset` filled in.
 
 ## Fields
 
 | Key | Type | Required | Effect |
 | --- | --- | --- | --- |
-| `schema` | string | Yes | The workflow schema this change follows |
+| `schema` | string | Unless `preset` is set | The workflow schema this change follows |
+| `preset` | string | No | The preset this change uses, in place of a schema |
 | `created` | string, YYYY-MM-DD | No | Records the date the change was created |
 | `goal` | string | No | Records what the change sets out to do |
 | `affected_areas` | list of strings | No | Records the areas the change expects to touch |
@@ -21,6 +22,12 @@ Each change keeps its metadata at `openspec/changes/<change-name>/.openspec.yaml
 ### schema
 
 The workflow schema this change follows. It is set when the change is created and wins over the project config, so a change keeps its schema even if `openspec/config.yaml` changes afterwards. Run [`openspec schemas`](../cli.md#openspec-schemas) to list the available schema names.
+
+### preset
+
+The name of the [preset](../../customize/presets.md) this change uses. The change gets its schema from the preset, so `schema` isn't needed. If both are set, `schema` is ignored.
+
+The preset must be linked in `openspec/config.yaml`. If it isn't, commands that work on the change stop with an error.
 
 ### initiative
 

@@ -40,6 +40,8 @@ import { inspectOpenSpecRoot } from './openspec-root.js';
 import { findRepoPlanningRootSync, type PlanningHome } from './planning-home.js';
 import { classifyOpenSpecDir, storePointerProblem } from './project-config.js';
 import { getGlobalConfig } from './global-config.js';
+import { isPresetError } from './presets/errors.js';
+import { assertPointerLinksNoPresets, prepareLinkedPresets } from './presets/project.js';
 import { FileSystemUtils } from '../utils/file-system.js';
 
 export type OpenSpecRootSource =
@@ -583,6 +585,27 @@ export function toPlanningHome(root: ResolvedOpenSpecRoot): PlanningHome {
 }
 
 /**
+ * Gets the presets linked from a root ready, and stops if one can't be used.
+ * A store's own config.yaml decides which presets are linked.
+ */
+export async function preparePresetsForRoot(
+  root: ResolvedOpenSpecRoot,
+  output: { json?: boolean } = {}
+): Promise<void> {
+  if (isStoreSelectedRoot(root)) {
+    const pointerRoot = findDeclaringProjectRoot(root.storeId, process.cwd());
+    if (pointerRoot) {
+      assertPointerLinksNoPresets(pointerRoot, root.storeId);
+    }
+  }
+  await prepareLinkedPresets(root.path, (repo) => {
+    if (!output.json) {
+      console.error(`Downloading the preset collection ${repo}...`);
+    }
+  });
+}
+
+/**
  * CLI adapter shared by the supported commands. In JSON mode a resolution
  * failure is reported as a machine-readable payload on stdout (no human prose
  * or blank lines) with a non-zero exit code; the caller must return when this
@@ -596,10 +619,13 @@ export async function resolveRootForCommand(
     failurePayload?: Record<string, unknown>;
     /** Commands that require an existing root set this to false. */
     allowImplicitRoot?: boolean;
+    /** Commands that don't use presets, or that fix links to them, set this to false. */
+    preparePresets?: boolean;
   } = {}
 ): Promise<ResolvedOpenSpecRoot | null> {
+  let root: ResolvedOpenSpecRoot | undefined;
   try {
-    const root = await resolveOpenSpecRoot({
+    root = await resolveOpenSpecRoot({
       ...(selector.store !== undefined ? { store: selector.store } : {}),
       ...(selector.storePath !== undefined ? { storePath: selector.storePath } : {}),
       ...(output.allowImplicitRoot !== undefined
@@ -613,12 +639,23 @@ export async function resolveRootForCommand(
       emitStoreRootBanner(root);
     }
 
+    if (output.preparePresets !== false) {
+      await preparePresetsForRoot(root, output);
+    }
+
     return root;
   } catch (error) {
-    if (output.json && isRootSelectionError(error)) {
+    if (output.json && (isRootSelectionError(error) || isPresetError(error))) {
+      const payload = output.failurePayload ?? {};
       console.log(
         JSON.stringify(
-          { ...(output.failurePayload ?? {}), status: [error.diagnostic] },
+          {
+            ...payload,
+            // `root: null` tells agents that a project doesn't use OpenSpec,
+            // so a preset error must not say it.
+            ...(root && 'root' in payload ? { root: toRootOutput(root) } : {}),
+            status: [error.diagnostic],
+          },
           null,
           2
         )

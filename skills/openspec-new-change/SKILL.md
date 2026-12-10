@@ -37,15 +37,11 @@ In both branches, never create the root as a side effect: do not run `openspec i
 
    **IMPORTANT**: Do NOT proceed without understanding what the user wants to build.
 
-2. **Determine the workflow schema**
+2. **Choose a preset or schema**
 
-   Use the default schema (omit `--schema`) unless the user explicitly requests a different workflow.
+   Choose the change's preset first. Unless the user names a preset or schema, pass neither `--preset` nor `--schema`, so the change gets the project's default. If the user names a preset, pass `--preset "<preset-name>"` to both `openspec instructions create` and `openspec new change`. If the user names a schema, pass `--schema "<schema-name>"` to both instead. If either command reports an error whose `code` starts with `preset_`, such as for a preset that isn't linked, or doesn't recognize `--preset`, report the error and its `fix` and stop before creating any files.
 
-   **Use a different schema only if the user mentions:**
-   - A specific schema name → use `--schema <name>`
-   - "show workflows" or "what workflows" → run `openspec schemas --json` and let them choose
-
-   **Otherwise**: Omit `--schema` to use the default.
+   If the user asks to "show workflows" or asks "what workflows" exist, run `openspec schemas --json` and let them choose a schema.
 
 3. **Create the change directory**
 
@@ -58,7 +54,7 @@ In both branches, never create the root as a side effect: do not run `openspec i
    ```bash
    openspec new change "<name>"
    ```
-   Add `--schema <name>` only if the user requested a specific workflow.
+   Add the `--preset` or `--schema` flag from step 2, if the user named one.
    This creates a scaffolded change in the planning home resolved by the CLI.
 
    If `openspec new change` fails, report the error and stop. Otherwise, handle `lifecycle.completed` once from the earlier response, following `lifecycle.handling`, before writing any planning artifacts. If an action fails, keep the change and report what happened. If the user asks to retry, check what the action already did.
@@ -93,5 +89,5 @@ After completing the steps, summarize:
 - Do NOT advance beyond showing the first artifact template
 - If the name is invalid (not kebab-case), ask for a valid name
 - If a change with that name already exists, suggest continuing that change instead
-- Pass --schema if using a non-default workflow
+- Pass --preset or --schema only if the user named a preset or schema
 - Take lifecycle actions only from the step 3 read, never from `openspec lifecycle actions`. What an action does, including pausing for input, comes from its own `instructions`

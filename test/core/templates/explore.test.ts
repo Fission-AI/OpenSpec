@@ -131,38 +131,51 @@ describe('explore templates', () => {
   // Regression for #696: explore never loaded the project's declared
   // context, so it reasoned without the tech stack, conventions, and
   // rules every artifact-creating workflow already receives.
-  it('loads project context from the OpenSpec config at startup (#696)', () => {
+  const contextSection = (body: string) =>
+    body.slice(body.indexOf('### Check for context'), body.indexOf('### When no change exists'));
+
+  it('loads project context at startup (#696)', () => {
     for (const [label, body] of bodies) {
-      expect(body, label).toContain('openspec/config.yaml');
-      expect(body, label).toContain('`context`: project background');
-      expect(body, label).toContain('`rules`: keyed by artifact id');
+      expect(contextSection(body), label).toContain('`context`: project background');
     }
   });
 
-  it('resolves the config through the reported root rather than assuming a repo-local path (#696)', () => {
+  // config.yaml doesn't have the settings of a change's preset.
+  it('gets context and rules from the CLI instead of config.yaml', () => {
     for (const [label, body] of bodies) {
-      expect(body, label).toContain('openspec list --json');
-      expect(body, label).toContain('<root.path>/openspec/config.yaml');
-      expect(body, label).toContain('root.path');
+      const section = contextSection(body);
+      expect(section, label).not.toContain('config.y');
+      expect(section, label).toMatch(
+        /\*\*When a change is relevant\*\*: run `openspec instructions "<artifact-id>" --change "<name>" --json`.*Read its `context` and `rules`/
+      );
+      expect(section, label).toMatch(
+        /\*\*When there's no change yet\*\*: run `openspec instructions create --json`\. Read its `context`\./
+      );
     }
   });
 
-  // resolveConfigFilePath() probes config.yaml then config.yml, and
-  // `openspec init` leaves a .yml project on .yml forever - naming only
-  // .yaml would silently skip context for those projects.
-  it('accepts config.yml as well as config.yaml (#696)', () => {
+  it('keeps the selected store, and skips context outside a project (#696)', () => {
     for (const [label, body] of bodies) {
-      expect(body, label).toContain('config.yml');
-      expect(body, label).toContain('skip this if neither file exists');
+      const section = contextSection(body);
+      expect(section, label).toContain("get the project's context from the CLI (same `--store` rule)");
+      expect(section, label).toContain('Skip this if `openspec list --json` returned no root.');
     }
   });
 
-  // `rules` is Record<artifactId, string[]>; explore holds no artifact at
-  // startup, so the guidance must not invite blanket application.
-  it('scopes rules to the artifact they are keyed to (#696)', () => {
+  it('keeps exploring if the context read fails, and reports a preset error', () => {
+    for (const [label, body] of bodies) {
+      const section = contextSection(body);
+      expect(section, label).toContain('If a command fails, keep exploring without its context.');
+      expect(section, label).toContain('a `code` that starts with `preset_`');
+    }
+  });
+
+  // Explore holds no artifact at startup, so the guidance must not invite
+  // blanket application.
+  it('scopes rules to the artifact they are for (#696)', () => {
     for (const [label, body] of bodies) {
       expect(body, label).toContain(
-        'the entries for an artifact apply only when you write that artifact'
+        'rules for that artifact - they apply only when you write that artifact'
       );
     }
   });

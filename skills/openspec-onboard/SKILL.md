@@ -187,7 +187,9 @@ A "change" in OpenSpec is a container for all the thinking and planning around a
 Let me create one for our task.
 ```
 
-**DO:** Use `openspec instructions create --json` (with `--store <id>` for a selected store) as the **Project check** for creation. Follow the root and error rules above. If an older CLI returns JSON without a `root` field, use `openspec list --json` for the check and continue without lifecycle actions.
+**DO:** Choose the change's preset first. Unless the user names a preset or schema, pass neither `--preset` nor `--schema`, so the change gets the project's default. If the user names a preset, pass `--preset "<preset-name>"` to both `openspec instructions create` and `openspec new change`. If the user names a schema, pass `--schema "<schema-name>"` to both instead. If either command reports an error whose `code` starts with `preset_`, such as for a preset that isn't linked, or doesn't recognize `--preset`, report the error and its `fix` and stop before creating any files.
+
+Use `openspec instructions create --json` (with `--store <id>` for a selected store) as the **Project check** for creation. Follow the root and error rules above. If an older CLI returns JSON without a `root` field, use `openspec list --json` for the check and continue without lifecycle actions.
 
 If `lifecycleError` is present, report its `issues` and `fix` and stop before creating any files. If `lifecycle.before` is present, handle those actions once following `lifecycle.handling`.
 
