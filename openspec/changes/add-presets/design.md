@@ -45,7 +45,7 @@ run the command                       synchronous and offline, as today
 
 A change with a preset has `preset: strict-tdd` in `.openspec.yaml` and no `schema`. The metadata check changes from "`schema` is required" to "`schema` or `preset` is required".
 
-This way the two can't disagree after a preset collection is updated. It also makes older CLIs fail safely: 2.3.0 stops with "Invalid metadata" when `schema` is missing.
+This way the two can't disagree after a preset collection is updated. It also makes older CLIs stop in most places: in 2.3.0, `status` and the instructions for artifacts and Apply fail with "Invalid metadata" when `schema` is missing. `archive`, and `validate` without `--strict`, only warn and carry on without the preset, which is why everyone must update first.
 
 ### Identify a change's schema by its folder
 
