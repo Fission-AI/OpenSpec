@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { parse } from 'yaml';
 
+import { updatePresets } from '../../src/core/presets/update.js';
 import { FakeGitHost } from '../helpers/fake-git-host.js';
 import { createOpenSpecRoot } from '../helpers/openspec-fixtures.js';
 import { presetsYaml, schemaYaml } from '../helpers/presets.js';
@@ -248,6 +249,33 @@ describe('openspec preset update', { timeout: 30_000 }, () => {
   });
 
   describe('stops', () => {
+    it('when config.yaml changes while it updates', async () => {
+      const from = commit({ 'presets/strict.yaml': PRESET });
+      const otherSha = commit({ 'presets/other.yaml': PRESET }, 'other/presets');
+      commit({ 'presets/strict.yaml': `${PRESET}context: Hi\n` });
+      const ours = { repo, sha: from, use: ['strict'] };
+      const theirs = { repo: otherRepo, sha: otherSha, use: ['other'] };
+      configure(presetsYaml([ours, theirs]));
+      const swapped = presetsYaml([theirs, ours]);
+      const env = {
+        ...host.env,
+        XDG_DATA_HOME: path.join(tempDir, 'data'),
+        XDG_CONFIG_HOME: path.join(tempDir, 'config'),
+      };
+      for (const [key, value] of Object.entries(env)) {
+        vi.stubEnv(key, value);
+      }
+      try {
+        // Someone reorders the list while the new commit downloads.
+        await expect(updatePresets(root, repo, () => configure(swapped))).rejects.toThrow(
+          `${configPath()} changed while OpenSpec was updating its presets.`
+        );
+      } finally {
+        vi.unstubAllEnvs();
+      }
+      expect(config()).toBe(swapped);
+    });
+
     it.each<[string, Record<string, string | null>, string]>([
       ['is gone', { 'presets/strict.yaml': null }, "no preset named 'strict'"],
       ['is not valid', { 'presets/strict.yaml': 'rule: oops\n' }, 'rule'],

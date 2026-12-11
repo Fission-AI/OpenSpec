@@ -2,7 +2,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { isMap, isSeq, parseDocument, YAMLSeq, type Document, type YAMLMap } from 'yaml';
+import { isMap, isScalar, isSeq, parseDocument, YAMLSeq, type Document, type YAMLMap } from 'yaml';
 
 import { FileSystemUtils } from '../../utils/file-system.js';
 import { isKebabId, KEBAB_ID_DESCRIPTION } from '../id.js';
@@ -144,9 +144,11 @@ export function planConfigEdit(
   const source = readConfig(filePath);
   const doc: Document = parseDocument(settingText(filePath, source, 'presets') ?? '');
   let list = doc.get('presets', true);
-  if (!isSeq(list)) {
+  if (list === undefined || (isScalar(list) && list.value === null)) {
     list = new YAMLSeq();
     doc.set('presets', list);
+  } else if (!isSeq(list)) {
+    throw cannotEdit(filePath); // For example, an alias.
   }
   const presets = list as YAMLSeq<YAMLMap>;
   if (presets.items.length === 0) {
@@ -171,7 +173,8 @@ export function writeFile(filePath: string, text: string): void {
 /** A link's `use` list. */
 export function useList(entry: YAMLMap, filePath: string): YAMLSeq {
   const use: unknown = isMap(entry) ? entry.get('use', true) : undefined;
-  if (!isSeq(use)) {
+  // Names are compared as text, which an alias isn't.
+  if (!isSeq(use) || !use.items.every((item) => isScalar(item))) {
     throw cannotEdit(filePath);
   }
   return use;

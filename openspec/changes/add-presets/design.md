@@ -106,6 +106,8 @@ Each step can undo itself. If a step fails, for example because a change's `.ope
 - It deletes the preset file and schema folder it created, and any folders it created for them that are now empty. `extract` refuses to start if that preset or schema folder already exists, so it never deletes one that was there before. Other presets and schemas in the preset collection stay as they were.
 - If it already removed the project's copy of the schema, it copies it back from the preset collection.
 
+If one of these fails, it still does the rest, and says what it couldn't put back.
+
 Undo doesn't cover OpenSpec being killed partway, which leaves no chance to run it. No file is lost, because nothing is deleted until it's in its new place. But running `extract` again stops, because the new preset or schema is already there. The user recovers by hand, depending on whether `config.yaml` links the preset yet:
 
 - **If it doesn't,** nothing in the project has changed. They delete the new preset and schema.

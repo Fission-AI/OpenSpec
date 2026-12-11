@@ -363,6 +363,27 @@ describe('openspec preset extract', { timeout: 30_000 }, () => {
     await extract('strict-tdd', folder);
   });
 
+  it('puts back everything else if one file cannot be put back', async () => {
+    setUp();
+    addChange('add-login', 'schema: tdd\n');
+    const config = fs.readFileSync(configPath(), 'utf-8');
+    const plan = await planExtract(await resolveOpenSpecRoot({ startPath: root }), 'strict-tdd', folder);
+    const change = plan.steps.at(-2)!; // The change's .openspec.yaml
+    const { run } = change;
+    change.run = () => {
+      run();
+      throw new Error('Disk full.');
+    };
+    change.undo = () => {
+      throw new Error("Can't write add-login.");
+    };
+    expect(() => runExtract(plan)).toThrowError(
+      "Couldn't create the preset: Disk full. Then couldn't put everything back: Can't write add-login."
+    );
+    expect(fs.readFileSync(configPath(), 'utf-8')).toBe(config);
+    expect(fs.existsSync(folder)).toBe(false);
+  });
+
   // Root can write to a read-only file.
   it.skipIf(process.getuid?.() === 0)('puts everything back if a file is read-only', async () => {
     setUp();

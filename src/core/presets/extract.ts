@@ -178,11 +178,17 @@ export function runExtract(plan: ExtractPlan): void {
     }
   } catch (error) {
     const reason = sentence(error);
-    try {
-      started.reverse().forEach((step) => step.undo());
-    } catch (undoError) {
+    const undoErrors: string[] = [];
+    for (const step of started.reverse()) {
+      try {
+        step.undo();
+      } catch (undoError) {
+        undoErrors.push(sentence(undoError)); // Puts back the rest anyway.
+      }
+    }
+    if (undoErrors.length > 0) {
       throw new PresetError(
-        `Couldn't create the preset: ${reason} Then couldn't put everything back: ${sentence(undoError)}`,
+        `Couldn't create the preset: ${reason} Then couldn't put everything back: ${undoErrors.join(' ')}`,
         'preset_extract_incomplete',
         { fix: `Undo the rest by hand. Check ${plan.folder} and the project's openspec folder.` }
       );

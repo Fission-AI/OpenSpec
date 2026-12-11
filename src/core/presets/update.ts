@@ -3,6 +3,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { isScalar } from 'yaml';
 
 import { configFilePath, editPresetLinks, isSameRepo } from './add.js';
@@ -11,7 +12,7 @@ import { getLatestCommit, getPresetCollection } from './download.js';
 import { cannotEdit } from './edit-yaml.js';
 import { isPresetError, PresetError } from './errors.js';
 import { diffFolders } from './git.js';
-import { isRepoLink, readPresetLinks, type RepoPresetLink } from './links.js';
+import { isRepoLink, parsePresetLinks, readPresetLinks, type RepoPresetLink } from './links.js';
 import { readPreset } from './preset.js';
 
 export interface UpdatedPresets {
@@ -56,7 +57,15 @@ export async function updatePresets(
   }
 
   if ([...updates.values()].some(({ from, to }) => from !== to)) {
-    editPresetLinks(projectRoot, (list) => {
+    editPresetLinks(projectRoot, (list, doc) => {
+      const filePath = configFilePath(projectRoot);
+      if (!isDeepStrictEqual(parsePresetLinks(doc.toJS()?.presets, filePath), links)) {
+        throw new PresetError(
+          `${filePath} changed while OpenSpec was updating its presets.`,
+          'preset_config_changed',
+          { fix: 'Run the command again.' }
+        );
+      }
       for (const [link, { to }] of updates) {
         const sha: unknown = list.items[links.indexOf(link)]?.get('sha', true);
         if (!isScalar(sha)) {

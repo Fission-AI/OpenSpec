@@ -291,6 +291,24 @@ describe('openspec preset add', { timeout: 30_000 }, () => {
       expect(await fails('strict-tdd', folder)).toContain(`already linked from ${other}`);
     });
 
+    it('when presets is an alias', async () => {
+      configure(
+        `links: &links [{path: ${JSON.stringify(folder)}, use: [lightweight-tdd]}]\npresets: *links\n`
+      );
+      commit();
+      expect(await fails('strict-tdd', repo)).toContain(`Couldn't edit ${configPath()} automatically.`);
+    });
+
+    it('when the use list it edits has an alias', async () => {
+      // The folder is named after its preset, so that the alias resolves to it.
+      const named = path.join(root, 'openspec', 'strict-tdd');
+      writePreset(named, 'strict-tdd', PRESET);
+      writePreset(named, 'lightweight-tdd', PRESET);
+      configure('presets:\n  - path: &name strict-tdd\n    use: [*name, lightweight-tdd]\n');
+      commit();
+      expect(await fails('strict-tdd', repo)).toContain(`Couldn't edit ${configPath()} automatically.`);
+    });
+
     it('outside a project', async () => {
       const outside = path.join(tempDir, 'outside');
       fs.mkdirSync(outside);

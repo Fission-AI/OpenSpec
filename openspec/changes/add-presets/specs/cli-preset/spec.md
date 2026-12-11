@@ -148,6 +148,11 @@ When the user adds from a repo a preset that's linked from a local folder, `open
 - **WHEN** the latest commit's version of a linked preset and the project each define a lifecycle action named `verify-tests`
 - **THEN** the command stops with an error that names the action and both files, and leaves `config.yaml` unchanged
 
+#### Scenario: config.yaml changes during the update
+
+- **WHEN** the `presets` list in `config.yaml` changes while the command downloads
+- **THEN** the command stops with an error that says to run it again, and leaves `config.yaml` as it now is
+
 #### Scenario: Repo isn't linked
 
 - **WHEN** the user names a repo the project doesn't link
@@ -237,6 +242,11 @@ When the user adds from a repo a preset that's linked from a local folder, `open
 - **WHEN** the command can't write one of the files, such as a change's `.openspec.yaml`
 - **THEN** it puts back `config.yaml` and each change's `.openspec.yaml`, removes the preset and schema folder it created, and stops with an error that says nothing was changed
 - **AND** presets and schemas that were already in the preset collection stay as they were
+
+#### Scenario: A file can't be put back
+
+- **WHEN** a step fails, and then one of the files can't be put back
+- **THEN** the command still puts back everything else, and stops with an error that says what it couldn't put back
 
 #### Scenario: Next step
 
