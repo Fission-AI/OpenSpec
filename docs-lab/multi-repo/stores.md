@@ -283,6 +283,15 @@ store:
   checkout: dedicated
 ```
 
+The `checkout` setting controls which checkout of the store your project uses:
+
+| Value | What happens |
+| --- | --- |
+| `shared` (default) | All worktrees and clones of your project use the store checkout registered on your machine. |
+| `dedicated` | Each worktree or clone uses its own checkout of the store. |
+
+If you leave out `checkout` or use `store: team-plans`, OpenSpec uses `shared`.
+
 Continue asking your agent to propose, apply, and archive changes as usual. The first time it uses OpenSpec in a new worktree or clone, your agent sets up a store checkout and OpenSpec remembers which checkout to use. Future sessions in that worktree reuse it.
 
 #### What to know
@@ -293,7 +302,7 @@ Continue asking your agent to propose, apply, and archive changes as usual. The 
 
 If setup fails or an existing checkout goes missing, your agent reports the problem rather than silently using the shared checkout. For manual checkout management, see [`openspec store bind`](../reference/cli.md#openspec-store-bind) and [`openspec store unbind`](../reference/cli.md#openspec-store-unbind).
 
-Existing `store: team-plans` configurations continue to use the shared checkout. Dedicated checkouts do not change how stores under `references:` are read.
+Dedicated checkouts do not change how stores under `references:` are read.
 
 ### `defaultStore` on your machine
 
