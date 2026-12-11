@@ -24,7 +24,7 @@ Use this when the user asks how OpenSpec works or how to set it up. Check an ans
 - Refresh the skills after upgrading OpenSpec: `openspec update`.
 - Teach agents something about this project: add a short line under `context` in `openspec/config.yaml`. Edit the file only after the user approves the wording.
 - See or change the artifact workflow: `openspec schemas` lists the schemas, `openspec templates` shows where each artifact's template comes from.
-- Use the same setup in several projects: share it as a preset. Run `openspec preset --help` for the commands. Link a preset only after the user approves it, because agents follow its instructions.
+- Use the same setup in several projects: share it as a preset.
 
 ### Set up checks and actions
 
