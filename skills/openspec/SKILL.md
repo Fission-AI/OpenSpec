@@ -22,9 +22,9 @@ You are the starting point for anything OpenSpec in this project. Work out what 
 
 **Project check:** General help, setup, and troubleshooting (`references/answers.md`) do not require a project root. For project-specific requests, check the root before answering, deciding whether OpenSpec applies, or choosing a workflow: run `openspec list --json` (with `--store <id>` when a store is selected). Read the JSON even if the command exits non-zero.
 
-If `root` is an object, continue. If `"root": null`, check the status before assuming the project is uninitialized. Commands such as `openspec new change` can create a root as a side effect.
+If an OpenSpec JSON error has `recovery: agent`, follow its `fix`, tell the user what you did, and retry the failed command. If recovery fails or requires permissions you don't have, stop and report the error. If `recovery: user`, stop and show the user the error and its fix.
 
-If `"root": null` and a `status` error has the code `store_checkout_unbound`, the project uses OpenSpec and keeps a separate store checkout for each project directory. This directory does not have one yet. Do what that error's `fix` says, tell the user what you set up, then run this check again and continue. Any OpenSpec command can report this code, not only this check. Handle it the same way wherever it appears, however this workflow was reached. If you cannot do what `fix` says, stop and tell the user what is needed. For any other `store_checkout_` code, stop and show the user that error's `message` and `fix`. Do not follow the branches below.
+If `root` is an object, continue. If `"root": null`, check the status before assuming the project is uninitialized. Commands such as `openspec new change` can create a root as a side effect.
 
 If `"root": null` and a `status` error message starts with `Declared in` or `Invalid store declaration in` and names this project's `openspec/config.yaml` (or `config.yml`), the project uses OpenSpec but its declared store cannot be resolved. Stop and show the user that error's `message` and `fix`. Do not follow the branches below.
 

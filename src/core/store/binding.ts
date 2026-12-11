@@ -15,7 +15,6 @@ import * as path from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 
 import { FileSystemUtils } from '../../utils/file-system.js';
-import { writeFileAtomically } from '../file-state.js';
 
 const fs = nodeFs.promises;
 
@@ -97,8 +96,10 @@ export async function writeStoreCheckoutBinding(
       throw error;
     }
   }
+  // Exclusive create: a bind never replaces a binding, so of two binds at
+  // once the second fails with EEXIST.
   const filePath = getStoreCheckoutBindingPath(projectRoot);
-  await writeFileAtomically(filePath, stringifyYaml({ version: 1, ...binding }));
+  await fs.writeFile(filePath, stringifyYaml({ version: 1, ...binding }), { flag: 'wx' });
   return filePath;
 }
 

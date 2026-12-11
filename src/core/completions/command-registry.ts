@@ -408,7 +408,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
       },
       {
         name: 'bind',
-        description: 'Use a store checkout for this project directory',
+        description: 'Bind a store checkout to this project',
         acceptsPositional: true,
         positionalType: 'path',
         positionals: [{ name: 'path', type: 'path' }],
@@ -418,7 +418,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
       },
       {
         name: 'unbind',
-        description: "Forget this project directory's store checkout without deleting files",
+        description: 'Unbind the store checkout without deleting files',
         flags: [
           COMMON_FLAGS.json,
         ],

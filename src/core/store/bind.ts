@@ -140,41 +140,40 @@ export async function bindStoreCheckout(
     );
   }
 
-  const existing = readStoreCheckoutBindingSync(project.root);
-  const alreadyThis =
-    existing.kind === 'ok' &&
-    existing.binding.path === target &&
-    existing.binding.project === project.root &&
-    existing.binding.store === project.storeId;
-  if (alreadyThis) {
-    return {
-      store: project.storeId,
-      project: project.root,
-      path: target,
-      binding: existing.filePath,
-      changed: false,
-    };
-  }
-  if (existing.kind !== 'none') {
-    const current = existing.kind === 'ok' ? existing.binding.path : existing.filePath;
-    throw new StoreError(
-      `This directory already has a store checkout binding (${current}).`,
-      'store_bind_already_bound',
-      {
-        target: TARGET,
-        fix: 'Stop and tell the user. To switch checkouts on purpose, run openspec store unbind first.',
-      }
-    );
-  }
+  const wanted = { store: project.storeId, path: target, project: project.root };
+  const result = { ...wanted, binding: '', changed: false };
 
   // Two project directories may bind one checkout: sharing on purpose is the
   // user's call, so nothing tracks who else bound it.
-  const binding = await writeStoreCheckoutBinding(project.root, {
-    store: project.storeId,
-    path: target,
-    project: project.root,
-  });
-  return { store: project.storeId, project: project.root, path: target, binding, changed: true };
+  let existing = readStoreCheckoutBindingSync(project.root);
+  if (existing.kind === 'none') {
+    try {
+      return { ...result, binding: await writeStoreCheckoutBinding(project.root, wanted), changed: true };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+        throw error;
+      }
+      // Another bind wrote first. Judge its binding like any existing one.
+      existing = readStoreCheckoutBindingSync(project.root);
+    }
+  }
+  if (
+    existing.kind === 'ok' &&
+    existing.binding.path === wanted.path &&
+    existing.binding.project === wanted.project &&
+    existing.binding.store === wanted.store
+  ) {
+    return { ...result, binding: existing.filePath };
+  }
+  const current = existing.kind === 'ok' ? existing.binding.path : existing.filePath;
+  throw new StoreError(
+    `This directory already has a store checkout binding (${current}).`,
+    'store_bind_already_bound',
+    {
+      target: TARGET,
+      fix: 'Stop and tell the user. To switch checkouts on purpose, run openspec store unbind first.',
+    }
+  );
 }
 
 export interface UnbindStoreCheckoutResult {

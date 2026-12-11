@@ -75,12 +75,12 @@ store:
 | `id` | string | Yes | The store id. |
 | `checkout` | `shared` or `dedicated` | No | Which checkout of the store this project uses. Default `shared`. |
 
-- **`shared`**: the checkout registered on the machine. A plain `store: team-plans` means the same.
-- **`dedicated`**: the checkout bound to this project directory with [`openspec store bind`](../cli.md#openspec-store-bind). Commands fail with `store_checkout_unbound` until one is bound.
+- **`shared`**: use the registered checkout (default). A plain `store: team-plans` means the same.
+- **`dedicated`**: use a checkout bound to this project with [`openspec store bind`](../cli.md#openspec-store-bind).
 
-An unknown key or an unknown `checkout` value fails with `invalid_store_pointer`. A CLI older than the map form fails with the same code on any map.
+Unknown keys or checkout values are invalid. Older CLI versions do not support the map form.
 
-The guide is [A separate store checkout for each copy of your repo](../../multi-repo/stores.md#a-separate-store-checkout-for-each-copy-of-your-repo).
+See [Using stores with Git worktrees](../../multi-repo/stores.md#using-stores-with-git-worktrees) for setup and troubleshooting.
 
 ### references
 

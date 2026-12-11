@@ -46,6 +46,11 @@ The system SHALL fail with `invalid_store_pointer` when the `store:` map has an 
 - **WHEN** config declares `store: { id: team-specs, chekout: dedicated }`
 - **THEN** commands fail with `invalid_store_pointer`
 
+#### Scenario: Store flag with a bad map
+
+- **WHEN** a command runs with `--store team-specs` in a project whose `store:` map cannot be trusted
+- **THEN** it fails with `invalid_store_pointer` and does not use the registered checkout
+
 #### Scenario: Missing id
 
 - **WHEN** config declares `store: { checkout: dedicated }`
@@ -301,17 +306,22 @@ The checkout mode SHALL affect only the declared `store:`. Stores named under `r
 - **WHEN** `openspec doctor` runs in an unbound dedicated project
 - **THEN** it fails with `store_checkout_unbound`
 
-### Requirement: Skills provision a missing checkout without asking
+### Requirement: Diagnostics say who recovers
 
-The project check shared by every workflow skill and the router SHALL tell the agent, on `store_checkout_unbound` from any command, to follow the error's `fix` and retry, whether or not the user asked for OpenSpec by name. On any other `store_checkout_` code it SHALL tell the agent to stop and show the user the message and fix. This rule SHALL come before the broken-store rule.
+A root error SHALL be able to carry `recovery`. `agent` SHALL mean an agent may carry out the `fix` unasked and retry. `user` SHALL mean the agent stops and reports. `store_checkout_unbound` SHALL carry `agent`. `store_checkout_binding_invalid` and `store_checkout_project_mismatch` SHALL carry `user`. A diagnostic without the field SHALL keep its existing handling. The project check shared by every workflow skill and the router SHALL state one rule for the field and no rule per error code.
 
 #### Scenario: Unbound directory
 
-- **WHEN** an agent runs a workflow skill in an unbound dedicated project
-- **THEN** it creates a checkout, binds it, tells the user what it set up, and continues the workflow
+- **WHEN** an agent runs a workflow skill in an unbound dedicated project, whether or not the user asked for OpenSpec by name
+- **THEN** it creates a checkout, binds it, tells the user what it set up, retries the failed command, and continues
 
 #### Scenario: Broken binding
 
 - **WHEN** an agent runs a workflow skill and a command reports `store_checkout_binding_invalid`
 - **THEN** it stops and shows the user the message and fix
 - **AND** it does not create a replacement checkout
+
+#### Scenario: Every JSON command carries the field
+
+- **WHEN** any root-resolving command fails with `--json` in an unbound dedicated project, including `status --change`
+- **THEN** its status entry has `"recovery": "agent"`

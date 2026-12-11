@@ -19,6 +19,7 @@ import {
   type RootSelectionDiagnostic,
 } from '../../../src/core/root-selection.js';
 import { bindStoreCheckout, unbindStoreCheckout } from '../../../src/core/store/bind.js';
+import { writeStoreCheckoutBinding } from '../../../src/core/store/binding.js';
 import { StoreError } from '../../../src/core/store/errors.js';
 import {
   writeStoreMetadataState,
@@ -151,7 +152,6 @@ describe('store checkout: dedicated', () => {
       });
       const unbound = await failure(resolve(app));
       expect(unbound.code).toBe('store_checkout_unbound');
-      expect(unbound.message).toContain(path.join(app, 'openspec', 'config.yml'));
 
       const checkout = await storeCheckout('a');
       await bind(app, checkout);
@@ -377,16 +377,36 @@ describe('store checkout: dedicated', () => {
       expect(await codeOf(resolve(app))).toBe('store_checkout_unbound');
     });
 
-    it('leaves no temp file behind when the final rename fails', async () => {
+    it('the binding writer never replaces a binding', async () => {
       const app = project('app');
-      const local = path.join(app, 'openspec', '.local');
-      // A directory where the binding file belongs makes the rename fail
-      // after the temp file was written.
-      fs.mkdirSync(bindingFile(app), { recursive: true });
-      fs.writeFileSync(path.join(bindingFile(app), 'keep'), '');
+      const first = { store: 'team-specs', path: await storeCheckout('a'), project: app };
+      await writeStoreCheckoutBinding(app, first);
 
-      await expect(bind(app, await storeCheckout('a'))).rejects.toThrow();
-      expect(fs.readdirSync(local).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+      await expect(
+        writeStoreCheckoutBinding(app, { ...first, path: await storeCheckout('b') })
+      ).rejects.toMatchObject({ code: 'EEXIST' });
+      expect(parseYaml(fs.readFileSync(bindingFile(app), 'utf-8')).path).toBe(first.path);
+      expect(fs.readdirSync(path.join(app, 'openspec', '.local')).sort()).toEqual([
+        '.gitignore',
+        'store-checkout.yaml',
+      ]);
+    });
+
+    it('two binds at once cannot both win', async () => {
+      const app = project('app');
+      const [a, b] = [await storeCheckout('a'), await storeCheckout('b')];
+      const results = await Promise.allSettled([bind(app, a), bind(app, b)]);
+
+      const won = results.filter((result) => result.status === 'fulfilled');
+      const lost = results.filter((result) => result.status === 'rejected');
+      expect(won).toHaveLength(1);
+      expect(lost).toHaveLength(1);
+      expect((lost[0] as PromiseRejectedResult).reason.diagnostic.code).toBe(
+        'store_bind_already_bound'
+      );
+      expect((await resolve(app)).path).toBe(
+        (won[0] as PromiseFulfilledResult<{ path: string }>).value.path
+      );
     });
 
     it('refuses projects that do not declare a dedicated checkout', async () => {
@@ -517,9 +537,8 @@ describe('store checkout: dedicated', () => {
       const diagnostic = await failure(resolve(sub));
       expect(diagnostic.severity).toBe('error');
       expect(diagnostic.code).toBe('store_checkout_unbound');
-      expect(diagnostic.message).toBe(
-        `Declared in ${path.join(app, 'openspec', 'config.yaml')}: This project requires its own checkout of store 'team-specs', and this directory (${app}) has none yet.`
-      );
+      expect(diagnostic.message).toBe("This project needs its own checkout of 'team-specs'.");
+      expect(diagnostic.recovery).toBe('agent');
       expect(diagnostic.store).toEqual({
         id: 'team-specs',
         project: app,
@@ -568,11 +587,20 @@ describe('store checkout: dedicated', () => {
       expect((await failure(resolve(app))).store).toEqual({ id: 'team-specs', project: app });
     });
 
-    it('still reports unbound when the registry file is corrupt', async () => {
+    it('a registry that cannot be read is an error, not an unregistered store', async () => {
+      const app = project('app');
+      const checkout = await storeCheckout('a');
+      await bind(app, checkout);
       fs.mkdirSync(path.join(globalDataDir, 'stores'), { recursive: true });
       fs.writeFileSync(path.join(globalDataDir, 'stores', 'registry.yaml'), 'stores: [unclosed');
-      const app = project('app');
-      expect(await codeOf(resolve(app))).toBe('store_checkout_unbound');
+
+      // The registered-checkout check cannot run, so neither path may proceed.
+      const resolved = await failure(resolve(app));
+      expect(resolved.code).not.toMatch(/^store_checkout_/);
+      expect(resolved.recovery).toBeUndefined();
+      await unbindStoreCheckout({ cwd: app });
+      await expect(bind(app, checkout)).rejects.toThrow();
+      expect(fs.existsSync(bindingFile(app))).toBe(false);
     });
 
     describe('broken binding fails with store_checkout_binding_invalid', () => {
@@ -586,9 +614,11 @@ describe('store checkout: dedicated', () => {
         fs.renameSync(checkout, `${checkout}-moved`);
         const gone = await failure(resolve(app));
         expect(gone.code).toBe('store_checkout_binding_invalid');
-        expect(gone.message).toContain('no longer exists');
-        expect(gone.message).toContain(bindingFile(app));
+        expect(gone.message).toBe(
+          `This project's store checkout is unavailable: ${checkout} no longer exists.`
+        );
         expect(gone.fix).toContain(STOP);
+        expect(gone.recovery).toBe('user');
         expect(gone.store).toEqual({ id: 'team-specs', project: app, bound_path: checkout });
         // The moved checkout cannot be bound over the stale binding either.
         expect(await codeOf(bind(app, `${checkout}-moved`))).toBe('store_bind_already_bound');
@@ -635,7 +665,7 @@ describe('store checkout: dedicated', () => {
         );
         const wrong = await failure(resolve(app));
         expect(wrong.code).toBe('store_checkout_binding_invalid');
-        expect(wrong.message).toContain("it is for store 'team-specs'");
+        expect(wrong.message).toContain("the binding is for store 'team-specs'");
       });
 
       it('made for another directory: a copied project', async () => {
@@ -647,7 +677,7 @@ describe('store checkout: dedicated', () => {
 
         const copied = await failure(resolve(copy));
         expect(copied.code).toBe('store_checkout_binding_invalid');
-        expect(copied.message).toContain(`it was made for ${app}`);
+        expect(copied.message).toContain(`the binding was made for ${app}`);
         expect(copied.fix).toContain(STOP);
         // The original keeps working.
         expect((await resolve(app)).path).toBe(checkout);
@@ -698,6 +728,7 @@ describe('store checkout: dedicated', () => {
         for (const start of [worktree, path.join(worktree, 'src'), clone]) {
           const diagnostic = await failure(resolve(start));
           expect(diagnostic.code).toBe('store_checkout_project_mismatch');
+          expect(diagnostic.recovery).toBe('user');
           expect(diagnostic.store).toEqual({ id: 'team-specs', project: app });
         }
         // A plain subfolder, and the folder holding the nested checkout, are fine.
@@ -845,6 +876,13 @@ describe('store checkout: dedicated', () => {
         registered
       );
       expect(await codeOf(resolve(tempDir, 'missing-store'))).toBe('unknown_store');
+    });
+
+    it('a store map that cannot be trusted fails with the flag too, never the registered checkout', async () => {
+      await register({ 'team-specs': { root: await storeCheckout('registered') } });
+      const app = project('app', 'store:\n  id: team-specs\n  checkout: isolated\n');
+      expect(await failure(resolve(app, 'team-specs'))).toEqual(await failure(resolve(app)));
+      expect(await codeOf(resolve(app, 'team-specs'))).toBe('invalid_store_pointer');
     });
 
     it('a real root that also declares the store ignores the declaration', async () => {

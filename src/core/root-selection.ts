@@ -51,6 +51,7 @@ import {
   classifyOpenSpecDir,
   storePointerFix,
   storePointerProblem,
+  type StorePointerMalformed,
   type StorePointerRead,
 } from './project-config.js';
 import { getGlobalConfig } from './global-config.js';
@@ -95,6 +96,8 @@ export interface RootSelectionStoreFacts {
   bound_path?: string;
 }
 
+export type RootSelectionRecovery = 'agent' | 'user';
+
 export interface RootSelectionDiagnostic {
   severity: 'error';
   code: string;
@@ -102,6 +105,11 @@ export interface RootSelectionDiagnostic {
   target?: string;
   fix?: string;
   store?: RootSelectionStoreFacts;
+  /**
+   * Who carries out `fix`: `agent` means an agent may do it unasked and retry,
+   * `user` means stop and report. Absent means no permission to act.
+   */
+  recovery?: RootSelectionRecovery;
 }
 
 export class RootSelectionError extends Error {
@@ -110,7 +118,12 @@ export class RootSelectionError extends Error {
   constructor(
     message: string,
     code: string,
-    options: { target?: string; fix?: string; store?: RootSelectionStoreFacts } = {}
+    options: {
+      target?: string;
+      fix?: string;
+      store?: RootSelectionStoreFacts;
+      recovery?: RootSelectionRecovery;
+    } = {}
   ) {
     super(message);
     this.name = 'RootSelectionError';
@@ -326,32 +339,34 @@ export function findQualifyingRootSync(startPath: string): string | null {
 }
 
 /**
- * The registered checkout of a store and its remote, when this machine has
- * them. Registration is optional for dedicated checkouts, so an absent or
- * unreadable registry is not an error here.
+ * The registered checkout of a store and its remote, or null when the store
+ * is not registered (registration is optional for dedicated checkouts). A
+ * registry that cannot be read throws: callers use this to keep projects out
+ * of the shared checkout, and a failed check is not an absent registration.
  */
 export async function readRegisteredCheckout(
   id: string,
   globalDataDir?: string
 ): Promise<{ path: string; remote?: string } | null> {
+  let registry;
   try {
-    const registry = await readStoreRegistryState(globalDataDir ? { globalDataDir } : {});
-    const entry = registry
-      ? listStoreRegistryEntries(registry).find((candidate) => candidate.id === id)
-      : undefined;
-    if (!entry) {
-      return null;
-    }
-    const registeredPath = FileSystemUtils.canonicalizeExistingPath(
-      getStoreRootForBackend(entry.backend)
-    );
-    const remote =
-      entry.backend.remote ??
-      (await readOptionalStoreMetadataState(registeredPath).catch(() => null))?.remote;
-    return { path: registeredPath, ...(remote ? { remote } : {}) };
-  } catch {
+    registry = await readStoreRegistryState(globalDataDir ? { globalDataDir } : {});
+  } catch (error) {
+    fromStoreError(error);
+  }
+  const entry = registry
+    ? listStoreRegistryEntries(registry).find((candidate) => candidate.id === id)
+    : undefined;
+  if (!entry) {
     return null;
   }
+  const registeredPath = FileSystemUtils.canonicalizeExistingPath(
+    getStoreRootForBackend(entry.backend)
+  );
+  const remote =
+    entry.backend.remote ??
+    (await readOptionalStoreMetadataState(registeredPath).catch(() => null))?.remote;
+  return { path: registeredPath, ...(remote ? { remote } : {}) };
 }
 
 /**
@@ -371,8 +386,9 @@ export function assertNotNestedGitCheckout(
       'store_checkout_project_mismatch',
       {
         target: 'store.checkout',
-        fix: 'Bring openspec/config.yaml into this checkout (for example by updating its branch), then rerun. Stop and tell the user if you cannot.',
+        fix: 'Bring openspec/config.yaml into this checkout (for example by updating its branch), then rerun.',
         store: { id: storeId, project: projectRoot },
+        recovery: 'user',
       }
     );
   }
@@ -409,7 +425,7 @@ async function resolveDedicatedStoreRoot(
         }, but that checkout itself cannot be bound.`
       : '';
     throw new RootSelectionError(
-      `This project requires its own checkout of store '${id}', and this directory (${projectRoot}) has none yet.`,
+      `This project needs its own checkout of '${id}'.`,
       'store_checkout_unbound',
       {
         target: 'store.checkout',
@@ -420,36 +436,38 @@ async function resolveDedicatedStoreRoot(
           ...(registered ? { registered_path: registered.path } : {}),
           ...(registered?.remote ? { remote: registered.remote } : {}),
         },
+        recovery: 'agent',
       }
     );
   }
 
   const invalid = (problem: string, boundPath?: string): never => {
     throw new RootSelectionError(
-      `The store checkout binding for this directory (${read.filePath}) cannot be used: ${problem}`,
+      `This project's store checkout is unavailable: ${problem}`,
       'store_checkout_binding_invalid',
       {
         target: 'store.checkout',
         fix: 'Stop and tell the user. Do not create a replacement checkout: the old one may hold uncommitted planning work. Once they confirm, run openspec store unbind, then openspec store bind <path>.',
         store: { id, project: projectRoot, ...(boundPath ? { bound_path: boundPath } : {}) },
+        recovery: 'user',
       }
     );
   };
 
   if (read.kind === 'unreadable') {
-    return invalid(`${read.problem}.`);
+    return invalid(`the binding file ${read.filePath} cannot be read (${read.problem}).`);
   }
 
   const { binding } = read;
   if (binding.store !== id) {
     return invalid(
-      `it is for store '${binding.store}', but this project declares '${id}'.`,
+      `the binding is for store '${binding.store}', but this project declares '${id}'.`,
       binding.path
     );
   }
   if (binding.project !== projectRoot) {
     return invalid(
-      `it was made for ${binding.project}. This directory looks copied or moved.`,
+      `the binding was made for ${binding.project}. This directory looks copied or moved.`,
       binding.path
     );
   }
@@ -516,6 +534,8 @@ async function findEnclosingStoreCheckout(startPath: string, id: string): Promis
 /**
  * Resolves the store a config-only project declares. Failures are rewrapped
  * with the declaration origin so the user knows which file asked for it.
+ * Dedicated checkout failures pass through: they are about this directory's
+ * checkout, not the declaration, and carry their own recovery.
  */
 async function resolveDeclaredStoreRoot(
   projectRoot: string,
@@ -529,7 +549,7 @@ async function resolveDeclaredStoreRoot(
     }
     return await resolveStoreRoot(pointer.value, globalDataDir, 'declared');
   } catch (error) {
-    if (error instanceof RootSelectionError) {
+    if (error instanceof RootSelectionError && !error.diagnostic.recovery) {
       // The unknown-store fix is reshaped for the actual mistake: the user
       // declared a pointer, they did not pass --store.
       const declarationFix =
@@ -542,12 +562,25 @@ async function resolveDeclaredStoreRoot(
         {
           ...(error.diagnostic.target ? { target: error.diagnostic.target } : {}),
           ...(declarationFix ? { fix: declarationFix } : {}),
-          ...(error.diagnostic.store ? { store: error.diagnostic.store } : {}),
         }
       );
     }
     throw error;
   }
+}
+
+function invalidStorePointerError(
+  reason: StorePointerMalformed,
+  filePath: string | null
+): RootSelectionError {
+  return new RootSelectionError(
+    `Invalid store declaration in ${filePath}: ${storePointerProblem(reason)}.`,
+    'invalid_store_pointer',
+    {
+      target: 'store.pointer',
+      fix: storePointerFix(reason, filePath ?? 'openspec/config.yaml'),
+    }
+  );
 }
 
 async function resolveNearestOrDeclaredRoot(
@@ -567,15 +600,7 @@ async function resolveNearestOrDeclaredRoot(
   }
 
   if (pointer.malformed) {
-    const problem = storePointerProblem(pointer.malformed);
-    throw new RootSelectionError(
-      `Invalid store declaration in ${pointer.filePath}: ${problem}.`,
-      'invalid_store_pointer',
-      {
-        target: 'store.pointer',
-        fix: storePointerFix(pointer.malformed, pointer.filePath ?? 'openspec/config.yaml'),
-      }
-    );
+    throw invalidStorePointerError(pointer.malformed, pointer.filePath);
   }
 
   if (pointer.value === undefined) {
@@ -678,14 +703,24 @@ export async function resolveOpenSpecRoot(
     if (enclosing) {
       return makeRoot(enclosing, 'store', options.store);
     }
-    const dedicatedProject = findDedicatedProject(options.store, startPath);
-    if (dedicatedProject) {
-      return resolveDeclaredStoreRoot(
-        dedicatedProject.root,
-        dedicatedProject.pointer,
-        startPath,
-        options.globalDataDir
-      );
+    const project = findQualifyingRootSync(startPath);
+    if (project) {
+      const { hasPlanningShape, pointer } = classifyOpenSpecDir(project);
+      if (!hasPlanningShape) {
+        // A store map that cannot be read may have asked for a dedicated
+        // checkout, so the flag must not reach the shared one past it.
+        if (pointer.malformed === 'invalid_map') {
+          throw invalidStorePointerError(pointer.malformed, pointer.filePath);
+        }
+        if (pointer.value === options.store && pointer.checkout === 'dedicated') {
+          return resolveDeclaredStoreRoot(
+            project,
+            { ...pointer, value: pointer.value },
+            startPath,
+            options.globalDataDir
+          );
+        }
+      }
     }
     return resolveStoreRoot(options.store, options.globalDataDir);
   }
@@ -780,25 +815,6 @@ export function isStoreSelectedRoot(
   root: ResolvedOpenSpecRoot
 ): root is ResolvedOpenSpecRoot & { storeId: string } {
   return root.storeId !== undefined;
-}
-
-/**
- * The config-only project on the current path that declares `storeId` with
- * `checkout: dedicated`, or null.
- */
-function findDedicatedProject(
-  storeId: string,
-  startPath: string
-): { root: string; pointer: StorePointerRead & { value: string } } | null {
-  const nearestRoot = findQualifyingRootSync(startPath);
-  if (!nearestRoot) {
-    return null;
-  }
-  const { hasPlanningShape, pointer } = classifyOpenSpecDir(nearestRoot);
-  if (hasPlanningShape || pointer.value !== storeId || pointer.checkout !== 'dedicated') {
-    return null;
-  }
-  return { root: nearestRoot, pointer: { ...pointer, value: storeId } };
 }
 
 /**

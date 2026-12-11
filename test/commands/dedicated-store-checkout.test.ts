@@ -39,6 +39,17 @@ const JSON_ROOT_COMMANDS: string[][] = [
   ['context', '--json'],
 ];
 
+/**
+ * Commands whose JSON carries no `root` once the root resolves, with the
+ * status codes they then report. `status` without a change lists the root's
+ * changes in a `change_error`.
+ */
+const ROOTLESS_JSON = new Map<string, string[]>([
+  ['show demo --json', []],
+  ['status --json', ['change_error']],
+  ['schemas --json', []],
+]);
+
 describe('dedicated store checkouts: CLI and real Git', { timeout: 120_000 }, () => {
   let tempDir: string;
   let env: NodeJS.ProcessEnv;
@@ -201,6 +212,7 @@ describe('dedicated store checkouts: CLI and real Git', { timeout: 120_000 }, ()
           const payload = JSON.parse(result.stdout);
           expect(payload.status, label).toHaveLength(1);
           expect(payload.status[0].code, label).toBe('store_checkout_unbound');
+          expect(payload.status[0].recovery, label).toBe('agent');
           expect(payload.status[0].store, label).toEqual({
             id: STORE,
             project: app,
@@ -214,7 +226,7 @@ describe('dedicated store checkouts: CLI and real Git', { timeout: 120_000 }, ()
 
         const view = await cli(sub, ['view', ...flag]);
         expect(view.exitCode).toBe(1);
-        expect(view.stderr).toContain('requires its own checkout');
+        expect(view.stderr).toContain('needs its own checkout');
         expect(view.stderr).toContain('Fix: Create a new, separate checkout');
 
         // Nothing was written anywhere: not the registered checkout, not the project.
@@ -249,10 +261,8 @@ describe('dedicated store checkouts: CLI and real Git', { timeout: 120_000 }, ()
         path.join(app, '.claude', 'skills', 'openspec-apply-change', 'SKILL.md'),
         'utf-8'
       );
-      expect(skill).toContain('`store_checkout_unbound`');
-      expect(skill.indexOf('`store_checkout_unbound`')).toBeLessThan(
-        skill.indexOf('starts with `Declared in`')
-      );
+      expect(skill).toContain('has `recovery: agent`, follow its `fix`');
+      expect(skill).not.toContain('store_checkout_');
     });
 
     it('init also works once bound, and from an unregistered machine', async () => {
@@ -301,16 +311,27 @@ describe('dedicated store checkouts: CLI and real Git', { timeout: 120_000 }, ()
         ];
         for (const args of ordered) {
           const result = await cli(sub, [...args, ...flag]);
+          if (args[0] === 'new') {
+            // `show` needs a proposal to read.
+            fs.writeFileSync(
+              path.join(checkout, 'openspec', 'changes', 'demo', 'proposal.md'),
+              '## Why\n\nDemo.\n\n## What Changes\n\n- Demo.\n'
+            );
+          }
           const label = `${args.join(' ')}: ${result.stdout.slice(0, 300)} ${result.stderr.slice(0, 300)}`;
           const payload = JSON.parse(result.stdout);
           const codes = (payload.status ?? []).map((entry: any) => entry.code);
           expect(codes.filter((code: string) => code?.startsWith('store_checkout_')), label).toEqual([]);
-          if (payload.root) {
-            expect(
-              { path: payload.root.path, source: payload.root.source, store_id: payload.root.store_id, binding: payload.root.binding },
-              label
-            ).toEqual(expectedRoot);
+          if (ROOTLESS_JSON.has(args.join(' '))) {
+            expect((payload.status ?? []).map((entry: any) => entry.code), label).toEqual(
+              ROOTLESS_JSON.get(args.join(' '))
+            );
+            continue;
           }
+          expect(
+            { path: payload.root?.path, source: payload.root?.source, store_id: payload.root?.store_id, binding: payload.root?.binding },
+            label
+          ).toEqual(expectedRoot);
         }
         expect(changesIn(checkout)).toEqual(['demo']);
         expect(changesIn(registered)).toEqual([]);
@@ -442,7 +463,7 @@ describe('dedicated store checkouts: CLI and real Git', { timeout: 120_000 }, ()
       expect(git(spaced, 'status', '--porcelain', '--', '.', ':!sub folder')).toBe('');
     });
 
-    it('store register and store setup refuse a pointer project with a bad store map', async () => {
+    it('store register refuses a pointer project with a bad store map', async () => {
       const bad = path.join(tempDir, 'bad');
       fs.mkdirSync(path.join(bad, 'openspec'), { recursive: true });
       fs.writeFileSync(path.join(bad, 'openspec', 'config.yaml'), 'store:\n  checkout: dedicated\n');
@@ -636,7 +657,7 @@ describe('dedicated store checkouts: CLI and real Git', { timeout: 120_000 }, ()
       const payload = await json(copy, ['list', '--json']);
       expect(payload.root).toBeNull();
       expect(payload.status[0].code).toBe('store_checkout_binding_invalid');
-      expect(payload.status[0].message).toContain(`it was made for ${c}`);
+      expect(payload.status[0].message).toContain(`the binding was made for ${c}`);
 
       // The user's way out: unbind in the copy, then bind its own checkout.
       expect((await cli(copy, ['store', 'unbind'])).exitCode).toBe(0);
@@ -722,7 +743,6 @@ describe('dedicated store checkouts: CLI and real Git', { timeout: 120_000 }, ()
       git(app, 'commit', '-qm', 'rename config');
       const unbound = await json(app, ['list', '--json']);
       expect(unbound.status[0].code).toBe('store_checkout_unbound');
-      expect(unbound.status[0].message).toContain(path.join(app, 'openspec', 'config.yml'));
 
       const checkout = storeWorktree('app');
       await bind(app, checkout);
@@ -740,15 +760,26 @@ describe('dedicated store checkouts: CLI and real Git', { timeout: 120_000 }, ()
       ];
       for (const args of ordered) {
         const result = await cli(inside, [...args, '--store', STORE]);
-        const payload = JSON.parse(result.stdout);
-        if (payload.root) {
-          expect(payload.root, args.join(' ')).toMatchObject({
-            path: checkout,
-            source: 'store',
-            store_id: STORE,
-          });
-          expect('binding' in payload.root).toBe(false);
+        if (args[0] === 'new') {
+          // `show` needs a proposal to read.
+          fs.writeFileSync(
+            path.join(checkout, 'openspec', 'changes', 'demo', 'proposal.md'),
+            '## Why\n\nDemo.\n\n## What Changes\n\n- Demo.\n'
+          );
         }
+        const payload = JSON.parse(result.stdout);
+        if (ROOTLESS_JSON.has(args.join(' '))) {
+          expect((payload.status ?? []).map((entry: any) => entry.code), args.join(' ')).toEqual(
+            ROOTLESS_JSON.get(args.join(' '))
+          );
+          continue;
+        }
+        expect(payload.root, args.join(' ')).toMatchObject({
+          path: checkout,
+          source: 'store',
+          store_id: STORE,
+        });
+        expect('binding' in payload.root).toBe(false);
       }
       expect(changesIn(checkout)).toEqual(['demo']);
       expect(changesIn(registered)).toEqual([]);

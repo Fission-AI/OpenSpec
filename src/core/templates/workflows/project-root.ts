@@ -14,9 +14,12 @@
  * project-specific questions or choosing a workflow, but not for general help,
  * setup, or troubleshooting.
  *
- * If no root is resolved, distinguish a project directory that still needs
- * its own store checkout (the agent sets one up, #2390) and a broken
- * project-declared store from a project that does not use OpenSpec. In the
+ * The CLI owns recovery policy: a diagnostic's `recovery` field says whether
+ * the agent carries out its `fix` or stops. That one rule comes first, so
+ * skills need no branch per error code.
+ *
+ * If no root is resolved, distinguish a broken project-declared store from
+ * a project that does not use OpenSpec. In the
  * latter case, auto-selected skills get out of the way; explicit requests ask
  * how to proceed (#1645).
  */
@@ -26,9 +29,9 @@ function buildProjectRootGuard(options: {
 }): string {
   return `**Project check:** ${options.leadIn} run \`openspec list --json\` (with \`--store <id>\` when a store is selected). Read the JSON even if the command exits non-zero.
 
-If \`root\` is an object, continue. If \`"root": null\`, check the status before assuming the project is uninitialized. Commands such as \`openspec new change\` can create a root as a side effect.
+If an OpenSpec JSON error has \`recovery: agent\`, follow its \`fix\`, tell the user what you did, and retry the failed command. If recovery fails or requires permissions you don't have, stop and report the error. If \`recovery: user\`, stop and show the user the error and its fix.
 
-If \`"root": null\` and a \`status\` error has the code \`store_checkout_unbound\`, the project uses OpenSpec and keeps a separate store checkout for each project directory. This directory does not have one yet. Do what that error's \`fix\` says, tell the user what you set up, then run this check again and continue. Any OpenSpec command can report this code, not only this check. Handle it the same way wherever it appears, however this workflow was reached. If you cannot do what \`fix\` says, ${options.stopAction.toLowerCase()} and tell the user what is needed. For any other \`store_checkout_\` code, ${options.stopAction.toLowerCase()} and show the user that error's \`message\` and \`fix\`. Do not follow the branches below.
+If \`root\` is an object, continue. If \`"root": null\`, check the status before assuming the project is uninitialized. Commands such as \`openspec new change\` can create a root as a side effect.
 
 If \`"root": null\` and a \`status\` error message starts with \`Declared in\` or \`Invalid store declaration in\` and names this project's \`openspec/config.yaml\` (or \`config.yml\`), the project uses OpenSpec but its declared store cannot be resolved. ${options.stopAction} and show the user that error's \`message\` and \`fix\`. Do not follow the branches below.
 

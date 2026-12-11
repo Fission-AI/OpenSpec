@@ -26,19 +26,25 @@ Root resolution lives in `src/core/root-selection.ts`. A config-only `openspec/`
 
 **Missing and broken are different codes.** An agent may create a checkout for `store_checkout_unbound`. It must stop on `store_checkout_binding_invalid`, because the old checkout may hold uncommitted planning work.
 
-**A binding that points at the registered checkout is broken.** `bind` refuses the registered checkout. A store can also be registered at an already bound path later. The resolver checks for that, so the bind rule has no back door. The prototype did not check this. A registry that cannot be read skips the check, since registration is optional.
+**A binding that points at the registered checkout is broken.** `bind` refuses the registered checkout. A store can also be registered at an already bound path later. The resolver checks for that, so the bind rule has no back door. The prototype did not check this. An unregistered store skips the check, since registration is optional.
 
 **Git boundary by `.git` entry.** Walking up from the working directory to the declaring project, a `.git` file or folder strictly below the project root means the command runs in another Git checkout. This needs no Git process and covers worktrees, clones, and submodules. `bind` and `unbind` apply the same guard, which the prototype did not, so a nested checkout cannot write or remove the outer project's binding.
 
 **`--store` order: enclosing checkout, then binding, then registry.** Skills keep `--store <id>` on follow-up commands and sometimes run them from inside the store. The enclosing checkout is the nearest ancestor with store metadata. It is used only when its id matches and it is healthy. The dedicated path under `--store` reuses the declared-store function, so the error text is the same with and without the flag.
 
-**Declared errors keep the `Declared in <config>:` prefix.** The dedicated errors pass through the same wrapper as other declared-store errors and keep their `store` facts. Skills match on the code.
+**The CLI owns recovery policy.** A root diagnostic may carry `recovery: agent` or `recovery: user`. Skills hold one rule for that field and no branch per error code, so a future recoverable error needs no skill change. A missing field never means permission to act. Only the three dedicated checkout errors set it. Moving other errors to this contract is #2393.
+
+**Dedicated errors are not wrapped with `Declared in <config>:`.** They are about this directory's checkout, not the declaration, and the skills' older broken-store rule matches that prefix. The same diagnostic is returned with and without `--store`.
 
 **Init skips resolution for dedicated projects.** Init only needs to know the project is a pointer. Resolving would fail on a fresh directory, which is exactly when integrations get installed.
 
 **Unbind is lenient about config.** It removes the binding of the nearest project even if the config no longer declares a dedicated store, so a team that switches back to shared can clean up.
 
-**Skills change in one place.** `buildProjectRootGuard` in `src/core/templates/workflows/project-root.ts` feeds every workflow skill and the router. The rule sits before the broken-store rule because the unbound message also starts with `Declared in`.
+**Skills change in one place.** `buildProjectRootGuard` in `src/core/templates/workflows/project-root.ts` feeds every workflow skill and the router. The recovery rule is its first rule.
+
+**A bind never replaces a binding.** The binding file is created exclusively, so a second concurrent bind fails with `store_bind_already_bound` instead of winning silently.
+
+**A registry that cannot be read is an error.** The registered-checkout check protects the shared checkout, so a failed read is not treated as "not registered".
 
 ## Risks / Trade-offs
 

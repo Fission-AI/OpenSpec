@@ -1873,8 +1873,8 @@ Registrations live in a per-machine registry: `~/.local/share/openspec/stores/re
 | `setup [id]` | Create a store folder and register it. |
 | `register [path]` | Register an existing store folder. |
 | `unregister <id>` | Forget the registration. The folder stays on disk. |
-| `bind <path>` | Use a store checkout for this project directory. |
-| `unbind` | Forget this project directory's store checkout. The folder stays on disk. |
+| `bind <path>` | Bind a store checkout to this project. |
+| `unbind` | Unbind the store checkout without deleting files. |
 | `remove <id>` | Forget the registration and delete the folder. |
 | `list` (alias `ls`) | List registered stores. |
 | `doctor [id]` | Check registration, metadata, and Git state for registered stores. |
@@ -2021,12 +2021,7 @@ The project's `openspec/config.yaml` must declare the store with [`checkout: ded
 |---|---|
 | `--json` | Print the result as JSON. |
 
-**Creates**
-
-| Path | Content |
-|---|---|
-| `openspec/.local/store-checkout.yaml` | The store id, the checkout path, and the project directory. |
-| `openspec/.local/.gitignore` | `*`, so Git ignores the folder. Kept as is when it exists. |
+The binding is stored locally in `openspec/.local/store-checkout.yaml`.
 
 **Output**
 
@@ -2060,12 +2055,12 @@ Each failure exits 1 and writes no binding.
 | `store_bind_path_missing` | `path` doesn't exist. |
 | `store_bind_not_a_checkout` | `path` isn't a healthy OpenSpec root whose `.openspec-store/store.yaml` names the declared store. |
 | `store_bind_registered_checkout` | `path` is the registered checkout of the store. |
-| `store_bind_already_bound` | The project directory is bound to another path. Run `openspec store unbind` first. |
+| `store_bind_already_bound` | The project already has a binding to another path, or one that can't be read. Run `openspec store unbind` first. |
 | `store_checkout_project_mismatch` | The command ran in a Git checkout nested inside the project. |
 
 ### openspec store unbind
 
-Removes the binding of this project directory. The checkout stays on disk.
+Unbinds the store checkout from this project without deleting any files.
 
 ```bash
 openspec store unbind
@@ -2235,7 +2230,7 @@ References
 }
 ```
 
-In a project with a [dedicated store checkout](../multi-repo/stores.md#a-separate-store-checkout-for-each-copy-of-your-repo), the report adds the bound checkout and the binding file, and the JSON `root` gains `binding`:
+In a project with a [dedicated store checkout](../multi-repo/stores.md#using-stores-with-git-worktrees), `doctor` shows the checkout and binding file. The JSON `root` includes `binding`:
 
 ```
 Root
