@@ -86,12 +86,12 @@ export function registerConfigCommand(program: Command): void {
       await configEditCommand();
     });
 
-  // config profile [preset]
+  // config profile [name]
   configCmd
-    .command('profile [preset]')
-    .description('Configure workflow profile (interactive picker or preset shortcut)')
-    .action(async (preset?: string) => {
+    .command('profile [name]')
+    .description('Configure workflow profile (interactive picker, or by name)')
+    .action(async (name?: string) => {
       const { configProfileCommand } = await import('../../commands/config.js');
-      await configProfileCommand(preset);
+      await configProfileCommand(name);
     });
 }

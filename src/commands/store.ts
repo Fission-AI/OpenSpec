@@ -598,6 +598,47 @@ export class StoreCommand {
     }
   }
 
+  async bind(targetPath: string, options: StoreJsonOptions = {}): Promise<void> {
+    try {
+      const { bindStoreCheckout } = await import('../core/store/bind.js');
+      const result = await bindStoreCheckout({ targetPath });
+      if (options.json) {
+        printJson({ ...result, status: [] });
+        return;
+      }
+      console.log(
+        result.changed
+          ? `Bound store '${result.store}' for ${result.project} to ${result.path}`
+          : `Store '${result.store}' is already bound to ${result.path}`
+      );
+      console.log(`Binding file: ${result.binding}`);
+    } catch (error) {
+      this.handleFailure(
+        options.json,
+        { store: null, project: null, path: null, binding: null, status: [] },
+        error
+      );
+    }
+  }
+
+  async unbind(options: StoreJsonOptions = {}): Promise<void> {
+    try {
+      const { unbindStoreCheckout } = await import('../core/store/bind.js');
+      const result = await unbindStoreCheckout();
+      if (options.json) {
+        printJson({ ...result, status: [] });
+        return;
+      }
+      console.log(
+        result.removed
+          ? `Removed the store checkout binding for ${result.project}. The checkout${result.path ? ` at ${result.path}` : ''} was not deleted.`
+          : `No store checkout binding for ${result.project}.`
+      );
+    } catch (error) {
+      this.handleFailure(options.json, { project: null, path: null, removed: false, status: [] }, error);
+    }
+  }
+
   async remove(id: string, options: StoreRemoveOptions = {}): Promise<void> {
     try {
       const target = await prepareStoreCleanup({ id });

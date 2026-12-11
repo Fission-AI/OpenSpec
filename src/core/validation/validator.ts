@@ -41,13 +41,13 @@ import {
   formatUnknownChangeMetadataKeysMessage,
   readSkipSpecsMarker,
   readUnknownChangeMetadataKeys,
-  resolveSchemaForChange,
+  resolveChangeSchema,
 } from '../../utils/change-metadata.js';
 import { resolveTaskFilesForChange } from '../../utils/task-progress.js';
 import { findTaskNumberingIssues } from './task-numbering.js';
 import { findMissingTaskCheckboxIssues } from './task-checkboxes.js';
 import { findPurposePlaceholderIssue } from './purpose-placeholder.js';
-import { getPackageSchemasDir, getSchemaDir } from '../artifact-graph/index.js';
+import { getPackageSchemasDir } from '../artifact-graph/index.js';
 
 export class Validator {
   private strictMode: boolean;
@@ -687,13 +687,8 @@ export class Validator {
    */
   private usesBuiltInSpecDrivenSchema(changeDir: string, projectRoot: string): boolean {
     try {
-      const schemaName = resolveSchemaForChange(changeDir, undefined, projectRoot).replace(
-        /\.ya?ml$/,
-        ''
-      );
-      if (schemaName !== 'spec-driven') return false;
-      const schemaDir = getSchemaDir(schemaName, projectRoot);
-      if (schemaDir === null) return false;
+      const { name, dir: schemaDir } = resolveChangeSchema(changeDir, undefined, projectRoot);
+      if (name.replace(/\.ya?ml$/, '') !== 'spec-driven') return false;
       const builtInSchemaDir = path.join(getPackageSchemasDir(), 'spec-driven');
       return (
         FileSystemUtils.canonicalizeExistingPath(schemaDir) ===

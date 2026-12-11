@@ -29,6 +29,8 @@ When the user is ready to implement, they must start the apply workflow explicit
 
 **Project check:** These steps expect a project that already uses OpenSpec. Before the first step that writes anything (`new change`, `archive`, `sync specs`, or authoring an artifact file), confirm the project has a root: run `openspec list --json` (with `--store <id>` when a store is selected). Read the JSON even if the command exits non-zero.
 
+If an OpenSpec JSON error has `recovery: agent`, follow its `fix`, tell the user what you did, and retry the failed command. If recovery fails or requires permissions you don't have, stop and report the error. If `recovery: user`, stop and show the user the error and its fix.
+
 If `root` is an object, continue. If `"root": null`, check the status before assuming the project is uninitialized. Commands such as `openspec new change` can create a root as a side effect.
 
 If `"root": null` and a `status` error message starts with `Declared in` or `Invalid store declaration in` and names this project's `openspec/config.yaml` (or `config.yml`), the project uses OpenSpec but its declared store cannot be resolved. Stop before writing and show the user that error's `message` and `fix`. Do not follow the branches below.
@@ -57,9 +59,11 @@ In both branches, never create the root as a side effect: do not run `openspec i
 
 2. **Load project context**
 
+   Pass `--preset "<preset-name>"` or `--schema "<schema-name>"` only if the user names one, and pass it to both `openspec instructions create` and `openspec new change`. Otherwise pass neither, so the change gets the project's default. If either command reports an error whose `code` starts with `preset_`, or doesn't recognize `--preset`, report the error and its `fix` and stop before creating any files.
+
    Run `openspec instructions create --json` from the current working directory (or `openspec instructions create --json --store "<store-id>"` when a registered store was explicitly selected). Use the returned `root.path` as the authoritative OpenSpec root. If it reports `no_openspec_root`, stop without creating or changing any files and follow the **Project check** above for how this workflow was reached. Offer `openspec init` only for an explicit OpenSpec request, and wait for the user to request initialization. Do not initialize automatically or run `openspec new change`. After initialization, rerun this check before continuing. For any other root failure, stop and report the error; do not fall back to the current directory or run later OpenSpec commands without the selected store.
 
-   If the JSON has no `root` field, the CLI predates `instructions create` and reports a change or artifact error instead. Run `openspec context --json` the same way, apply the root checks above to its result, and continue without early project context or lifecycle actions. Each artifact's instructions still carry `context`.
+   If the JSON has no `root` field, retry without `--schema` if you passed it. If there's still no `root`, the CLI predates `instructions create` and reports a change or artifact error instead. Run `openspec context --json` the same way, apply the root checks above to its result, and continue without early project context or lifecycle actions. Each artifact's instructions still carry `context`.
 
    The response may include:
    - `context`: project background. Apply it before exploring the codebase or making planning decisions.
@@ -77,13 +81,15 @@ In both branches, never create the root as a side effect: do not run `openspec i
 
    Otherwise, omit `--schema` to preserve the configured default.
 
+   If the user chooses a schema in this step, repeat step 2 with it.
+
 4. **Create the change directory**
 
    If the user is continuing an existing change, skip this step and use its status.
 
    If `lifecycleError` is present, report its `issues` and `fix` and stop before creating any files. If `lifecycle.before` is present, handle those actions once following `lifecycle.handling`.
 
-   Choose one schema form below. If a registered store is selected, append `--store "<store-id>"` to that command and each later OpenSpec command shown below that accepts `--store`.
+   Choose one form below. If a registered store is selected, append `--store "<store-id>"` to that command and each later OpenSpec command shown below that accepts `--store`.
 
    Using the configured default:
    ```bash
@@ -93,6 +99,11 @@ In both branches, never create the root as a side effect: do not run `openspec i
    Using an explicitly requested schema:
    ```bash
    openspec new change "<name>" --schema "<schema-name>"
+   ```
+
+   Using an explicitly requested preset:
+   ```bash
+   openspec new change "<name>" --preset "<preset-name>"
    ```
    This creates a scaffolded change in the planning home resolved by the CLI with `.openspec.yaml`.
 

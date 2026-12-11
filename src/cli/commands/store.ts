@@ -56,6 +56,24 @@ export function registerStoreCommand(program: Command): void {
     });
 
   store
+    .command('bind <path>')
+    .description('Bind a store checkout to this project')
+    .option('--json', 'Output as JSON')
+    .action(async (targetPath: string, options: StoreJsonOptions) => {
+      const storeCommand = await loadStoreCommand();
+      await storeCommand.bind(targetPath, options);
+    });
+
+  store
+    .command('unbind')
+    .description('Unbind the store checkout without deleting files')
+    .option('--json', 'Output as JSON')
+    .action(async (options: StoreJsonOptions) => {
+      const storeCommand = await loadStoreCommand();
+      await storeCommand.unbind(options);
+    });
+
+  store
     .command('remove <id>')
     .description('Forget a local store registration and delete its local folder')
     .option('--yes', 'Confirm local store folder deletion')

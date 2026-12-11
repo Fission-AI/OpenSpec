@@ -200,6 +200,15 @@ export function getSchemaDir(
  * @throws Error if schema is not found in any location
  */
 export function resolveSchema(name: string, projectRoot?: string): SchemaYaml {
+  return loadSchemaFromDir(resolveSchemaDir(name, projectRoot));
+}
+
+/**
+ * Resolves a schema name to the folder it's in, like `resolveSchema`.
+ *
+ * @throws Error if schema is not found in any location
+ */
+export function resolveSchemaDir(name: string, projectRoot?: string): string {
   // Normalize name (remove .yaml extension if provided)
   const normalizedName = name.replace(/\.ya?ml$/, '');
 
@@ -211,6 +220,15 @@ export function resolveSchema(name: string, projectRoot?: string): SchemaYaml {
     );
   }
 
+  return schemaDir;
+}
+
+/**
+ * Loads the schema in a folder.
+ *
+ * @param schemaDir - The folder that has the schema's schema.yaml
+ */
+export function loadSchemaFromDir(schemaDir: string): SchemaYaml {
   const schemaPath = path.join(schemaDir, 'schema.yaml');
 
   // Load and parse the schema

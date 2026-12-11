@@ -7,7 +7,17 @@
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
-import { CREATE_PROJECT_CHECK, CREATE_BEFORE_CHECKPOINT, CREATE_COMPLETED_CHECKPOINT } from './create-checkpoint.js';
+import { CREATE_PRESET_CHOICE, CREATE_PROJECT_CHECK, CREATE_BEFORE_CHECKPOINT, CREATE_COMPLETED_CHECKPOINT } from './create-checkpoint.js';
+
+const PROJECT_CONTEXT = `Then get the project's context from the CLI (same \`--store\` rule). Skip this if \`openspec list --json\` returned no root.
+- **When a change is relevant**: run \`openspec instructions "<artifact-id>" --change "<name>" --json\`, with an artifact id from \`openspec status --change "<name>" --json\`. Read its \`context\` and \`rules\`. They include those of the change's preset.
+- **When there's no change yet**: run \`openspec instructions create --json\`. Read its \`context\`.
+
+Use only these fields:
+- \`context\`: project background - tech stack, conventions, constraints
+- \`rules\`: rules for that artifact - they apply only when you write that artifact
+
+Ignore the other fields here, including \`lifecycle\`. If a command fails, keep exploring without its context. If its error has a \`code\` that starts with \`preset_\`, also tell the user the \`message\` and \`fix\`.`;
 
 const PLANNING_GUIDANCE = `## Planning a Change
 
@@ -160,9 +170,7 @@ Add \`--json\` for ids and requirement counts, and append \`--store "<id>"\` onl
 
 The filtered read is only an overview. Before deciding what is already covered or what should change, read each relevant spec in full, including scenarios, with \`openspec show "<spec-id>" --type spec\` (same \`--store\` rule).
 
-Then read the project's own context from the resolved root - \`<root.path>/openspec/config.yaml\` (or \`config.yml\`). Use the \`root.path\` returned above, and skip this if neither file exists:
-- \`context\`: project background - tech stack, conventions, constraints
-- \`rules\`: keyed by artifact id - the entries for an artifact apply only when you write that artifact
+${PROJECT_CONTEXT}
 
 Ground your thinking in these. They are constraints for you to follow, not content to reproduce: do NOT copy them into the conversation or into any artifact you create.
 
@@ -174,6 +182,8 @@ Think freely. When insights crystallize, you might offer:
 - Or keep exploring - no pressure to formalize
 
 ${CAPTURE_SCOPE}
+
+${CREATE_PRESET_CHOICE}
 
 ${CREATE_PROJECT_CHECK}
 
@@ -501,9 +511,7 @@ Add \`--json\` for ids and requirement counts, and append \`--store "<id>"\` onl
 
 The filtered read is only an overview. Before deciding what is already covered or what should change, read each relevant spec in full, including scenarios, with \`openspec show "<spec-id>" --type spec\` (same \`--store\` rule).
 
-Then read the project's own context from the resolved root - \`<root.path>/openspec/config.yaml\` (or \`config.yml\`). Use the \`root.path\` returned above, and skip this if neither file exists:
-- \`context\`: project background - tech stack, conventions, constraints
-- \`rules\`: keyed by artifact id - the entries for an artifact apply only when you write that artifact
+${PROJECT_CONTEXT}
 
 Ground your thinking in these. They are constraints for you to follow, not content to reproduce: do NOT copy them into the conversation or into any artifact you create.
 
@@ -517,6 +525,8 @@ Think freely. When insights crystallize, you might offer:
 - Or keep exploring - no pressure to formalize
 
 ${CAPTURE_SCOPE}
+
+${CREATE_PRESET_CHOICE}
 
 ${CREATE_PROJECT_CHECK}
 

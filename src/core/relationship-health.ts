@@ -9,7 +9,7 @@
  */
 import { makeStoreDiagnostic, type StoreDiagnostic } from './store/errors.js';
 import { sanitizeInline, type ReferenceIndexEntry } from './references.js';
-import { storePointerProblem } from './project-config.js';
+import { storePointerProblem, type StorePointerMalformed } from './project-config.js';
 import { toRootOutput, type ResolvedOpenSpecRoot } from './root-selection.js';
 
 export interface RelationshipHealth {
@@ -17,6 +17,8 @@ export interface RelationshipHealth {
     path: string;
     source: ResolvedOpenSpecRoot['source'];
     store_id?: string;
+    /** The binding file, when the root is a dedicated store checkout. */
+    binding?: string;
     healthy: boolean;
     status: StoreDiagnostic[];
   };
@@ -49,7 +51,7 @@ export interface InspectRelationshipsInput {
   /** A real root whose config also declares a store: pointer (3.2). */
   bothShapesPointer?: { value: string; filePath: string };
   /** A real root whose store: pointer value is malformed (3.2). */
-  malformedPointer?: { filePath: string; reason: 'unparseable' | 'non_string' };
+  malformedPointer?: { filePath: string; reason: StorePointerMalformed };
   /** Reference declarations in a pointer directory's own config are inert. */
   inertPointerDeclarations?: { filePath: string; fields: string[] };
 }

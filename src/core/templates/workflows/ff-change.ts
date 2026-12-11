@@ -7,7 +7,7 @@
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
-import { CREATE_PROJECT_CHECK, CREATE_BEFORE_CHECKPOINT, CREATE_COMPLETED_CHECKPOINT } from './create-checkpoint.js';
+import { CREATE_PRESET_CHOICE, CREATE_PROJECT_CHECK, CREATE_BEFORE_CHECKPOINT, CREATE_COMPLETED_CHECKPOINT } from './create-checkpoint.js';
 
 const SKILL_APPLY_HANDOFF =
   'The plan is ready for review. When you’re ready, ask me to apply it.';
@@ -41,6 +41,8 @@ ${PROJECT_ROOT_GUARD}
 2. **Create the change if needed**
 
    If the user is continuing an existing change, skip to step 3.
+
+   ${CREATE_PRESET_CHOICE}
 
    ${CREATE_PROJECT_CHECK}
 
@@ -168,6 +170,8 @@ ${PROJECT_ROOT_GUARD}
 2. **Create the change if needed**
 
    If the user is continuing an existing change, skip to step 3.
+
+   ${CREATE_PRESET_CHOICE}
 
    ${CREATE_PROJECT_CHECK}
 

@@ -88,6 +88,7 @@ export const sections = [
       { source: 'customize/project-config.md', slug: 'project-config' },
       { source: 'customize/lifecycle-actions.md', slug: 'lifecycle-actions' },
       { source: 'customize/schemas.md', slug: 'customize-schemas' },
+      { source: 'customize/presets.md', slug: 'presets' },
     ],
   },
   {

@@ -85,7 +85,7 @@ describe('change.create.before in propose', () => {
   it('falls back to openspec context when the CLI predates instructions create', () => {
     for (const [label, body] of proposeBodies) {
       const s2 = step(body, 2);
-      expect(s2, label).toContain('If the JSON has no `root` field, the CLI predates `instructions create`');
+      expect(s2, label).toContain('If the JSON has no `root` field, retry without `--schema` if you passed it. If there\'s still no `root`, the CLI predates `instructions create`');
       expect(s2, label).toContain('Run `openspec context --json` the same way');
       expect(s2, label).toContain('continue without early project context or lifecycle actions');
     }
@@ -104,7 +104,7 @@ describe('change.create.before in new', () => {
   it('falls back to the list-based project check when the CLI predates instructions create', () => {
     for (const [label, body] of newBodies) {
       expect(step(body, 3), label).toContain(
-        'If an older CLI returns JSON without a `root` field, use `openspec list --json` for the check and continue without lifecycle actions.'
+        'If an older CLI returns JSON without a `root` field, retry without `--schema` if you passed it. If there\'s still no `root`, use `openspec list --json` for the check and continue without lifecycle actions.'
       );
     }
   });
@@ -138,9 +138,13 @@ describe('Create checkpoints in every built-in creator', () => {
     const gate = body.indexOf('Once creation is confirmed');
     const existing = body.indexOf('### When a change exists');
     expect(gate).toBeGreaterThan(-1);
-    expect(body.indexOf(CREATE_READ)).toBeGreaterThan(gate);
+    expect(body.indexOf(CREATE_READ, gate)).toBeGreaterThan(gate);
     expect(body.lastIndexOf('lifecycle.completed')).toBeLessThan(existing);
     expect(body.slice(existing)).not.toContain(CREATE_READ);
+    // The read at the start is only for context.
+    expect(body.lastIndexOf(CREATE_READ, gate)).toBeLessThan(
+      body.indexOf('Ignore the other fields here, including `lifecycle`.')
+    );
   });
 
   it.each(onboardBodies)('%s handles Create only for the real change and uses the Apply workflow', (_label, body) => {
@@ -212,27 +216,31 @@ describe('change.archive.* in archive', () => {
 });
 
 describe('change.archive.* in bulk-archive', () => {
-  it('reads lifecycle once from the existing archive-inputs read', () => {
+  it("reads each change's lifecycle from its own archive-inputs read", () => {
     for (const [label, body] of bulkBodies) {
       const s2 = step(body, 2);
       expect(body.match(/openspec instructions archive --change/g), label).toHaveLength(1);
-      expect(s2, label).toContain('`lifecycle` (`before`, `completed`,\n   `handling`) or `lifecycleError`');
-      expect(s2, label).toContain('They apply to every change in the batch.');
+      expect(s2, label).toContain('Once for each selected change, run');
+      expect(s2, label).toContain('Use each response only for its own change.');
+      expect(s2, label).toContain('`lifecycle` (`before`, `completed`,\n   `handling`). It applies only to that change.');
       expect(s2, label).toContain('no lifecycle actions');
     }
   });
 
-  it('stops the batch on lifecycleError and handles before per change before sync or move', () => {
+  it('leaves out changes with a lifecycleError, and handles before per change before sync or move', () => {
     for (const [label, body] of bulkBodies) {
+      const s2 = step(body, 2);
+      expect(s2, label).toContain('Treat a change as not selected, and continue with the others, if its response has:');
+      expect(s2, label).toContain(
+        '- **`lifecycleError`**: report its `issues` and `fix`. If every change has the\n     same `issues`, report them once.'
+      );
+      expect(s2, label).toContain('If no changes are left, archive nothing and stop.');
       const s8 = step(body, 8);
-      const error = s8.indexOf(
-        'If `lifecycleError` is present: report its `issues` and `fix`, and stop the whole batch before any main-spec write or change move.'
-      );
+      expect(s8, label).not.toContain('lifecycleError');
       const before = s8.indexOf(
-        'If `lifecycle.before` is present, handle it once for each change, following `lifecycle.handling`, before 8a syncs or 8c moves that change.'
+        "If a change's archive inputs include `lifecycle.before`, handle it once for that change, following `lifecycle.handling`, before 8a syncs or 8c moves that change."
       );
-      expect(error, label).toBeGreaterThan(-1);
-      expect(before, label).toBeGreaterThan(error);
+      expect(before, label).toBeGreaterThan(-1);
       const recheck = s8.indexOf('If a before action pauses, recheck the archive target');
       const sync = s8.indexOf('a. **Sync included delta specs**');
       expect(recheck, label).toBeGreaterThan(before);
@@ -245,7 +253,7 @@ describe('change.archive.* in bulk-archive', () => {
     for (const [label, body] of bulkBodies) {
       const s8 = step(body, 8);
       const completed = s8.indexOf(
-        '**After a successful move**, if `lifecycle.completed` is present, handle it once for this change following `lifecycle.handling`, whether or not its specs were synced.'
+        "**After a successful move**, if this change's archive inputs include `lifecycle.completed`, handle it once following `lifecycle.handling`, whether or not its specs were synced."
       );
       expect(completed, label).toBeGreaterThan(s8.indexOf('**Confirm the move did not nest:**'));
       expect(completed, label).toBeLessThan(s8.indexOf('d. **Track outcome**'));

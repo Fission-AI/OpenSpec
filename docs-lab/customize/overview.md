@@ -12,6 +12,7 @@ OpenSpec supports multiple customization options. This page shows what each one 
 | [Project configuration](project-config.md) | The instructions injected into every workflow run: context, rules, and operation guidance (`config.yaml`) | You want changes planned your way, like tasks always including Playwright tests |
 | [Lifecycle actions](lifecycle-actions.md) | Reusable actions at specific workflow checkpoints (`lifecycle:` in `config.yaml`) | You want a discrete step to happen at a particular point, like moving a linked issue to In Progress before implementation |
 | [Schemas](schemas.md) | What OpenSpec produces: the artifacts, their order, and their templates | Changes should produce different planning files, sections, or formats |
+| [Presets](presets.md) | Where a setup comes from: one shared file that many projects link | Several projects should work the same way |
 
 ## Not sure which to use?
 

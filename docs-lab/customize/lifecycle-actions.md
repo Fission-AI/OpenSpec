@@ -174,6 +174,7 @@ If an action needs to run an existing script, put the command and instructions f
 - **Enforcement:** An action can ask the agent to pause or report a failure, but OpenSpec does not enforce action results as policy gates. Use CI for checks that must run independently of the agent or block merging.
 - **Repeated and interrupted runs:** Actions may run again when you resume Apply or revisit completed work. OpenSpec does not track action execution or automatically retry failed updates. Resuming an existing change does not replay Create actions, and failed creation skips `change.create.completed`.
 - **Configuration:** Workflows use the action list from their initial instruction read. Config edits apply on the next operation. Run `openspec lifecycle actions` to diagnose invalid configuration; a returned lifecycle error stops the relevant edits.
+- **Presets:** If a change uses a [preset](presets.md), the preset's actions run before the project's. An action can't have the same name in both.
 
 After upgrading OpenSpec, run `openspec update` to refresh your skills.
 

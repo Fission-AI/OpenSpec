@@ -10,7 +10,7 @@ import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
 
 const BULK_ARCHIVE_BEFORE_CHECKPOINT =
-  'If `lifecycle.before` is present, handle it once for each change, following `lifecycle.handling`, before 8a syncs or 8c moves that change. ' +
+  "If a change's archive inputs include `lifecycle.before`, handle it once for that change, following `lifecycle.handling`, before 8a syncs or 8c moves that change. " +
   'If a before action pauses, recheck the archive target for this change before writing. If it is now occupied, record this change as Failed with `Archive directory already exists` and continue to the next change without syncing or moving this one.';
 
 /**
@@ -47,7 +47,7 @@ ${PROJECT_ROOT_GUARD}
 
 1. **Get active changes**
 
-   Run \`openspec list --json\` to get all active changes.
+   Run \`openspec list --json\` to get all active changes. If it reports an error, report its \`message\` and \`fix\` and stop.
 
    If no active changes exist, inform user and stop.
 
@@ -60,18 +60,28 @@ ${PROJECT_ROOT_GUARD}
 
    **IMPORTANT**: Do NOT auto-select. Always let the user choose.
 
-   **Load current archive inputs once for the selected root before batch validation:**
+   **Load current archive inputs for each selected change before batch validation:**
 
-   Choose one selected change from this root and run
+   Once for each selected change, run
    \`openspec instructions archive --change "<selected-change>" --json\` with the
-   same selected-root flags. This lookup is advisory and optional: a failed lookup
+   same selected-root flags. Use each response only for its own change.
+
+   Treat a change as not selected, and continue with the others, if its response has:
+   - **A preset error**, with a \`code\` that starts with \`preset_\`: report its
+     \`message\` and \`fix\`.
+   - **\`lifecycleError\`**: report its \`issues\` and \`fix\`. If every change has the
+     same \`issues\`, report them once.
+
+   If no changes are left, archive nothing and stop.
+
+   Apart from preset errors, this lookup is advisory and optional: a failed lookup
    must never block the batch. If it fails or returns invalid JSON — for example
    on an older CLI that does not support this command yet — continue the batch
-   with no context, no operation guidance, and no lifecycle actions. Do not
-   report an error and do not stop.
+   with no context, no operation guidance, and no lifecycle actions for that
+   change. Do not report an error and do not stop.
 
    A valid response may omit \`context\` and \`operationGuidance\`. Treat
-   \`context\` as a required prompt-level input across the batch: read and consider
+   \`context\` as a required prompt-level input for that change: read and consider
    it, and apply relevant project facts, conventions, and constraints. Treat
    \`operationGuidance\` as optional additive advice: read and consider every
    entry, and follow entries that are applicable and compatible with the built-in
@@ -86,8 +96,8 @@ ${PROJECT_ROOT_GUARD}
    or summaries. These are prompt-level behavior contracts, not enforceable checks.
 
    The response may also include \`lifecycle\` (\`before\`, \`completed\`,
-   \`handling\`) or \`lifecycleError\`. They apply to every change in the batch.
-   Older CLIs omit both. When both are absent, skip every lifecycle step below.
+   \`handling\`). It applies only to that change. Older CLIs omit it. When it's
+   absent, skip every lifecycle step below for that change.
 
 3. **Batch validation - gather status for all selected changes**
 
@@ -214,8 +224,6 @@ ${PROJECT_ROOT_GUARD}
 
 8. **Execute archive for each confirmed change**
 
-   If \`lifecycleError\` is present: report its \`issues\` and \`fix\`, and stop the whole batch before any main-spec write or change move. Archiving never reaches \`lifecycle.completed\` on a broken config.
-
    Before processing, carry the recorded decisions from step 5 (after any step 7 re-derivation) into two per-delta sets:
    - \`includedDeltas\`: all non-conflicting delta specs from confirmed changes plus conflict deltas selected for sync
    - \`excludedDeltas\`: conflict deltas from confirmed changes excluded because their implementation is missing
@@ -262,7 +270,7 @@ ${PROJECT_ROOT_GUARD}
 
       **Confirm the move did not nest:** \`mv\` exits 0 even when the target appeared after the check, moving the change *inside* it. If \`<planningHome.changesDir>/archive/<target-name>/<change-directory-name>\` now exists (the last path segment of \`changeRoot\`), move that directory back to \`changeRoot\` and record this change as Failed with \`Archive directory already exists\`. Never report it as archived.
 
-      **After a successful move**, if \`lifecycle.completed\` is present, handle it once for this change following \`lifecycle.handling\`, whether or not its specs were synced. The change now lives at its archive path.
+      **After a successful move**, if this change's archive inputs include \`lifecycle.completed\`, handle it once following \`lifecycle.handling\`, whether or not its specs were synced. The change now lives at its archive path.
 
    d. **Track outcome** for each change:
       - Success: archived successfully
@@ -386,12 +394,13 @@ ${SYNC_FALLBACK_SAFEGUARDS}
 - Carry the per-delta \`includedDeltas\` and \`excludedDeltas\` decisions into execution; sync and verify only included deltas
 - Report every excluded delta as \`sync skipped\` without treating the archive itself as skipped
 - Never archive a change while a spec sync is still in flight — run the sync inline and verify main specs at \`<planningHome.root>/openspec/specs/<capability-path>/spec.md\` before moving \`changeRoot\`
-- Fetch archive inputs once per selected root before spec inspection or moves
+- Fetch archive inputs once per selected change, before spec inspection or moves, and use them only for that change
 - Fetch all required specs-rule snapshots before the batch's first main-spec write or move
-- A failed archive-inputs lookup never blocks the batch; it proceeds with no context, guidance, or lifecycle actions
+- Leave out of the batch any change whose archive inputs have a preset error or \`lifecycleError\`
+- Any other failed archive-inputs lookup never blocks its change; it proceeds with no context, guidance, or lifecycle actions
 - A failed specs instruction lookup stops the whole batch atomically
 - Changes without concrete \`artifactPaths.specs.existingOutputPaths\` continue without spec sync
-- Apply relevant runtime context across the batch and report conflicts
+- Apply each change's runtime context to that change and report conflicts
 - Operation guidance remains advisory; consider every entry and explain rejected advice
 - Keep runtime inputs, conflict analysis, CLI-derived values, and artifact rules separate
 - Artifact rules constrain only written specs
@@ -425,7 +434,7 @@ ${PROJECT_ROOT_GUARD}
 
 1. **Get active changes**
 
-   Run \`openspec list --json\` to get all active changes.
+   Run \`openspec list --json\` to get all active changes. If it reports an error, report its \`message\` and \`fix\` and stop.
 
    If no active changes exist, inform user and stop.
 
@@ -438,18 +447,28 @@ ${PROJECT_ROOT_GUARD}
 
    **IMPORTANT**: Do NOT auto-select. Always let the user choose.
 
-   **Load current archive inputs once for the selected root before batch validation:**
+   **Load current archive inputs for each selected change before batch validation:**
 
-   Choose one selected change from this root and run
+   Once for each selected change, run
    \`openspec instructions archive --change "<selected-change>" --json\` with the
-   same selected-root flags. This lookup is advisory and optional: a failed lookup
+   same selected-root flags. Use each response only for its own change.
+
+   Treat a change as not selected, and continue with the others, if its response has:
+   - **A preset error**, with a \`code\` that starts with \`preset_\`: report its
+     \`message\` and \`fix\`.
+   - **\`lifecycleError\`**: report its \`issues\` and \`fix\`. If every change has the
+     same \`issues\`, report them once.
+
+   If no changes are left, archive nothing and stop.
+
+   Apart from preset errors, this lookup is advisory and optional: a failed lookup
    must never block the batch. If it fails or returns invalid JSON — for example
    on an older CLI that does not support this command yet — continue the batch
-   with no context, no operation guidance, and no lifecycle actions. Do not
-   report an error and do not stop.
+   with no context, no operation guidance, and no lifecycle actions for that
+   change. Do not report an error and do not stop.
 
    A valid response may omit \`context\` and \`operationGuidance\`. Treat
-   \`context\` as a required prompt-level input across the batch: read and consider
+   \`context\` as a required prompt-level input for that change: read and consider
    it, and apply relevant project facts, conventions, and constraints. Treat
    \`operationGuidance\` as optional additive advice: read and consider every
    entry, and follow entries that are applicable and compatible with the built-in
@@ -464,8 +483,8 @@ ${PROJECT_ROOT_GUARD}
    or summaries. These are prompt-level behavior contracts, not enforceable checks.
 
    The response may also include \`lifecycle\` (\`before\`, \`completed\`,
-   \`handling\`) or \`lifecycleError\`. They apply to every change in the batch.
-   Older CLIs omit both. When both are absent, skip every lifecycle step below.
+   \`handling\`). It applies only to that change. Older CLIs omit it. When it's
+   absent, skip every lifecycle step below for that change.
 
 3. **Batch validation - gather status for all selected changes**
 
@@ -592,8 +611,6 @@ ${PROJECT_ROOT_GUARD}
 
 8. **Execute archive for each confirmed change**
 
-   If \`lifecycleError\` is present: report its \`issues\` and \`fix\`, and stop the whole batch before any main-spec write or change move. Archiving never reaches \`lifecycle.completed\` on a broken config.
-
    Before processing, carry the recorded decisions from step 5 (after any step 7 re-derivation) into two per-delta sets:
    - \`includedDeltas\`: all non-conflicting delta specs from confirmed changes plus conflict deltas selected for sync
    - \`excludedDeltas\`: conflict deltas from confirmed changes excluded because their implementation is missing
@@ -640,7 +657,7 @@ ${PROJECT_ROOT_GUARD}
 
       **Confirm the move did not nest:** \`mv\` exits 0 even when the target appeared after the check, moving the change *inside* it. If \`<planningHome.changesDir>/archive/<target-name>/<change-directory-name>\` now exists (the last path segment of \`changeRoot\`), move that directory back to \`changeRoot\` and record this change as Failed with \`Archive directory already exists\`. Never report it as archived.
 
-      **After a successful move**, if \`lifecycle.completed\` is present, handle it once for this change following \`lifecycle.handling\`, whether or not its specs were synced. The change now lives at its archive path.
+      **After a successful move**, if this change's archive inputs include \`lifecycle.completed\`, handle it once following \`lifecycle.handling\`, whether or not its specs were synced. The change now lives at its archive path.
 
    d. **Track outcome** for each change:
       - Success: archived successfully
@@ -764,12 +781,13 @@ ${SYNC_FALLBACK_SAFEGUARDS}
 - Carry the per-delta \`includedDeltas\` and \`excludedDeltas\` decisions into execution; sync and verify only included deltas
 - Report every excluded delta as \`sync skipped\` without treating the archive itself as skipped
 - Never archive a change while a spec sync is still in flight — run the sync inline and verify main specs at \`<planningHome.root>/openspec/specs/<capability-path>/spec.md\` before moving \`changeRoot\`
-- Fetch archive inputs once per selected root before spec inspection or moves
+- Fetch archive inputs once per selected change, before spec inspection or moves, and use them only for that change
 - Fetch all required specs-rule snapshots before the batch's first main-spec write or move
-- A failed archive-inputs lookup never blocks the batch; it proceeds with no context, guidance, or lifecycle actions
+- Leave out of the batch any change whose archive inputs have a preset error or \`lifecycleError\`
+- Any other failed archive-inputs lookup never blocks its change; it proceeds with no context, guidance, or lifecycle actions
 - A failed specs instruction lookup stops the whole batch atomically
 - Changes without concrete \`artifactPaths.specs.existingOutputPaths\` continue without spec sync
-- Apply relevant runtime context across the batch and report conflicts
+- Apply each change's runtime context to that change and report conflicts
 - Operation guidance remains advisory; consider every entry and explain rejected advice
 - Keep runtime inputs, conflict analysis, CLI-derived values, and artifact rules separate
 - Artifact rules constrain only written specs

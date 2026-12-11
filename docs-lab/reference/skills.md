@@ -85,7 +85,7 @@ Think through an idea before it becomes a change proposal.
 | Contract | Description |
 |---|---|
 | **Arguments** | A topic: an idea, a problem, a comparison, or the name of an existing change proposal to explore in context. With nothing given it enters explore mode. |
-| **Creates** | Nothing by default. It reads and investigates only. On request it captures insights: a new change proposal under `openspec/changes/<name>/`, or updates to an existing one's proposal, design, specs, or tasks. Never code. |
+| **Creates** | Nothing by default. It reads and investigates only, using your project's `context` and, for a change proposal, its preset's settings. On request it captures insights: a new change proposal under `openspec/changes/<name>/`, or updates to an existing one's proposal, design, specs, or tasks. Never code. |
 | **Response** | An open conversation with no required output. When thinking crystallizes it summarizes the problem, approach, open questions, and next steps, and offers to capture them. You decide. Implementation never starts here. |
 
 ## openspec-propose
@@ -94,7 +94,7 @@ Create a change proposal and generate all its planning artifacts in one step.
 
 | Contract | Description |
 |---|---|
-| **Arguments** | A kebab-case name (`add-dark-mode`) or a plain description. Asks if you give neither. |
+| **Arguments** | A kebab-case name (`add-dark-mode`) or a plain description. Asks if you give neither. To use a [preset](../customize/presets.md) or schema that isn't your project's default, name it. |
 | **Creates** | `openspec/changes/<name>/` with every artifact the schema defines, in dependency order (spec-driven: proposal, spec deltas, design, tasks). Never code. |
 | **Response** | The created artifacts, ready for review, and the next step. Stops there; implementation waits for `openspec-apply-change`. |
 
@@ -137,7 +137,7 @@ Move a finished change proposal to the archive.
 |---|---|
 | **Arguments** | A change proposal name, optional. |
 | **Creates** | Moves the change proposal folder to `openspec/changes/archive/YYYY-MM-DD-<name>/` (no date added if the name already starts with one). With your approval it first syncs outstanding delta specs. When `openspec-sync-specs` is installed, it runs that workflow. Otherwise, it merges the delta specs into the main specs itself. Never code. |
-| **Response** | Warns and asks before archiving with incomplete artifacts or tasks, and asks whether to sync when delta specs exist. Ends with a summary: name, schema, archive location, spec sync status, and any warnings. |
+| **Response** | Warns and asks before archiving with incomplete artifacts or tasks, and asks whether to sync when delta specs exist. Stops if the change proposal's [preset](../customize/presets.md) can't be used. Ends with a summary: name, schema, archive location, spec sync status, and any warnings. |
 
 ## openspec-new-change
 
@@ -145,7 +145,7 @@ Start a change proposal as an empty scaffold.
 
 | Contract | Description |
 |---|---|
-| **Arguments** | A kebab-case name (`add-user-auth`) or a plain description, plus a schema name only for a non-default workflow. Asks what you want to build if you give neither. |
+| **Arguments** | A kebab-case name (`add-user-auth`) or a plain description. Asks what you want to build if you give neither. To use a [preset](../customize/presets.md) or schema that isn't your project's default, name it. |
 | **Creates** | `openspec/changes/<name>/` as an empty scaffold: no artifacts yet, never code. |
 | **Response** | The scaffold's name and location, the workflow's artifact sequence, status (0/N complete), and the first artifact's template. Drafting artifacts waits for `openspec-continue-change`. |
 
@@ -165,7 +165,7 @@ Create a change proposal and every planning artifact implementation needs, in on
 
 | Contract | Description |
 |---|---|
-| **Arguments** | A kebab-case name or a plain description. Asks if you give neither. If the named change proposal already exists it suggests continuing it instead. |
+| **Arguments** | A kebab-case name or a plain description. Asks if you give neither. If the named change proposal already exists it suggests continuing it instead. To use a [preset](../customize/presets.md) or schema that isn't your project's default, name it. |
 | **Creates** | `openspec/changes/<name>/` and every planning artifact implementation requires, in dependency order (spec-driven: proposal, specs, design, tasks), leaving out only artifacts marked skipped or conditional. Never code. |
 | **Response** | The change proposal's name and location, each artifact created, and any conditional artifact skipped and why. Stops there; implementation waits for `openspec-apply-change`. |
 
@@ -187,7 +187,7 @@ Archive several change proposals at once.
 |---|---|
 | **Arguments** | None. It lists the active change proposals and asks you to select any number, with an option for all. If none are active it says so and stops. |
 | **Creates** | `openspec/changes/archive/YYYY-MM-DD-<name>/` per archived change proposal (already-dated names keep their prefix). Each one's spec deltas sync first via `openspec-sync-specs`. Never code. |
-| **Response** | A status table per change proposal and one confirmation for the whole batch, then a summary of archived, skipped, and failed, plus spec sync results. When two change proposals touch the same spec it checks the codebase and syncs implemented deltas oldest first. |
+| **Response** | A status table per change proposal and one confirmation for the whole batch, then a summary of archived, skipped, and failed, plus spec sync results. Leaves out a change proposal if its [preset](../customize/presets.md) or lifecycle actions can't be used, and says why. When two change proposals touch the same spec it checks the codebase and syncs implemented deltas oldest first. |
 
 ## openspec-onboard
 

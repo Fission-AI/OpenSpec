@@ -208,6 +208,7 @@ describe('command completion registry', () => {
     expect(newChange?.flags.map((flag) => flag.name)).toEqual([
       'description',
       'goal',
+      'preset',
       'schema',
       'json',
       'store',
@@ -246,6 +247,8 @@ describe('command completion registry', () => {
       'setup',
       'register',
       'unregister',
+      'bind',
+      'unbind',
       'remove',
       'list',
       'ls',

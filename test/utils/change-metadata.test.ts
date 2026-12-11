@@ -91,6 +91,24 @@ describe('ChangeMetadataSchema', () => {
       expect(result.success).toBe(false);
     });
 
+    it('should accept a preset in place of a schema', () => {
+      const result = ChangeMetadataSchema.safeParse({ preset: 'strict-tdd' });
+      expect(result.success).toBe(true);
+      expect(result.data).toEqual({ preset: 'strict-tdd' });
+    });
+
+    it('should say what is missing without a schema or preset', () => {
+      const result = ChangeMetadataSchema.safeParse({ created: '2025-01-05' });
+      expect(result.error?.issues.map((issue) => issue.message)).toEqual([
+        'schema or preset is required',
+      ]);
+    });
+
+    it.each([[''], [3], [['strict-tdd']], [null]])('should reject preset %j', (preset) => {
+      expect(ChangeMetadataSchema.safeParse({ preset }).success).toBe(false);
+      expect(ChangeMetadataSchema.safeParse({ schema: 'spec-driven', preset }).success).toBe(false);
+    });
+
     it('should reject invalid date format', () => {
       const result = ChangeMetadataSchema.safeParse({
         schema: 'spec-driven',
