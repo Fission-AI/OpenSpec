@@ -60,7 +60,7 @@ ${PROJECT_ROOT_GUARD}
 
    Run \`openspec instructions create --json\` from the current working directory (or \`openspec instructions create --json --store "<store-id>"\` when a registered store was explicitly selected). Use the returned \`root.path\` as the authoritative OpenSpec root. If it reports \`no_openspec_root\`, stop without creating or changing any files and follow the **Project check** above for how this workflow was reached. Offer \`openspec init\` only for an explicit OpenSpec request, and wait for the user to request initialization. Do not initialize automatically or run \`openspec new change\`. After initialization, rerun this check before continuing. For any other root failure, stop and report the error; do not fall back to the current directory or run later OpenSpec commands without the selected store.
 
-   If the JSON has no \`root\` field, the CLI predates \`instructions create\` and reports a change or artifact error instead. Run \`openspec context --json\` the same way, apply the root checks above to its result, and continue without early project context or lifecycle actions. Each artifact's instructions still carry \`context\`.
+   If the JSON has no \`root\` field, retry without \`--schema\` if you passed it. If there's still no \`root\`, the CLI predates \`instructions create\` and reports a change or artifact error instead. Run \`openspec context --json\` the same way, apply the root checks above to its result, and continue without early project context or lifecycle actions. Each artifact's instructions still carry \`context\`.
 
    The response may include:
    - \`context\`: project background. Apply it before exploring the codebase or making planning decisions.
@@ -244,7 +244,7 @@ ${PROJECT_ROOT_GUARD}
 
    Run \`openspec instructions create --json\` from the current working directory (or \`openspec instructions create --json --store "<store-id>"\` when a registered store was explicitly selected). Use the returned \`root.path\` as the authoritative OpenSpec root. If it reports \`no_openspec_root\`, stop without creating or changing any files and follow the **Project check** above for how this workflow was reached. Offer \`openspec init\` only for an explicit OpenSpec request, and wait for the user to request initialization. Do not initialize automatically or run \`openspec new change\`. After initialization, rerun this check before continuing. For any other root failure, stop and report the error; do not fall back to the current directory or run later OpenSpec commands without the selected store.
 
-   If the JSON has no \`root\` field, the CLI predates \`instructions create\` and reports a change or artifact error instead. Run \`openspec context --json\` the same way, apply the root checks above to its result, and continue without early project context or lifecycle actions. Each artifact's instructions still carry \`context\`.
+   If the JSON has no \`root\` field, retry without \`--schema\` if you passed it. If there's still no \`root\`, the CLI predates \`instructions create\` and reports a change or artifact error instead. Run \`openspec context --json\` the same way, apply the root checks above to its result, and continue without early project context or lifecycle actions. Each artifact's instructions still carry \`context\`.
 
    The response may include:
    - \`context\`: project background. Apply it before exploring the codebase or making planning decisions.

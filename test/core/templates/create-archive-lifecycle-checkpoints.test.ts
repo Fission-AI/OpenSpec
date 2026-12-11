@@ -85,7 +85,7 @@ describe('change.create.before in propose', () => {
   it('falls back to openspec context when the CLI predates instructions create', () => {
     for (const [label, body] of proposeBodies) {
       const s2 = step(body, 2);
-      expect(s2, label).toContain('If the JSON has no `root` field, the CLI predates `instructions create`');
+      expect(s2, label).toContain('If the JSON has no `root` field, retry without `--schema` if you passed it. If there\'s still no `root`, the CLI predates `instructions create`');
       expect(s2, label).toContain('Run `openspec context --json` the same way');
       expect(s2, label).toContain('continue without early project context or lifecycle actions');
     }
@@ -104,7 +104,7 @@ describe('change.create.before in new', () => {
   it('falls back to the list-based project check when the CLI predates instructions create', () => {
     for (const [label, body] of newBodies) {
       expect(step(body, 3), label).toContain(
-        'If an older CLI returns JSON without a `root` field, use `openspec list --json` for the check and continue without lifecycle actions.'
+        'If an older CLI returns JSON without a `root` field, retry without `--schema` if you passed it. If there\'s still no `root`, use `openspec list --json` for the check and continue without lifecycle actions.'
       );
     }
   });

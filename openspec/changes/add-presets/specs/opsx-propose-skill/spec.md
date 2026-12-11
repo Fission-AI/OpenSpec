@@ -18,7 +18,7 @@ The `/opsx:propose` skill and command SHALL choose the change's preset, then run
 
 #### Scenario: CLI predates instructions create
 
-- **WHEN** the create read returns JSON without a `root` field
+- **WHEN** the create read, without `--schema`, returns JSON without a `root` field
 - **THEN** propose runs `openspec context --json` for the root checks
 - **AND** continues without early project context or lifecycle actions
 
@@ -36,3 +36,9 @@ The `/opsx:propose` skill and command SHALL choose the change's preset, then run
 
 - **WHEN** the user names a schema
 - **THEN** propose passes it with `--schema` to both the create read and `openspec new change`
+
+#### Scenario: CLI doesn't take a schema on the create read
+
+- **WHEN** the user names a schema, and the create read with `--schema` returns JSON without a `root` field
+- **THEN** propose runs the create read again without `--schema`, and uses the result
+- **AND** still passes `--schema` to `openspec new change`
