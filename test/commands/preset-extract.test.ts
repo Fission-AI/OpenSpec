@@ -189,6 +189,15 @@ describe('openspec preset extract', { timeout: 30_000 }, () => {
     expect(fs.readdirSync(folder)).toEqual(['presets']);
   });
 
+  it("moves the project's own version of the default schema when config.yaml sets none", async () => {
+    configure('# Nothing yet\n');
+    writeSchema(schemasDir(), 'spec-driven', ['tests']);
+    await extract('strict-tdd', folder);
+    expect(preset()).toEqual({ schema: 'spec-driven' });
+    expect(fs.readdirSync(path.join(folder, 'schemas'))).toEqual(['spec-driven']);
+    expect(fs.readdirSync(schemasDir())).toEqual([]);
+  });
+
   it('works without a config.yaml', async () => {
     fs.rmSync(configPath());
     await extract('strict-tdd', folder);

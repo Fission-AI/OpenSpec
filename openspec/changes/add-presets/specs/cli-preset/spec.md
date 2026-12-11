@@ -204,7 +204,7 @@ When the user adds from a repo a preset that's linked from a local folder, `open
 
 #### Scenario: Default schema is built in
 
-- **WHEN** the project's default schema is built in, or `config.yaml` sets no schema
+- **WHEN** the project's default schema is built in, such as `spec-driven` when `config.yaml` sets no schema and there's no other schema with that name
 - **THEN** the preset sets that schema by name, and no schema folder is moved
 
 #### Scenario: Default schema is in the user's machine-wide folder
