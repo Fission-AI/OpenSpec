@@ -407,6 +407,23 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         ],
       },
       {
+        name: 'bind',
+        description: 'Bind a store checkout to this project',
+        acceptsPositional: true,
+        positionalType: 'path',
+        positionals: [{ name: 'path', type: 'path' }],
+        flags: [
+          COMMON_FLAGS.json,
+        ],
+      },
+      {
+        name: 'unbind',
+        description: 'Unbind the store checkout without deleting files',
+        flags: [
+          COMMON_FLAGS.json,
+        ],
+      },
+      {
         name: 'remove',
         description: 'Forget a local store registration and delete its local folder',
         acceptsPositional: true,

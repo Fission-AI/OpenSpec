@@ -14,7 +14,7 @@ Each OpenSpec project keeps its config file at `openspec/config.yaml`, in the pr
 | `context` | string | No | Injected into every artifact, apply, and archive |
 | `rules` | map: artifact ID → list of strings | No | Extra rules added to one artifact's built-in guidance |
 | `operations` | map: operation → guidance list | No | Advisory guidance for apply and archive work |
-| `store` | string | No | Fallback OpenSpec root when this openspec/ is config-only |
+| `store` | string or map | No | Fallback OpenSpec root when this openspec/ is config-only |
 | `references` | list | No | Stores whose specs are indexed into instructions |
 | `skillsScope` | string: `project` | No | The team keeps OpenSpec's skills in this repo |
 | `lifecycle` | map: `actions`, `triggers` | No | Agent actions attached to workflow hooks |
@@ -61,6 +61,26 @@ Only `apply` and `archive` are read.
 ### store
 
 A store id used as the OpenSpec root, consulted only when this openspec/ directory is config-only (no specs/ or changes/). It is a fallback, never an override. The full ladder is [Root resolution](../../multi-repo/stores.md#where-artifacts-get-created-when-using-stores).
+
+The value is a store id, or a map:
+
+```yaml
+store:
+  id: team-plans
+  checkout: dedicated
+```
+
+| Key | Type | Required | Meaning |
+|---|---|---|---|
+| `id` | string | Yes | The store id. |
+| `checkout` | `shared` or `dedicated` | No | Which checkout of the store this project uses. Default `shared`. |
+
+- **`shared`**: use the registered checkout (default). A plain `store: team-plans` means the same.
+- **`dedicated`**: use a checkout bound to this project with [`openspec store bind`](../cli.md#openspec-store-bind).
+
+Unknown keys or checkout values are invalid. Older CLI versions do not support the map form.
+
+See [Using stores with Git worktrees](../../multi-repo/stores.md#using-stores-with-git-worktrees) for setup and troubleshooting.
 
 ### references
 
