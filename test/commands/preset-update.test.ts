@@ -166,6 +166,25 @@ describe('openspec preset update', { timeout: 30_000 }, () => {
       expect(output).not.toContain(tempDir);
     });
 
+    it('and names only the presets that changed', async () => {
+      const sha = commit({
+        'presets/strict.yaml': 'schema: tdd\n',
+        'presets/light.yaml': PRESET,
+        'presets/other.yaml': 'schema: docs\n',
+        'schemas/tdd/schema.yaml': schemaYaml('tdd', ['tests']),
+        'schemas/tdd/templates/tests.md': '# Old tests\n',
+        'schemas/docs/schema.yaml': schemaYaml('docs', ['tests']),
+        'schemas/docs/templates/tests.md': '# Docs\n',
+      });
+      link(sha, 'strict', 'light', 'other');
+      // Only the schema that `strict` uses changes.
+      commit({ 'schemas/tdd/templates/tests.md': '# New tests\n' });
+      const output = await succeeds();
+      expect(output).toContain('\n\nChanges to strict:\n\n');
+      expect(output).not.toContain('light');
+      expect(output).not.toContain('other');
+    });
+
     it('when only presets that are not linked changed', async () => {
       const sha = commit({ 'presets/strict.yaml': PRESET });
       link(sha);

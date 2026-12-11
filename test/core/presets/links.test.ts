@@ -42,11 +42,20 @@ describe('parsePresetLinks', () => {
     expect(parsePresetLinks(value, CONFIG)).toEqual([]);
   });
 
-  it.each(['../presets', './presets', 'presets', '~/presets', 'C:presets', '..\\presets'])(
-    'rejects the relative path %s',
+  it.each(['../presets', './presets', 'presets', '..\\presets'])(
+    'links presets from the relative path %s',
+    (folder) => {
+      expect(parsePresetLinks([{ path: folder, use: ['a'] }], CONFIG)).toEqual([
+        { path: folder, use: ['a'] },
+      ]);
+    }
+  );
+
+  it.each(['~/presets', '~', 'C:presets', 'c:..\\presets'])(
+    "rejects %s, which isn't relative to config.yaml",
     (folder) => {
       const error = problem([{ path: folder, use: ['a'] }]);
-      expect(error.message).toContain('must be absolute');
+      expect(error.message).toContain("can't use");
       expect(error.message).toContain(folder);
     }
   );
@@ -121,6 +130,19 @@ presets:
     expect(readPresetLinks(root)).toEqual([
       { repo: REPO, sha: SHA, use: ['strict-tdd'] },
       { path: 'C:\\Users\\you\\presets', use: ['experimental'] },
+    ]);
+  });
+
+  it.each([
+    ['../../presets', ['..', 'presets']],
+    ['./presets', ['openspec', 'presets']],
+    ['presets/team', ['openspec', 'presets', 'team']],
+    // A teammate on Windows might write backslashes.
+    ['..\\..\\presets', ['..', 'presets']],
+  ])("reads the relative path %s from config.yaml's folder", (folder, parts) => {
+    write(`presets:\n  - path: ${folder}\n    use: [experimental]\n`);
+    expect(readPresetLinks(root)).toEqual([
+      { path: path.resolve(root, ...parts), use: ['experimental'] },
     ]);
   });
 

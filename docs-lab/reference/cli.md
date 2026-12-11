@@ -1907,7 +1907,9 @@ openspec preset add strict-tdd lightweight-tdd https://github.com/acme/openspec-
 | `preset` | The name of a preset. Give one or more. |
 | `repo-or-path` | The preset collection: the URL of a git repo, or the path of a folder on your machine. |
 
-A repo is linked at the latest commit on its default branch. If the project already links that repo, its commit stays the same.
+A repo is linked at the latest commit on its default branch. If the project already links that repo, its commit stays the same. To link a preset that's newer than that commit, run [`openspec preset update`](#openspec-preset-update) first.
+
+A folder is linked by the kind of path you give. A relative path is saved as the folder's path from the folder that holds `config.yaml`, and an absolute path is saved as it is.
 
 If a preset is already linked from a local folder, adding it from a repo replaces that link. Otherwise, linking a second preset with the same name is an error.
 
@@ -1936,7 +1938,7 @@ Presets linked from a local folder stay as they are. [`openspec update`](#opensp
 
 **Output**
 
-What changed in the linked presets and their schemas, in Markdown:
+What changed in the linked presets and their schemas, in Markdown. The heading names only the presets that changed:
 
 ````
 Updated https://github.com/acme/openspec-presets

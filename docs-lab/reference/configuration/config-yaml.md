@@ -165,7 +165,7 @@ presets:
   - repo: https://github.com/acme/openspec-presets
     sha: 3f9c2e1a7b5d4c0e9f8a1b2c3d4e5f6a7b8c9d0e
     use: [strict-tdd, lightweight-tdd]
-  - path: /Users/you/my-presets
+  - path: ../../my-presets
     use: [experimental]
 ```
 
@@ -175,7 +175,7 @@ Each entry is one preset collection, from a git repo or a local folder:
 | --- | --- |
 | `repo` | Required for a git repo. An HTTPS URL with no username or password, or an SSH URL with no password. |
 | `sha` | Required for a git repo. The full hash of the commit to use. |
-| `path` | Required for a local folder. The folder's absolute path. |
+| `path` | Required for a local folder. The folder's absolute path, or its path from the folder that holds `config.yaml`. |
 | `use` | Required. The names of the presets to link, at least one. |
 
 The first preset in the list is the default for new changes.

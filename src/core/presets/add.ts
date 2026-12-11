@@ -13,6 +13,7 @@ import { cannotEdit, changeSettings, settingText } from './edit-yaml.js';
 import { PresetError } from './errors.js';
 import { repoUrlProblem } from './git.js';
 import {
+  folderLinkPath,
   isRepoLink,
   presetCollectionName,
   readPresetLinks,
@@ -88,11 +89,30 @@ export async function addPresets(
     ? await getPresetCollection(link.repo, link.sha, { onDownload: () => onDownload?.(link.repo) })
     : link.path;
   for (const name of added) {
-    checkPreset(name, { name: result.from, dir, downloaded: isRepoLink(link) }, projectRoot);
+    try {
+      checkPreset(name, { name: result.from, dir, downloaded: isRepoLink(link) }, projectRoot);
+    } catch (error) {
+      // The project stays at the commit it links, which might be older than the preset.
+      if (existing && isRepoLink(existing) && isMissingPreset(error)) {
+        throw new PresetError(
+          `There's no preset named '${name}' in ${existing.repo} at the commit this project links.`,
+          'preset_not_found',
+          {
+            target: 'preset',
+            fix: `If the preset is newer than that commit, run "openspec preset update", then this command again. Otherwise, check the name.`,
+          }
+        );
+      }
+      throw error;
+    }
   }
 
+  // config.yaml keeps a relative path relative.
+  const written = isRepoLink(link)
+    ? link
+    : { path: folderLinkPath(configPath, repoOrPath), use: link.use };
   editPresetLinks(projectRoot, (list, doc) =>
-    addToList(list, doc, configPath, links, link, existing, replacing)
+    addToList(list, doc, configPath, links, written, existing, replacing)
   );
   if (links.length === 0) {
     const schema = readProjectConfig(projectRoot)?.schema ?? 'spec-driven';
@@ -188,6 +208,10 @@ export function assertPresetName(name: string): void {
       { target: 'preset', fix: 'Check the order of the arguments: presets go before the repo or path.' }
     );
   }
+}
+
+function isMissingPreset(error: unknown): boolean {
+  return error instanceof PresetError && error.diagnostic.code === 'preset_not_found';
 }
 
 function findSource(repoOrPath: string): Source {

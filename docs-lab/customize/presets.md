@@ -90,6 +90,8 @@ openspec preset add strict-tdd ../openspec-presets
 
 Edits to the preset take effect on your next command.
 
+`config.yaml` gets the folder's path from its own folder, such as `../../openspec-presets`. If you give an absolute path, it gets that instead.
+
 When the preset is ready, push the preset collection to a git repo. Then run `openspec preset add` again with the repo's URL, so that the link works for your teammates.
 
 ## Update presets
@@ -101,6 +103,8 @@ openspec preset update
 ```
 
 This updates `openspec/config.yaml`, and prints what changed so you can put it in your pull request. Changes in progress use the new version too.
+
+Update before you link a preset that was added to the preset collection after you linked it. `openspec preset add` looks for presets at the commit your project already links.
 
 ## Get presets on another machine
 

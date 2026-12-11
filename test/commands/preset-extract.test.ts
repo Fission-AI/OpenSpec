@@ -136,7 +136,7 @@ describe('openspec preset extract', { timeout: 30_000 }, () => {
     expect(parse(config())).toEqual({
       context: 'We build things.\n',
       skillsScope: 'project',
-      presets: [{ path: folder, use: ['strict-tdd'] }],
+      presets: [{ path: '../../presets', use: ['strict-tdd'] }],
     });
     expect(fs.readFileSync(path.join(folder, 'schemas', 'tdd', 'schema.yaml'), 'utf-8')).toBe(
       schema

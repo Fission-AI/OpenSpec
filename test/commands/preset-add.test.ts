@@ -81,10 +81,25 @@ describe('openspec preset add', { timeout: 30_000 }, () => {
       expect(links()).toEqual([{ repo, sha, use: ['strict-tdd'] }]);
     });
 
-    it('from a local folder, by its absolute path', async () => {
-      // On Windows this is ..\presets.
+    it('from a local folder given as a relative path', async () => {
+      // On Windows this is ..\presets, and config.yaml still gets ../../presets.
       await succeeds('strict-tdd', path.join('..', 'presets'));
-      expect(links()).toEqual([{ path: folder, use: ['strict-tdd'] }]);
+      expect(links()).toEqual([{ path: '../../presets', use: ['strict-tdd'] }]);
+    });
+
+    it('from a relative path given in a subfolder, as its path from config.yaml', async () => {
+      const subfolder = path.join(root, 'src');
+      fs.mkdirSync(subfolder);
+      const result = await run(['preset', 'add', 'strict-tdd', path.join('..', '..', 'presets')], subfolder);
+      expect(result.exitCode, result.stderr).toBe(0);
+      expect(links()).toEqual([{ path: '../../presets', use: ['strict-tdd'] }]);
+      expect((await run(['status', '--json'])).exitCode).toBe(0);
+    });
+
+    it('from a folder that the project already links by a relative path', async () => {
+      configure(presetsYaml([{ path: '../../presets', use: ['strict-tdd'] }]));
+      await succeeds('lightweight-tdd', folder);
+      expect(links()).toEqual([{ path: '../../presets', use: ['strict-tdd', 'lightweight-tdd'] }]);
     });
 
     it('from a local folder given as an absolute path', async () => {
@@ -95,7 +110,7 @@ describe('openspec preset add', { timeout: 30_000 }, () => {
     it('when there are several', async () => {
       const output = await succeeds('strict-tdd', 'lightweight-tdd', path.join('..', 'presets'));
       expect(output).toContain(`Linked strict-tdd, lightweight-tdd from ${folder}.`);
-      expect(links()).toEqual([{ path: folder, use: ['strict-tdd', 'lightweight-tdd'] }]);
+      expect(links()).toEqual([{ path: '../../presets', use: ['strict-tdd', 'lightweight-tdd'] }]);
     });
 
     it('from a repo that the project already links, at the same commit', async () => {
@@ -198,7 +213,21 @@ describe('openspec preset add', { timeout: 30_000 }, () => {
     );
 
     it('when a preset does not exist', async () => {
-      expect(await fails('strict-tdd', 'gone', folder)).toContain("no preset named 'gone'");
+      const error = await fails('strict-tdd', 'gone', folder);
+      expect(error).toContain("no preset named 'gone'");
+      expect(error).not.toContain('openspec preset update');
+    });
+
+    it('when a preset is newer than the commit the project links', async () => {
+      commit();
+      const sha = commit({ 'presets/lightweight-tdd.yaml': null });
+      configure(presetsYaml([{ repo, sha, use: ['strict-tdd'] }]));
+      commit();
+      const error = await fails('lightweight-tdd', repo);
+      expect(error).toContain(
+        `There's no preset named 'lightweight-tdd' in ${repo} at the commit this project links.`
+      );
+      expect(error).toContain('run "openspec preset update", then this command again');
     });
 
     it.each([

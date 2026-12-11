@@ -53,8 +53,20 @@ describe('presets', { timeout: 30_000 }, () => {
       expect((await run(['status'])).exitCode).toBe(1);
     });
 
+    it("reads a relative path from config.yaml's folder, in any folder", async () => {
+      writePreset(collection, 'strict-tdd', 'schema: spec-driven\n');
+      const relative = '../../presets';
+      configure(presetsYaml([{ path: relative, use: ['strict-tdd'] }]));
+      const subfolder = path.join(root, 'openspec', 'changes');
+      for (const cwd of [root, subfolder]) {
+        const result = await runCLI(['new', 'change', `in-${path.basename(cwd)}`], { cwd, env });
+        expect(result.exitCode, result.stderr).toBe(0);
+        expect(result.stdout).toContain('Preset: strict-tdd');
+      }
+    });
+
     it.each<[string, () => void, string]>([
-      ['a relative path', () => configure('presets: [{path: ../presets, use: [a]}]\n'), 'absolute'],
+      ['a path that starts with ~', () => configure('presets: [{path: ~/presets, use: [a]}]\n'), '~/presets'],
       ['a missing preset', () => link('missing'), "'missing'"],
       [
         'a preset that sets an unsupported field',

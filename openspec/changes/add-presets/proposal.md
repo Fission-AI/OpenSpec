@@ -29,7 +29,7 @@ presets:
     use: [experimental]
 ```
 
-- A preset collection linked with `repo` is pinned to a commit. One linked with `path` is read in place from an absolute path, so it works only on machines that have that folder.
+- A preset collection linked with `repo` is pinned to a commit. One linked with `path` is read in place, so it works only on machines that have that folder. The path is absolute, or relative to the folder that holds `config.yaml`.
 - A project can't link two presets with the same name.
 - A project's `config.yaml` can't use a preset collection's schema directly. The only way to use one is through a preset that uses it.
 

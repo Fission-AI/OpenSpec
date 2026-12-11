@@ -89,7 +89,9 @@ function describeUpdate({ repo, from, to, presets, changes }: UpdatedPresets): s
   // Longer than any fence in the diff, because templates are Markdown too.
   const longest = Math.max(2, ...[...changes.diff.matchAll(/`+/g)].map(([run]) => run.length));
   const fence = '`'.repeat(longest + 1);
-  return `${moved}\n\nChanges to ${names}:\n\n${fence}diff\n${changes.diff.trimEnd()}\n${fence}`;
+  // The diff can have a change that leaves content the same, such as a file's mode.
+  const changed = changes.changed.length > 0 ? changes.changed.join(', ') : names;
+  return `${moved}\n\nChanges to ${changed}:\n\n${fence}diff\n${changes.diff.trimEnd()}\n${fence}`;
 }
 
 /** Finds the project, even if it has broken links that these commands can fix. */

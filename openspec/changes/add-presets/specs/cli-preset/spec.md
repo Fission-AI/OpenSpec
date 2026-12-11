@@ -18,17 +18,32 @@ Provides the `openspec preset` commands for linking presets to a project, moving
 #### Scenario: Add from a local folder
 
 - **WHEN** the user runs `openspec preset add strict-tdd ../presets` and that folder exists
-- **THEN** `config.yaml` gets an entry with the folder's absolute `path` and `use: [strict-tdd]`
+- **THEN** `openspec/config.yaml` gets an entry with the folder's path from its own folder, `path: ../../presets`, and `use: [strict-tdd]`
+
+#### Scenario: Add from a local folder, in a subfolder of the project
+
+- **WHEN** the user runs `openspec preset add strict-tdd ../../presets` in the project's `src` folder
+- **THEN** `config.yaml` gets an entry with `path: ../../presets`, the same as when the command runs in the project's folder
+
+#### Scenario: Add from a local folder, by its absolute path
+
+- **WHEN** the user runs `openspec preset add strict-tdd /Users/you/presets` and that folder exists
+- **THEN** `config.yaml` gets an entry with that absolute `path`
 
 #### Scenario: Add from a local folder on Windows
 
 - **WHEN** the user runs `openspec preset add strict-tdd ..\presets` on Windows and that folder exists
-- **THEN** `config.yaml` gets an entry with the folder's absolute Windows path
+- **THEN** `config.yaml` gets an entry with `path: ../../presets`
 
 #### Scenario: Preset collection is already linked
 
 - **WHEN** the user adds another preset from a repo the project already links
 - **THEN** the preset is added to that entry's `use` list and its `sha` stays the same
+
+#### Scenario: Preset is newer than the linked commit
+
+- **WHEN** the user adds a preset from a repo the project already links, and the preset isn't in the repo at that entry's `sha`
+- **THEN** the command stops with an error that says the preset isn't at the commit the project links, and suggests `openspec preset update`
 
 #### Scenario: Add several presets
 
@@ -116,6 +131,7 @@ When the user adds from a repo a preset that's linked from a local folder, `open
 
 - **WHEN** an update changes a linked preset or its schema
 - **THEN** the output shows the old and new commits and the changes to each preset, so the user can put it in a pull request description
+- **AND** it names only the linked presets that changed, or whose schema did
 
 #### Scenario: Already up to date
 
@@ -179,7 +195,7 @@ When the user adds from a repo a preset that's linked from a local folder, `open
 
 - **WHEN** a project sets `schema: tdd`, `rules` and `lifecycle`, and the user runs `openspec preset extract strict-tdd ../presets`
 - **THEN** `presets/strict-tdd.yaml` in that folder has `schema: tdd` and the project's `rules` and `lifecycle`
-- **AND** `config.yaml` no longer has those settings, and links `strict-tdd` from the folder's absolute path
+- **AND** `config.yaml` no longer has those settings, and links `strict-tdd` from `path: ../../presets`
 
 #### Scenario: Default schema is the project's own
 

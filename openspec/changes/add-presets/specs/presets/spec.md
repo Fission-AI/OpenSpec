@@ -32,7 +32,7 @@ A preset SHALL be a file named `presets/<name>.yaml` in a preset collection, wri
 
 ### Requirement: Link presets from a project
 
-A project SHALL link presets through a `presets` list in `config.yaml`. Each entry is one preset collection: either a `repo` URL with the full `sha` of a commit, or the absolute `path` of a local folder. Its `use` list names the presets to link.
+A project SHALL link presets through a `presets` list in `config.yaml`. Each entry is one preset collection: either a `repo` URL with the full `sha` of a commit, or the `path` of a local folder, which is absolute or relative to the folder that holds `config.yaml`. Its `use` list names the presets to link.
 
 #### Scenario: Link from a git repo
 
@@ -52,8 +52,18 @@ A project SHALL link presets through a `presets` list in `config.yaml`. Each ent
 
 #### Scenario: Relative path
 
-- **WHEN** an entry's `path` is relative
-- **THEN** the command stops with an error that says the path must be absolute
+- **WHEN** `openspec/config.yaml` has an entry that sets `path: ../../presets`
+- **THEN** the project uses the presets in the `presets` folder beside the project's folder, whichever folder the command runs in
+
+#### Scenario: Relative path with backslashes
+
+- **WHEN** an entry sets `path: ..\..\presets`
+- **THEN** every platform reads it as `../../presets`
+
+#### Scenario: Path that isn't relative to config.yaml
+
+- **WHEN** an entry's `path` starts with `~`, or is a Windows path with a drive but no root, such as `C:presets`
+- **THEN** the command stops with an error that names the path
 
 #### Scenario: Entry is incomplete or contradictory
 

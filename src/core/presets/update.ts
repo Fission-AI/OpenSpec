@@ -20,8 +20,11 @@ export interface UpdatedPresets {
   /** Same as `from` if the link was already up to date. */
   to: string;
   presets: string[];
-  /** What changed in the linked presets, or why that's not known. */
-  changes: { diff: string } | { unknown: string };
+  /**
+   * What changed in the linked presets, or why that's not known. `changed`
+   * has the presets that changed, or whose schema did.
+   */
+  changes: { diff: string; changed: string[] } | { unknown: string };
 }
 
 /**
@@ -74,7 +77,7 @@ async function planUpdate(
   const { repo, sha: from, use: presets } = link;
   const to = await getLatestCommit(repo);
   if (from === to) {
-    return { repo, from, to, presets, changes: { diff: '' } };
+    return { repo, from, to, presets, changes: { diff: '', changed: [] } };
   }
 
   const download = (sha: string) =>
@@ -90,7 +93,7 @@ async function planUpdate(
 
   let changes: UpdatedPresets['changes'];
   try {
-    changes = { diff: await showChanges(await download(from), newDir, repo, presets) };
+    changes = await showChanges(await download(from), newDir, repo, presets);
   } catch (error) {
     changes = { unknown: error instanceof Error ? error.message : String(error) };
   }
@@ -122,21 +125,24 @@ async function showChanges(
   newDir: string,
   repo: string,
   presets: string[]
-): Promise<string> {
+): Promise<{ diff: string; changed: string[] }> {
   const files = new Set<string>();
+  const filesOf = new Map<string, Set<string>>();
   for (const name of presets) {
-    files.add(path.join('presets', `${name}.yaml`));
+    const own = new Set([path.join('presets', `${name}.yaml`)]);
+    filesOf.set(name, own);
     for (const dir of [oldDir, newDir]) {
       try {
         const preset = readPreset(name, { name: repo, dir, downloaded: true });
         const schemaDir = path.relative(dir, preset.schema.dir);
         if (!schemaDir.startsWith('..') && !path.isAbsolute(schemaDir)) {
-          files.add(schemaDir);
+          own.add(schemaDir);
         }
       } catch {
         // The old version isn't valid. Its preset file can still be compared.
       }
     }
+    own.forEach((file) => files.add(file));
   }
 
   // Copied, so that the diff has only these files, with short names.
@@ -153,10 +159,35 @@ async function showChanges(
         }
       }
     }
-    return readable(await diffFolders(temp, 'old', 'new'));
+    const diff = readable(await diffFolders(temp, 'old', 'new'));
+    const isChanged = (file: string) =>
+      !isSame(path.join(temp, 'old', file), path.join(temp, 'new', file));
+    const changed = presets.filter((name) => [...filesOf.get(name)!].some(isChanged));
+    return { diff, changed };
   } finally {
     fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
+}
+
+/** Whether two files, links or folders have the same content. */
+function isSame(a: string, b: string): boolean {
+  const [first, second] = [a, b].map((file) => fs.lstatSync(file, { throwIfNoEntry: false }));
+  if (!first || !second) {
+    return !first && !second;
+  }
+  if (first.isDirectory() || second.isDirectory()) {
+    if (!first.isDirectory() || !second.isDirectory()) {
+      return false;
+    }
+    const names = new Set([...fs.readdirSync(a), ...fs.readdirSync(b)]);
+    return [...names].every((name) => isSame(path.join(a, name), path.join(b, name)));
+  }
+  if (first.isSymbolicLink() || second.isSymbolicLink()) {
+    return (
+      first.isSymbolicLink() && second.isSymbolicLink() && fs.readlinkSync(a) === fs.readlinkSync(b)
+    );
+  }
+  return fs.readFileSync(a).equals(fs.readFileSync(b));
 }
 
 /** Shows invisible characters as "?", so that a preset can't hide its changes with them. */

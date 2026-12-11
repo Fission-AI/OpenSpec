@@ -9,6 +9,7 @@
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 
+import { FileSystemUtils } from '../../utils/file-system.js';
 import { isKebabId, KEBAB_ID_DESCRIPTION } from '../id.js';
 import { parseConfigYaml, resolveConfigFilePath } from '../project-config.js';
 import { PresetError } from './errors.js';
@@ -23,6 +24,7 @@ export interface RepoPresetLink {
 
 /** Presets linked from a folder on this machine. */
 export interface FolderPresetLink {
+  /** As config.yaml has it, until `readPresetLinks` makes it absolute. */
   path: string;
   use: string[];
 }
@@ -74,7 +76,47 @@ export function readPresetLinks(projectRoot: string): PresetLink[] {
     );
   }
 
-  return isPlainObject(raw) ? parsePresetLinks(raw.presets, filePath) : [];
+  if (!isPlainObject(raw)) {
+    return [];
+  }
+  return parsePresetLinks(raw.presets, filePath).map((link) =>
+    isRepoLink(link) ? link : { ...link, path: resolveFolder(filePath, link.path) }
+  );
+}
+
+/**
+ * The `path` to write in config.yaml for a folder: relative to config.yaml's
+ * folder if the user gave a relative path, and absolute otherwise.
+ *
+ * @param configPath - Where config.yaml is, or would be
+ * @param given - The path as the user typed it
+ */
+export function folderLinkPath(configPath: string, given: string): string {
+  const folder = path.resolve(given);
+  if (path.isAbsolute(given)) {
+    return folder;
+  }
+  // Compares real paths, since the project might be given through a symlink.
+  const relative = path.relative(
+    FileSystemUtils.canonicalizeExistingPath(path.dirname(configPath)),
+    FileSystemUtils.canonicalizeExistingPath(folder)
+  );
+  // On Windows, a folder on another drive has no relative path.
+  if (path.isAbsolute(relative)) {
+    return folder;
+  }
+  // Forward slashes work on every platform.
+  return relative.split(path.sep).join('/') || '.';
+}
+
+/** A relative path is relative to config.yaml's folder, not to the current one. */
+function resolveFolder(configPath: string, folder: string): string {
+  // An absolute path from the other platform stays as it is, so that a
+  // teammate's Windows path reads as missing on a Mac, rather than as relative.
+  if (path.posix.isAbsolute(folder) || path.win32.isAbsolute(folder)) {
+    return folder;
+  }
+  return path.resolve(path.dirname(configPath), folder.replace(/\\/g, '/'));
 }
 
 /** Checks the value of `presets`. `filePath` is only for messages. */
@@ -159,17 +201,17 @@ function parsePresetLink(entry: unknown, index: number, filePath: string): Prese
 
   if (folder !== undefined) {
     if (typeof folder !== 'string' || folder.trim().length === 0) {
-      return fail('needs a folder in path.', "Set path to the folder's absolute path.");
+      return fail('needs a folder in path.', "Set path to the folder's path.");
     }
     if (sha !== undefined) {
       return fail('sets sha with path.', 'Remove sha. It only works with repo.');
     }
-    // An absolute path from either platform passes, so that a teammate's
-    // Windows path reads as missing on a Mac, rather than as relative.
-    if (!path.posix.isAbsolute(folder) && !path.win32.isAbsolute(folder)) {
+    // Neither is relative to config.yaml: ~ needs a shell, and C:presets is
+    // relative to the current folder on that drive.
+    if (/^~|^[A-Za-z]:(?![\\/])/.test(folder)) {
       return fail(
-        `has a relative path: ${folder}. The path must be absolute.`,
-        "Set path to the folder's absolute path."
+        `has a path that OpenSpec can't use: ${folder}.`,
+        "Set path to the folder's absolute path, or its path from this file's folder."
       );
     }
     return { path: folder, use: parseUse(entry.use, fail) };

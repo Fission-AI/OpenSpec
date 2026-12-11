@@ -27,7 +27,7 @@ import {
 import { changeSettings, replaceSetting, settingText } from './edit-yaml.js';
 import { PresetError } from './errors.js';
 import { repoUrlProblem } from './git.js';
-import { isRepoLink, readPresetLinks } from './links.js';
+import { folderLinkPath, isRepoLink, readPresetLinks } from './links.js';
 import { readPreset } from './preset.js';
 import { isDirectory } from './project.js';
 
@@ -104,7 +104,8 @@ export async function planExtract(
         useList(list.items[index], configPath).add(doc.createNode(name));
         return;
       }
-      const entry = doc.createNode({ path: folder, use: [name] }) as YAMLMap;
+      const linkPath = folderLinkPath(configPath, folderArgument);
+      const entry = doc.createNode({ path: linkPath, use: [name] }) as YAMLMap;
       useList(entry, configPath).flow = true;
       list.items.push(entry);
     },
