@@ -37,9 +37,9 @@ export function registerStoreCommand(program: Command): void {
 
   store
     .command('register [path]')
-    .description('Register an existing local store')
+    .description('Register an existing OpenSpec root as a local alias without modifying it')
     .option('--id <id>', 'Store id; defaults to metadata or folder name')
-    .option('--yes', 'Confirm creating store identity metadata for a healthy OpenSpec root')
+    .option('--yes', 'Accepted for compatibility (register does not modify the target folder)')
     .option('--json', 'Output as JSON')
     .action(async (inputPath: string | undefined, options: StoreRegisterOptions) => {
       const storeCommand = await loadStoreCommand();

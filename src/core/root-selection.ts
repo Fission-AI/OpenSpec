@@ -31,6 +31,7 @@ import * as path from 'node:path';
 
 import { StoreError } from './store/errors.js';
 import {
+  getStoreMetadataDir,
   getStoreMetadataPath,
   listStoreRegistryEntries,
   readStoreRegistryState,
@@ -222,11 +223,9 @@ async function resolveStoreRoot(
   switch (inspection.kind) {
     case 'metadata_error':
       return fromStoreError(inspection.error);
-    case 'metadata_missing':
-      // The doctor pointer lives in the message because human-mode command
-      // wrappers print only the message, not the fix field.
+    case 'metadata_missing_in_dir':
       throw new RootSelectionError(
-        `Store '${id}' is missing identity metadata at ${inspection.metadataPath}. ${doctorFix(id)}`,
+        `Store '${id}' has a .openspec-store/ directory without ${inspection.metadataPath}; committed store metadata may have been deleted. ${doctorFix(id)}`,
         'store_identity_mismatch',
         { target: 'store.metadata', fix: doctorFix(id) }
       );
@@ -235,6 +234,14 @@ async function resolveStoreRoot(
         `Store '${id}' metadata id '${inspection.actualId}' does not match its registered id. ${doctorFix(id)}`,
         'store_identity_mismatch',
         { target: 'store.metadata', fix: doctorFix(id) }
+      );
+    case 'pointer_root':
+      throw new RootSelectionError(
+        inspection.malformed
+          ? `Store '${id}' points at ${inspection.filePath}, which declares a malformed store: pointer (${storePointerProblem(inspection.malformed)}) rather than an OpenSpec root. ${doctorFix(id)}`
+          : `Store '${id}' points at a config-only pointer repo (${inspection.filePath} declares store '${inspection.declaredStore}'), not an OpenSpec root. ${doctorFix(id)}`,
+        inspection.malformed ? 'invalid_store_pointer' : 'store_root_pointer_declared',
+        { target: 'store.pointer', fix: doctorFix(id) }
       );
     case 'unhealthy_root':
       throw new RootSelectionError(
@@ -254,23 +261,36 @@ async function resolveStoreRoot(
 }
 
 /**
- * The metadata-identity and root-health stages of registered-store
- * resolution, as a non-throwing result. `resolveStoreRoot` maps each
- * failure kind to its established error; the reference index assembler
- * maps them to warnings. One shared inspection path — never fork it.
+ * The identity and root-health stages of registered-store resolution,
+ * as a non-throwing result. `resolveStoreRoot` maps each failure kind
+ * to its established error; the reference index assembler maps them to
+ * warnings. One shared inspection path — never fork it.
+ *
+ * Identity guarantees:
+ * - Committed (`.openspec-store/store.yaml` present): metadata must parse
+ *   cleanly and `metadata.id` must equal the registered id (fail closed).
+ * - Local alias (`.openspec-store/store.yaml` absent): allowed as long as
+ *   the path is a healthy non-pointer OpenSpec root; if `store.yaml` later
+ *   appears with a mismatched id or invalid syntax, resolution fails closed.
  */
 export type RegisteredStoreInspection =
-  | { kind: 'ok'; canonicalRoot: string }
+  | { kind: 'ok'; canonicalRoot: string; identity: 'committed' | 'local_alias' }
   | { kind: 'metadata_error'; error: unknown }
-  | { kind: 'metadata_missing'; metadataPath: string }
+  | { kind: 'metadata_missing_in_dir'; metadataPath: string }
   | { kind: 'metadata_id_mismatch'; actualId: string }
+  | {
+      kind: 'pointer_root';
+      filePath: string;
+      declaredStore?: string;
+      malformed?: 'unparseable' | 'non_string';
+    }
   | { kind: 'unhealthy_root'; problems: string };
 
 export async function inspectRegisteredStore(
   id: string,
   storeRoot: string
 ): Promise<RegisteredStoreInspection> {
-  // Identity (metadata) failures win before root-health diagnostics.
+  // Committed identity failures win before root-health diagnostics.
   let metadata;
   try {
     metadata = await readOptionalStoreMetadataState(storeRoot);
@@ -278,11 +298,22 @@ export async function inspectRegisteredStore(
     return { kind: 'metadata_error', error };
   }
 
+  // A leftover `.openspec-store/` directory without `store.yaml` indicates
+  // deleted/broken committed metadata rather than an ordinary alias-only root.
   if (!metadata) {
-    return { kind: 'metadata_missing', metadataPath: getStoreMetadataPath(storeRoot) };
+    try {
+      if (fs.statSync(getStoreMetadataDir(storeRoot)).isDirectory()) {
+        return {
+          kind: 'metadata_missing_in_dir',
+          metadataPath: getStoreMetadataPath(storeRoot),
+        };
+      }
+    } catch {
+      // No `.openspec-store/` directory — normal alias-only root.
+    }
   }
 
-  if (metadata.id !== id) {
+  if (metadata && metadata.id !== id) {
     return { kind: 'metadata_id_mismatch', actualId: metadata.id };
   }
 
@@ -294,7 +325,25 @@ export async function inspectRegisteredStore(
     return { kind: 'unhealthy_root', problems };
   }
 
-  return { kind: 'ok', canonicalRoot: FileSystemUtils.canonicalizeExistingPath(storeRoot) };
+  const { hasPlanningShape, pointer } = classifyOpenSpecDir(storeRoot);
+  if (
+    !hasPlanningShape &&
+    pointer.filePath !== null &&
+    (pointer.value !== undefined || pointer.malformed !== undefined)
+  ) {
+    return {
+      kind: 'pointer_root',
+      filePath: pointer.filePath,
+      ...(pointer.value !== undefined ? { declaredStore: pointer.value } : {}),
+      ...(pointer.malformed ? { malformed: pointer.malformed } : {}),
+    };
+  }
+
+  return {
+    kind: 'ok',
+    canonicalRoot: FileSystemUtils.canonicalizeExistingPath(storeRoot),
+    identity: metadata ? 'committed' : 'local_alias',
+  };
 }
 
 /**
