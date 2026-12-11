@@ -71,10 +71,16 @@ export const ProjectConfigSchema = z.object({
   // Optional: the declared default store. Only consulted by root
   // resolution when this openspec/ directory is config-only (no specs/
   // or changes/); a fallback, never an override.
+  // `store: <id>` uses the registered (shared) checkout. The map form
+  // `store: { id, checkout }` can ask for a checkout dedicated to this project
+  // directory. Root resolution parses this strictly through readStorePointer.
   store: z
-    .string()
+    .union([
+      z.string(),
+      z.object({ id: z.string(), checkout: z.enum(['shared', 'dedicated']).optional() }).strict(),
+    ])
     .optional()
-    .describe('Store id used as the OpenSpec root when no local planning shape exists'),
+    .describe('Store used as the OpenSpec root when no local planning shape exists: an id, or { id, checkout }'),
 
   // Optional: GitHub Copilot integration preferences. `cloudAgent` is the
   // opt-in for generating the Copilot cloud coding-agent files (a GitHub
@@ -474,9 +480,11 @@ export function readProjectConfig(projectRoot: string): ProjectConfig | null {
     if (raw.store !== undefined) {
       if (typeof raw.store === 'string') {
         config.store = raw.store;
+      } else if (parseStoreDeclaration(raw.store).kind === 'ok') {
+        config.store = raw.store as ProjectConfig['store'];
       } else {
         console.warn(
-          `Warning: ignoring invalid store: field in ${configPathForWarnings(projectRoot)} (must be a single store id string).`
+          `Warning: ignoring invalid store: field in ${configPathForWarnings(projectRoot)} (must be a store id, or a map with id and checkout).`
         );
       }
     }
@@ -656,15 +664,58 @@ export function suggestSchemas(
 // Store pointer (declared default store)
 // -----------------------------------------------------------------------------
 
+export type StoreCheckoutMode = 'shared' | 'dedicated';
+export type StorePointerMalformed =
+  | 'unparseable'
+  | 'non_string'
+  | 'invalid_map';
+
 export interface StorePointerRead {
   /** The declared store id, when present and a string. */
   value?: string;
   /** Set when the pointer cannot be trusted: the config file could not be
    * read as YAML, or the store key is present but not a string. An empty
    * or comments-only config is NOT malformed - it simply has no pointer. */
-  malformed?: 'unparseable' | 'non_string';
+  malformed?: StorePointerMalformed;
+  /**
+   * Which checkout of the declared store this project uses. `shared` is the
+   * globally registered checkout; `dedicated` requires a binding for this
+   * project directory (see store/binding.ts). Absent means `shared`.
+   */
+  checkout?: StoreCheckoutMode;
   /** Absolute path of the config file actually read, or null when none exists. */
   filePath: string | null;
+}
+
+/**
+ * The two shapes of `store:`. A plain id means the registered checkout. The
+ * map form exists so settings about the declared store live under it, and so a
+ * CLI that predates the map refuses it instead of quietly using the shared
+ * checkout. Strict: an unknown key or value is an error, never a default.
+ */
+export function parseStoreDeclaration(
+  value: unknown
+):
+  | { kind: 'ok'; id: string; checkout?: StoreCheckoutMode }
+  | { kind: 'non_string' }
+  | { kind: 'invalid_map' } {
+  if (typeof value === 'string') {
+    return { kind: 'ok', id: value };
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return { kind: 'non_string' };
+  }
+  const map = value as Record<string, unknown>;
+  const unknownKeys = Object.keys(map).filter((key) => key !== 'id' && key !== 'checkout');
+  const checkout = map.checkout;
+  if (
+    typeof map.id !== 'string' ||
+    unknownKeys.length > 0 ||
+    (checkout !== undefined && checkout !== 'shared' && checkout !== 'dedicated')
+  ) {
+    return { kind: 'invalid_map' };
+  }
+  return { kind: 'ok', id: map.id, ...(checkout ? { checkout: checkout as StoreCheckoutMode } : {}) };
 }
 
 /**
@@ -692,10 +743,15 @@ export function readStorePointer(projectRoot: string): StorePointerRead {
     if (value === undefined) {
       return { filePath: configPath };
     }
-    if (typeof value === 'string') {
-      return { value, filePath: configPath };
+    const parsed = parseStoreDeclaration(value);
+    if (parsed.kind !== 'ok') {
+      return { malformed: parsed.kind, filePath: configPath };
     }
-    return { malformed: 'non_string', filePath: configPath };
+    return {
+      value: parsed.id,
+      ...(parsed.checkout ? { checkout: parsed.checkout } : {}),
+      filePath: configPath,
+    };
   } catch {
     return { malformed: 'unparseable', filePath: configPath };
   }
@@ -712,10 +768,15 @@ export function resolveConfigFilePath(projectRoot: string): string | null {
 }
 
 /** Human rendering of a malformed pointer reason, shared by every surface. */
-export function storePointerProblem(reason: 'unparseable' | 'non_string'): string {
-  return reason === 'unparseable'
-    ? 'the config file could not be read as YAML'
-    : 'the store key must be a single store id string';
+export function storePointerProblem(reason: StorePointerMalformed): string {
+  switch (reason) {
+    case 'unparseable':
+      return 'the config file could not be read as YAML';
+    case 'non_string':
+      return 'the store key must be a store id, or a map with id and checkout';
+    case 'invalid_map':
+      return "a store map needs an id, and may set checkout to 'shared' or 'dedicated'";
+  }
 }
 
 export interface OpenSpecDirClassification {
