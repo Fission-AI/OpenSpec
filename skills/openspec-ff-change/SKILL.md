@@ -45,9 +45,7 @@ In both branches, never create the root as a side effect: do not run `openspec i
 
    If the user is continuing an existing change, skip to step 3.
 
-   Pass `--preset "<preset-name>"` or `--schema "<schema-name>"` only if the user names one, and pass it to both `openspec instructions create` and `openspec new change`. Otherwise pass neither, so the change gets the project's default. If either command reports an error whose `code` starts with `preset_`, or doesn't recognize `--preset`, report the error and its `fix` and stop before creating any files.
-
-   Use `openspec instructions create --json` (with `--store <id>` for a selected store) as the **Project check** for creation. Follow the root and error rules above. If an older CLI returns JSON without a `root` field, retry without `--schema` if you passed it. If there's still no `root`, use `openspec list --json` for the check and continue without lifecycle actions.
+   Use `openspec instructions create --json` (with `--store <id>` for a selected store) as the **Project check** for creation. Follow the root and error rules above. If an older CLI returns JSON without a `root` field, use `openspec list --json` for the check and continue without lifecycle actions.
 
    If `lifecycleError` is present, report its `issues` and `fix` and stop before creating any files. If `lifecycle.before` is present, handle those actions once following `lifecycle.handling`.
 

@@ -1481,7 +1481,7 @@ When the `lifecycle:` block is invalid, the output carries `lifecycleError` inst
 - Create hooks apply across all five creator workflows: New, Propose, Fast-forward, confirmed Explore capture, and Onboard. Failed creation skips completion, and resuming an existing change does not replay Create actions.
 - Blocked Apply skips both checkpoints. Paused Apply skips completion. An already-completed Apply runs only completion again.
 - Archive cancellation or a preflight collision skips both checkpoints. Bulk Archive handles each change separately. Completion follows a successful move, even without spec sync.
-- An initial Archive or Bulk Archive instructions-read failure can continue without actions. A returned `lifecycleError`, or an error whose `code` starts with `preset_`, stops relevant writes.
+- An initial Archive or Bulk Archive instructions-read failure can continue without actions, but a returned `lifecycleError` stops relevant writes.
 - Built-in workflows use the initial operation's action list.
 
 **Exit codes**

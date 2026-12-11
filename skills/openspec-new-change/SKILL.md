@@ -41,24 +41,28 @@ In both branches, never create the root as a side effect: do not run `openspec i
 
    **IMPORTANT**: Do NOT proceed without understanding what the user wants to build.
 
-2. **Choose a preset or schema**
+2. **Determine the workflow schema**
 
-   Pass `--preset "<preset-name>"` or `--schema "<schema-name>"` only if the user names one, and pass it to both `openspec instructions create` and `openspec new change`. Otherwise pass neither, so the change gets the project's default. If either command reports an error whose `code` starts with `preset_`, or doesn't recognize `--preset`, report the error and its `fix` and stop before creating any files.
+   Use the default schema (omit `--schema`) unless the user explicitly requests a different workflow.
 
-   If the user asks to "show workflows" or asks "what workflows" exist, run `openspec schemas --json` and let them choose a schema.
+   **Use a different schema only if the user mentions:**
+   - A specific schema name → use `--schema <name>`
+   - "show workflows" or "what workflows" → run `openspec schemas --json` and let them choose
+
+   **Otherwise**: Omit `--schema` to use the default.
 
 3. **Create the change directory**
 
    If the user is continuing an existing change, skip this step and use its status.
 
-   Use `openspec instructions create --json` (with `--store <id>` for a selected store) as the **Project check** for creation. Follow the root and error rules above. If an older CLI returns JSON without a `root` field, retry without `--schema` if you passed it. If there's still no `root`, use `openspec list --json` for the check and continue without lifecycle actions.
+   Use `openspec instructions create --json` (with `--store <id>` for a selected store) as the **Project check** for creation. Follow the root and error rules above. If an older CLI returns JSON without a `root` field, use `openspec list --json` for the check and continue without lifecycle actions.
 
    If `lifecycleError` is present, report its `issues` and `fix` and stop before creating any files. If `lifecycle.before` is present, handle those actions once following `lifecycle.handling`.
 
    ```bash
    openspec new change "<name>"
    ```
-   Add the `--preset` or `--schema` flag from step 2, if the user named one.
+   Add `--schema <name>` only if the user requested a specific workflow.
    This creates a scaffolded change in the planning home resolved by the CLI.
 
    If `openspec new change` fails, report the error and stop. Otherwise, handle `lifecycle.completed` once from the earlier response, following `lifecycle.handling`, before writing any planning artifacts. If an action fails, keep the change and report what happened. If the user asks to retry, check what the action already did.
@@ -93,4 +97,5 @@ After completing the steps, summarize:
 - Do NOT advance beyond showing the first artifact template
 - If the name is invalid (not kebab-case), ask for a valid name
 - If a change with that name already exists, suggest continuing that change instead
+- Pass --schema if using a non-default workflow
 - Take lifecycle actions only from the step 3 read, never from `openspec lifecycle actions`. What an action does, including pausing for input, comes from its own `instructions`

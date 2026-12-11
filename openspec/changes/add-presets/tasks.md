@@ -44,19 +44,15 @@ Each group can be merged on its own, in this order. Release them together, becau
 - [x] 5.6 Rename the argument in `openspec config profile [preset]` to `[name]`, in the command, its messages, shell completion and docs. Verify: the `config-profile` tests pass, and the command's help doesn't say "preset".
 - [x] 5.7 Document the three commands in `docs-lab/reference/cli.md`, and use them on the Presets page, along with how to stop using presets. Verify: the docs tests pass.
 
-## 6. Update the skills
+## 6. Mention presets in the router skill
 
-- [x] 6.1 Add the step that chooses a preset to `create-checkpoint.ts`, for New, Propose, Fast-forward, Explore and Onboard. Verify: template tests find it in all five, as both skills and commands.
-- [x] 6.2 Make Explore get context and rules from the CLI instead of `config.yaml`. Verify: template tests check the commands it runs, with and without a change.
-- [x] 6.3 Make Archive stop on a `preset_` error, and still continue when an older CLI doesn't have the command. Verify: template tests cover both cases.
-- [x] 6.4 Make Bulk archive read inputs for each change, and skip changes with a `preset_` error or a `lifecycleError`. Verify: template tests cover every scenario in the `opsx-bulk-archive-skill` spec.
-- [x] 6.5 Regenerate `skills/` with `pnpm generate:skills`, and the parity hashes with `pnpm regen:parity-hashes`. Verify: the parity tests pass.
-- [x] 6.6 Update `docs-lab/reference/skills.md` and `docs-lab/guides/explore.md` where they describe these skills. Verify: the docs tests pass.
+- [x] 6.1 Add one line about presets to the `openspec` skill's answers in `router.ts`, and leave the other skills as they are on `main`. Verify: `git diff main -- src/core/templates` shows only that line.
+- [x] 6.2 Regenerate `skills/` with `pnpm generate:skills`, and the parity hashes with `pnpm regen:parity-hashes`. Verify: the parity tests pass.
 
 ## 7. Final checks
 
 - [x] 7.1 Add an end-to-end test that runs `preset add`, creates a change, reads its instructions, moves the preset collection with `preset update`, and archives the change. Verify: it passes without going online.
-- [x] 7.2 Run `pnpm lint`, `pnpm test` and `openspec validate add-presets --strict`. Verify: all pass, and tests for projects without presets needed no changes, apart from skill text and the renamed argument.
+- [x] 7.2 Run `pnpm lint`, `pnpm test` and `openspec validate add-presets --strict`. Verify: all pass, and tests for projects without presets needed no changes, apart from the renamed argument.
 - [x] 7.3 Push the branch and check CI on Windows, macOS and Linux. Verify: every test job passes, including `windows-pwsh`.
 
 ## Workflow follow-up

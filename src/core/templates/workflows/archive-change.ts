@@ -78,12 +78,7 @@ ${PROJECT_ROOT_GUARD}
    \`\`\`bash
    openspec instructions archive --change "<name>" --json
    \`\`\`
-   Keep the same selected-root flags on this command.
-
-   If it reports a preset error, with a \`code\` that starts with \`preset_\`, report
-   its \`message\` and \`fix\`, and stop before syncing specs or moving the change.
-
-   Apart from preset errors, this lookup is advisory and
+   Keep the same selected-root flags on this command. This lookup is advisory and
    optional: a failed lookup must never block archiving.
    If it exits non-zero or returns invalid JSON — for example on an older CLI that
    does not support this command yet — continue the archive workflow with no
@@ -303,12 +298,7 @@ ${PROJECT_ROOT_GUARD}
    \`\`\`bash
    openspec instructions archive --change "<name>" --json
    \`\`\`
-   Keep the same selected-root flags on this command.
-
-   If it reports a preset error, with a \`code\` that starts with \`preset_\`, report
-   its \`message\` and \`fix\`, and stop before syncing specs or moving the change.
-
-   Apart from preset errors, this lookup is advisory and
+   Keep the same selected-root flags on this command. This lookup is advisory and
    optional: a failed lookup must never block archiving.
    If it exits non-zero or returns invalid JSON — for example on an older CLI that
    does not support this command yet — continue the archive workflow with no

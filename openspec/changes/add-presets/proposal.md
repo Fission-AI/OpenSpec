@@ -36,7 +36,7 @@ presets:
 ### Which preset a change uses
 
 - Each change uses at most one preset, chosen when the change is created and saved by name in its `.openspec.yaml`.
-- The first preset listed is the default for new changes, even if `config.yaml` also sets `schema`. `openspec new change <name> --preset <preset>` picks another. Agents use the default unless the user names another.
+- The first preset listed is the default for new changes, even if `config.yaml` also sets `schema`. `openspec new change <name> --preset <preset>` picks another.
 - A change uses a preset's rules and other settings only if it uses that preset. It then gets the preset's schema, context, rules, operation guidance and lifecycle actions, plus the project's own settings. A change without a preset gets only the project's own.
 - If a preset and the project each define a lifecycle action with the same name, changes using that preset stop with an error until one is renamed or removed. `preset add` and `preset update` refuse to create this clash.
 - Linking a preset doesn't affect changes already in progress. Moving a preset collection to a newer commit does: changes using its presets move too.
@@ -59,10 +59,8 @@ presets:
 
 ### Skills
 
-- Skills that create changes pick the preset first, because it can supply context and actions that apply before the change exists.
-- Explore reads the preset's context and rules as well as the project's.
-- Bulk archive looks up the settings for each change. Today it reads one change's settings and uses them for the whole batch. It skips a change, and says why, if the change's preset isn't linked or has a lifecycle action that clashes with the project's.
-- Archive stops if a change's preset can't be loaded.
+- The `openspec` skill mentions presets, and where to find the commands.
+- The other skills don't change. The CLI applies a change's preset to what they read, and stops if a linked preset can't be used.
 
 ### Not included
 
@@ -82,20 +80,16 @@ presets:
 ### Modified Capabilities
 
 - `schema-resolution`: a new change defaults to the first linked preset, and a change's schema can come from its preset.
-- `lifecycle-actions`: actions can come from a change's preset as well as the project, with an error when both define the same one. Skills that create changes pick the preset first.
+- `lifecycle-actions`: actions can come from a change's preset as well as the project, with an error when both define the same one.
 - `cli-artifact-workflow`: creating a change and reading its instructions take presets into account.
 - `context-injection`: a change's context can come from its preset as well as the project.
 - `rules-injection`: a change's rules can come from its preset as well as the project.
 - `operation-guidance`: a change's guidance can come from its preset as well as the project.
 - `cli-archive-instructions`: archive inputs include those from the change's preset.
-- `opsx-propose-skill`: picks the preset before loading create inputs.
-- `opsx-new-skill`: picks the preset before loading create inputs.
-- `opsx-archive-skill`: stops if the change's preset can't be loaded.
-- `opsx-bulk-archive-skill`: loads archive inputs for each change in the batch, and skips changes whose preset can't be used.
 
 ## Impact
 
-- **Projects without presets:** no change, beyond bulk archive reading settings for each change.
+- **Projects without presets:** no change.
 - **CLI:** config loading, schema resolution, lifecycle actions, instructions, `new change`, and the new `preset` commands. Commands in a project that links a preset collection from a git repo can now need network access and Git.
 - **CI and cloud agents:** they download preset collections too, so they need access to any private ones.
 - **Older CLIs:** everyone must update OpenSpec before working in a project that links presets, including in CI. Older versions ignore `presets:` without a warning. On a change that uses a preset, `openspec status` and most instructions stop with an error, but `openspec validate` and `openspec archive` carry on without the preset, warning only about an unrecognized key.

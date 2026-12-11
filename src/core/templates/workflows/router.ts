@@ -31,7 +31,7 @@ Use this when the user asks how OpenSpec works or how to set it up. Check an ans
 - \`openspec/specs/<capability>/spec.md\`: how the system behaves today, as requirements with scenarios.
 - \`openspec/changes/<name>/\`: one planned change. Usually \`proposal.md\`, \`specs/\` (the spec updates), \`design.md\` (optional), and \`tasks.md\`.
 - \`openspec/changes/archive/\`: finished changes.
-- \`openspec/config.yaml\`: the project's schema, \`context\` lines every agent reads, per-artifact \`rules\`, and linked presets.
+- \`openspec/config.yaml\`: the project's schema, \`context\` lines every agent reads, and per-artifact \`rules\`.
 
 ## Checking things
 

@@ -117,15 +117,11 @@ Undo doesn't cover OpenSpec being killed partway, which leaves no chance to run 
 
 It edits `config.yaml` and `.openspec.yaml` by replacing only the text of the settings that change, so everything else stays exactly as written. `writeChangeMetadata` isn't suitable, because it drops fields it doesn't know. A change with no `.openspec.yaml` gets one, because its schema came from the `schema` line that `extract` removes.
 
-### Share the preset step across skills
+### Leave the workflow skills as they are
 
-The skills that create changes already share text in `create-checkpoint.ts`. The instruction to choose a preset goes there, so all five stay the same.
+The CLI applies presets itself. `openspec new change` uses the default preset, the instructions the skills read include the change's preset, and every command stops if a linked preset can't be used. So only the `openspec` skill changes, to mention presets and where to find the commands.
 
-Explore reads `context` and `rules` straight from `config.yaml` today, so it would miss the preset's. It will get them from the CLI instead: `openspec instructions <artifact> --change <name>` for a change, and `openspec instructions create` when there's no change yet. That returns only context, because rules don't apply until there's a change to write. A change without a preset still gets only the project's own.
-
-### Don't archive a change without its preset
-
-The archive skills ignore a failed lookup today, so that they work with older CLIs. A preset error isn't safe to ignore, so it gets a `code` that starts with `preset_` in JSON output. Archive stops on one. Bulk archive skips a change whose own lookup has one, and stops if `openspec list` does.
+A preset error has a `code` that starts with `preset_` in JSON output, so a caller can tell it from other errors.
 
 ### Parse `preset add` arguments by hand
 
@@ -144,6 +140,7 @@ Commander allows only the last argument to repeat, but `preset add <preset...> <
 - **One preset collection that isn't available stops work on every change** → The error names it and says how to fix the link, and `preset add` and `preset update` still run.
 - **A private preset collection can block CI** → The error names the preset collection and the reason, and the docs explain how to give CI access.
 - **An update can disrupt changes in progress** → `preset update` prints what changed, and the new `sha` goes through code review.
+- **The workflow skills don't know about presets** → An agent uses the default preset unless the user asks for the `--preset` flag. Explore reads context and rules from `config.yaml` only, without the preset's. Bulk archive reads one change's inputs for the whole batch, so in a batch that mixes presets, it uses that change's preset's context and lifecycle actions for every change.
 - **A shared preset can include `auto` actions, which agents run without asking** → The pinned commit can't change without an edit to `config.yaml`. The docs will say to read a preset before linking it.
 - **Open pull requests #2366 to #2369 also change root selection** → Whichever merges second will need a small rebase.
 
@@ -154,6 +151,6 @@ Nothing changes for a project until it links a preset. The work can merge in thi
 1. Presets from local folders: linking, choosing and combining. This needs no network.
 2. Downloading preset collections from git repos.
 3. The `preset add`, `update` and `extract` commands.
-4. Skills and docs.
+4. Docs, and a mention in the `openspec` skill.
 
 To stop using presets, a team replaces `preset` with `schema` in each change in progress and removes `presets` from `config.yaml`. If the schema was in a preset collection, they copy it back into `openspec/schemas/` first.

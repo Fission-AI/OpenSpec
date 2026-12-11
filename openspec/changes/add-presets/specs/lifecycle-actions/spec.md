@@ -40,30 +40,6 @@ When a change's preset and the project each define a lifecycle action with the s
 - **WHEN** `openspec validate --all` runs, and the project and any linked preset each define an action with the same name
 - **THEN** the results include a failing `config/lifecycle` item that names the action and both files
 
-### Requirement: Choose a preset before reading Create inputs
-
-Built-in skills and commands that create a change SHALL choose its preset before running `openspec instructions create --json`, and use the same choice for `openspec new change`. They use the project's default preset unless the user names another preset or a schema. This applies to New, Propose, Fast-forward, confirmed Explore capture and Onboard.
-
-#### Scenario: User names no preset
-
-- **WHEN** the user asks for a change without naming a preset or schema
-- **THEN** the agent uses the default preset without asking
-
-#### Scenario: User names a preset
-
-- **WHEN** the user says "propose this with lightweight-tdd"
-- **THEN** the agent runs both commands with `--preset lightweight-tdd`
-
-#### Scenario: User names a schema
-
-- **WHEN** the user asks for a specific schema
-- **THEN** the agent runs both commands with `--schema`
-
-#### Scenario: Preset isn't linked
-
-- **WHEN** the user names a preset the project doesn't link
-- **THEN** the agent reports the error and the linked presets, and stops before creating files
-
 ### Requirement: List lifecycle actions by preset
 
 `openspec lifecycle actions` SHALL list the project's own actions, followed by each linked preset's actions grouped under the preset's name. With `--at <hook>`, it lists only the actions for that hook, grouped the same way.

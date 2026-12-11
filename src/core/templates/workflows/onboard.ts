@@ -7,7 +7,7 @@
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
-import { CREATE_PRESET_CHOICE, CREATE_PROJECT_CHECK, CREATE_BEFORE_CHECKPOINT, CREATE_COMPLETED_CHECKPOINT } from './create-checkpoint.js';
+import { CREATE_PROJECT_CHECK, CREATE_BEFORE_CHECKPOINT, CREATE_COMPLETED_CHECKPOINT } from './create-checkpoint.js';
 
 const EXPLORE_MODE_NOTE =
   'Use exploration to work through questions before implementing a change.';
@@ -200,9 +200,7 @@ A "change" in OpenSpec is a container for all the thinking and planning around a
 Let me create one for our task.
 \`\`\`
 
-**DO:** ${CREATE_PRESET_CHOICE}
-
-${CREATE_PROJECT_CHECK}
+**DO:** ${CREATE_PROJECT_CHECK}
 
 ${CREATE_BEFORE_CHECKPOINT}
 

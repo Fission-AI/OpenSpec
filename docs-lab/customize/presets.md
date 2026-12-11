@@ -135,8 +135,6 @@ To use no preset, name a schema instead:
 openspec new change add-login --schema spec-driven
 ```
 
-When your agent creates the change, tell it which preset or schema to use.
-
 A change keeps its preset until it's archived. To see which one it uses, run `openspec status --change add-login`:
 
 ```

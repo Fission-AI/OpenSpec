@@ -7,7 +7,7 @@
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
-import { CREATE_PRESET_CHOICE, CREATE_PROJECT_CHECK, CREATE_BEFORE_CHECKPOINT, CREATE_COMPLETED_CHECKPOINT } from './create-checkpoint.js';
+import { CREATE_PROJECT_CHECK, CREATE_BEFORE_CHECKPOINT, CREATE_COMPLETED_CHECKPOINT } from './create-checkpoint.js';
 
 const FIRST_ARTIFACT_PROMPT =
   'Describe what this change should do and I’ll draft the first artifact.';
@@ -38,11 +38,15 @@ ${PROJECT_ROOT_GUARD}
 
    **IMPORTANT**: Do NOT proceed without understanding what the user wants to build.
 
-2. **Choose a preset or schema**
+2. **Determine the workflow schema**
 
-   ${CREATE_PRESET_CHOICE}
+   Use the default schema (omit \`--schema\`) unless the user explicitly requests a different workflow.
 
-   If the user asks to "show workflows" or asks "what workflows" exist, run \`openspec schemas --json\` and let them choose a schema.
+   **Use a different schema only if the user mentions:**
+   - A specific schema name → use \`--schema <name>\`
+   - "show workflows" or "what workflows" → run \`openspec schemas --json\` and let them choose
+
+   **Otherwise**: Omit \`--schema\` to use the default.
 
 3. **Create the change directory**
 
@@ -55,7 +59,7 @@ ${PROJECT_ROOT_GUARD}
    \`\`\`bash
    openspec new change "<name>"
    \`\`\`
-   Add the \`--preset\` or \`--schema\` flag from step 2, if the user named one.
+   Add \`--schema <name>\` only if the user requested a specific workflow.
    This creates a scaffolded change in the planning home resolved by the CLI.
 
    ${CREATE_COMPLETED_CHECKPOINT}
@@ -90,6 +94,7 @@ After completing the steps, summarize:
 - Do NOT advance beyond showing the first artifact template
 - If the name is invalid (not kebab-case), ask for a valid name
 - If a change with that name already exists, suggest continuing that change instead
+- Pass --schema if using a non-default workflow
 - Take lifecycle actions only from the step 3 read, never from \`openspec lifecycle actions\`. What an action does, including pausing for input, comes from its own \`instructions\``,
     license: 'MIT',
     compatibility: 'Requires openspec CLI.',
@@ -122,11 +127,15 @@ ${PROJECT_ROOT_GUARD}
 
    **IMPORTANT**: Do NOT proceed without understanding what the user wants to build.
 
-2. **Choose a preset or schema**
+2. **Determine the workflow schema**
 
-   ${CREATE_PRESET_CHOICE}
+   Use the default schema (omit \`--schema\`) unless the user explicitly requests a different workflow.
 
-   If the user asks to "show workflows" or asks "what workflows" exist, run \`openspec schemas --json\` and let them choose a schema.
+   **Use a different schema only if the user mentions:**
+   - A specific schema name → use \`--schema <name>\`
+   - "show workflows" or "what workflows" → run \`openspec schemas --json\` and let them choose
+
+   **Otherwise**: Omit \`--schema\` to use the default.
 
 3. **Create the change directory**
 
@@ -139,7 +148,7 @@ ${PROJECT_ROOT_GUARD}
    \`\`\`bash
    openspec new change "<name>"
    \`\`\`
-   Add the \`--preset\` or \`--schema\` flag from step 2, if the user named one.
+   Add \`--schema <name>\` only if the user requested a specific workflow.
    This creates a scaffolded change in the planning home resolved by the CLI.
 
    ${CREATE_COMPLETED_CHECKPOINT}
@@ -173,6 +182,7 @@ After completing the steps, summarize:
 - Do NOT advance beyond showing the first artifact template
 - If the name is invalid (not kebab-case), ask for a valid name
 - If a change with that name already exists, ${EXISTING_CHANGE_HINT}
+- Pass --schema if using a non-default workflow
 - Take lifecycle actions only from the step 3 read, never from \`openspec lifecycle actions\`. What an action does, including pausing for input, comes from its own \`instructions\``
   };
 }

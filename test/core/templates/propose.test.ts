@@ -231,7 +231,7 @@ describe('propose project context', () => {
   it('falls back to openspec context on a CLI without instructions create', () => {
     for (const [label, body] of proposeBodies) {
       const section = contextSection(body);
-      expect(section, label).toContain('If the JSON has no `root` field, retry without `--schema` if you passed it. If there\'s still no `root`, the CLI predates `instructions create`');
+      expect(section, label).toContain('If the JSON has no `root` field, the CLI predates `instructions create`');
       expect(section, label).toContain('Run `openspec context --json` the same way');
       expect(section, label).toContain('continue without early project context or lifecycle actions');
     }

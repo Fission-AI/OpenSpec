@@ -145,15 +145,9 @@ Add `--json` for ids and requirement counts, and append `--store "<id>"` only fo
 
 The filtered read is only an overview. Before deciding what is already covered or what should change, read each relevant spec in full, including scenarios, with `openspec show "<spec-id>" --type spec` (same `--store` rule).
 
-Then get the project's context from the CLI (same `--store` rule). Skip this if `openspec list --json` returned no root.
-- **When a change is relevant**: run `openspec instructions "<artifact-id>" --change "<name>" --json`, with an artifact id from `openspec status --change "<name>" --json`. Read its `context` and `rules`. They include those of the change's preset.
-- **When there's no change yet**: run `openspec instructions create --json`. Read its `context`.
-
-Use only these fields:
+Then read the project's own context from the resolved root - `<root.path>/openspec/config.yaml` (or `config.yml`). Use the `root.path` returned above, and skip this if neither file exists:
 - `context`: project background - tech stack, conventions, constraints
-- `rules`: rules for that artifact - they apply only when you write that artifact
-
-Ignore the other fields here, including `lifecycle`. If a command fails, keep exploring without its context. If its error has a `code` that starts with `preset_`, also tell the user the `message` and `fix`.
+- `rules`: keyed by artifact id - the entries for an artifact apply only when you write that artifact
 
 Ground your thinking in these. They are constraints for you to follow, not content to reproduce: do NOT copy them into the conversation or into any artifact you create.
 
@@ -166,9 +160,7 @@ Think freely. When insights crystallize, you might offer:
 
 A user's request to capture a new change confirms creation and the artifacts they requested. An accepted offer confirms only what you offered. Once creation is confirmed, follow the configured Create actions within normal tool permissions. Run `auto` actions without asking again and ask before running `suggest` actions. Outside those actions, write only the confirmed change artifacts. Ask before expanding the capture scope. Never implement code in Explore.
 
-Pass `--preset "<preset-name>"` or `--schema "<schema-name>"` only if the user names one, and pass it to both `openspec instructions create` and `openspec new change`. Otherwise pass neither, so the change gets the project's default. If either command reports an error whose `code` starts with `preset_`, or doesn't recognize `--preset`, report the error and its `fix` and stop before creating any files.
-
-Use `openspec instructions create --json` (with `--store <id>` for a selected store) as the **Project check** for creation. Follow the root and error rules above. If an older CLI returns JSON without a `root` field, retry without `--schema` if you passed it. If there's still no `root`, use `openspec list --json` for the check and continue without lifecycle actions.
+Use `openspec instructions create --json` (with `--store <id>` for a selected store) as the **Project check** for creation. Follow the root and error rules above. If an older CLI returns JSON without a `root` field, use `openspec list --json` for the check and continue without lifecycle actions.
 
 If `lifecycleError` is present, report its `issues` and `fix` and stop before creating any files. If `lifecycle.before` is present, handle those actions once following `lifecycle.handling`.
 
