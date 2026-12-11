@@ -71,7 +71,7 @@ jobs:
   test_matrix:
     name: Test (${{ matrix.label }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ matrix.timeout_minutes || 15 }}
+    timeout-minutes: 15
     needs: changes
     if: needs.changes.outputs.code == 'true'
     strategy:
@@ -90,12 +90,27 @@ jobs:
             label: macos-bash
             node: '22.20.0'
             vitest_workers: 3 # macos-latest runners have 3 vCPUs
+          # Windows runs the suite about five times slower than Linux, so it is
+          # split across three runners. Every shard of the same total must be
+          # listed (test/ci-test-shards.test.ts checks).
           - os: windows-latest
             shell: pwsh
-            label: windows-pwsh
-            timeout_minutes: 25
+            label: windows-pwsh 1/3
             node: '22.20.0'
             vitest_workers: 2
+            shard: 1/3
+          - os: windows-latest
+            shell: pwsh
+            label: windows-pwsh 2/3
+            node: '22.20.0'
+            vitest_workers: 2
+            shard: 2/3
+          - os: windows-latest
+            shell: pwsh
+            label: windows-pwsh 3/3
+            node: '22.20.0'
+            vitest_workers: 2
+            shard: 3/3
           - os: ubuntu-latest
             shell: bash
             label: linux-bash-node22
@@ -140,15 +155,7 @@ jobs:
       - name: Run tests
         env:
           VITEST_MAX_WORKERS: ${{ matrix.vitest_workers }}
-        run: pnpm test
-
-      - name: Upload test coverage
-        if: matrix.os == 'ubuntu-latest' && matrix.node == '22.20.0'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage-report-${{ github.event_name }}
-          path: coverage/
-          retention-days: 7
+        run: pnpm test ${{ matrix.shard && format('--shard={0}', matrix.shard) || '' }}
 
   # Documentation-only changes skip the CLI tests above and run just the tests
   # that read the docs. Name a new docs-reading test here

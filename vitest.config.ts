@@ -28,6 +28,10 @@ function resolveMaxWorkers(): number | undefined {
   return Math.min(4, Math.max(1, cpuCount));
 }
 
+// Starting a process on Windows is slow enough that a test or hook which runs
+// the CLI or git a few times can pass 10s on a busy CI runner.
+const defaultTimeoutMs = process.platform === 'win32' ? 30_000 : 10_000;
+
 export default defineConfig({
   test: {
     globals: true,
@@ -71,8 +75,8 @@ export default defineConfig({
         'test/**'
       ]
     },
-    testTimeout: 10000,
-    hookTimeout: 10000,
+    testTimeout: defaultTimeoutMs,
+    hookTimeout: defaultTimeoutMs,
     teardownTimeout: 3000
   }
 });
