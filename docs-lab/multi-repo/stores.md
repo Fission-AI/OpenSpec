@@ -255,7 +255,7 @@ store:
   checkout: dedicated
 ```
 
-Your agent sets up a separate store checkout the first time it uses OpenSpec in a new worktree or clone. Future sessions reuse it. If setup fails, the agent tells you what it needs.
+With [up-to-date OpenSpec skills](../start/installation.md#updating), your agent sets up a separate store checkout the first time it uses OpenSpec in a new worktree or clone. Future sessions in that directory reuse it. If setup fails, the agent tells you what it needs.
 
 #### Manual setup
 
@@ -269,9 +269,23 @@ openspec store bind openspec/.local/team-plans
 
 You can bind a separate clone or Git worktree of the store, inside or outside your project. It does not need to be registered. You cannot bind the shared, registered checkout.
 
-To switch checkouts, run `openspec store unbind`, then bind another checkout. Unbinding does not delete any files. Run `openspec doctor` to see which checkout your project uses.
+To switch checkouts, run `openspec store unbind`, then bind another checkout. Unbinding does not delete any files.
 
-**Before you start:** Use a CLI version that supports this configuration. If the store checkout is inside a worktree, push your planning changes before removing the worktree.
+**Before you start:** Use a CLI version that supports this configuration.
+
+#### Commit the plan before removing the worktree
+
+Run `openspec doctor` from your code worktree and find the **Bound checkout** path. That is where OpenSpec writes your planning files. A checkout under `openspec/.local/` is ignored by Git in the code worktree, so the code worktree can look clean while the plan has uncommitted changes.
+
+From the code worktree, check the store's Git status. Use the path from `doctor` if the checkout is somewhere else.
+
+```bash
+git -C openspec/.local/team-plans status --short -- openspec/
+```
+
+Commit and push the planning files from the bound checkout before removing the code worktree. Removing the worktree also removes any store checkout inside it.
+
+If your team reviews plans in pull requests, open the plan PR in the store repo and link it from the code PR.
 
 #### Troubleshooting
 
@@ -392,4 +406,4 @@ References
 
 - **The shape may change**: command names, flags, and file formats can change between releases. Re-read this page after upgrading.
 - **No sync, by design**: OpenSpec never clones, pulls, or pushes. A stale checkout shows stale specs until you pull, and references are read from whatever is on disk.
-- **One checkout per store name**: registering a second folder under a name that's already registered fails, with a hint to run `openspec store unregister` first.
+- **One registered checkout per store name**: registering a second folder under the same name fails, with a hint to run `openspec store unregister` first. [Dedicated checkouts](#using-stores-with-git-worktrees) have their own bindings.
