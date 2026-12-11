@@ -2052,8 +2052,7 @@ Each failure exits 1 and writes no binding.
 | `store_bind_no_project` | No `openspec/` project above the current directory. |
 | `store_bind_not_dedicated` | The project doesn't declare a store with `checkout: dedicated`. |
 | `store_bind_not_a_pointer_project` | The project has its own `specs/` or `changes/` folders. |
-| `store_bind_path_missing` | `path` doesn't exist. |
-| `store_bind_not_a_checkout` | `path` isn't a healthy OpenSpec root whose `.openspec-store/store.yaml` names the declared store. |
+| `store_bind_not_a_checkout` | `path` doesn't exist, or isn't a healthy OpenSpec root whose `.openspec-store/store.yaml` names the declared store. |
 | `store_bind_registered_checkout` | `path` is the registered checkout of the store. |
 | `store_bind_already_bound` | The project already has a binding to another path, or one that can't be read. Run `openspec store unbind` first. |
 | `store_checkout_project_mismatch` | The command ran in a Git checkout nested inside the project. |

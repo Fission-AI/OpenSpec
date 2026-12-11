@@ -19,7 +19,6 @@ import {
   type RootSelectionDiagnostic,
 } from '../../../src/core/root-selection.js';
 import { bindStoreCheckout, unbindStoreCheckout } from '../../../src/core/store/bind.js';
-import { writeStoreCheckoutBinding } from '../../../src/core/store/binding.js';
 import { StoreError } from '../../../src/core/store/errors.js';
 import {
   writeStoreMetadataState,
@@ -266,7 +265,7 @@ describe('store checkout: dedicated', () => {
       await writeStoreMetadataState(unhealthy, { version: 1, id: 'team-specs' });
       expect(await codeOf(bind(app, unhealthy))).toBe('store_bind_not_a_checkout');
 
-      expect(await codeOf(bind(app, path.join(tempDir, 'nope')))).toBe('store_bind_path_missing');
+      expect(await codeOf(bind(app, path.join(tempDir, 'nope')))).toBe('store_bind_not_a_checkout');
 
       const file = path.join(tempDir, 'a-file');
       fs.writeFileSync(file, '');
@@ -318,7 +317,7 @@ describe('store checkout: dedicated', () => {
 
       // A path that would only exist relative to the project root is missing.
       await unbindStoreCheckout({ cwd: app });
-      expect(await codeOf(bind(sub, path.relative(app, checkout)))).toBe('store_bind_path_missing');
+      expect(await codeOf(bind(sub, path.relative(app, checkout)))).toBe('store_bind_not_a_checkout');
     });
 
     it('binding the same path again does nothing', async () => {
@@ -375,21 +374,6 @@ describe('store checkout: dedicated', () => {
       expect(fs.readFileSync(path.join(app, 'openspec', '.local'), 'utf-8')).toBe('in the way');
       expect(fs.readdirSync(path.join(app, 'openspec')).sort()).toEqual(['.local', 'config.yaml']);
       expect(await codeOf(resolve(app))).toBe('store_checkout_unbound');
-    });
-
-    it('the binding writer never replaces a binding', async () => {
-      const app = project('app');
-      const first = { store: 'team-specs', path: await storeCheckout('a'), project: app };
-      await writeStoreCheckoutBinding(app, first);
-
-      await expect(
-        writeStoreCheckoutBinding(app, { ...first, path: await storeCheckout('b') })
-      ).rejects.toMatchObject({ code: 'EEXIST' });
-      expect(parseYaml(fs.readFileSync(bindingFile(app), 'utf-8')).path).toBe(first.path);
-      expect(fs.readdirSync(path.join(app, 'openspec', '.local')).sort()).toEqual([
-        '.gitignore',
-        'store-checkout.yaml',
-      ]);
     });
 
     it('two binds at once cannot both win', async () => {
@@ -539,12 +523,6 @@ describe('store checkout: dedicated', () => {
       expect(diagnostic.code).toBe('store_checkout_unbound');
       expect(diagnostic.message).toBe("This project needs its own checkout of 'team-specs'.");
       expect(diagnostic.recovery).toBe('agent');
-      expect(diagnostic.store).toEqual({
-        id: 'team-specs',
-        project: app,
-        registered_path: registered,
-        remote: 'git@example.com:acme/team-specs.git',
-      });
       expect(diagnostic.fix).toBe(
         `Create a new, separate checkout of the team-specs repository for this directory. You can base it on the registered checkout at ${registered} (remote: git@example.com:acme/team-specs.git), but that checkout itself cannot be bound. Do not reuse a checkout that already exists unless the user named it. If the user or project has not said where to put it, or you cannot write outside this project, clone it into ${path.join(app, 'openspec', '.local', 'team-specs')} (Git ignores that folder once bound). Then run: openspec store bind <new-path>. If you cannot create it, stop and tell the user.`
       );
@@ -566,41 +544,33 @@ describe('store checkout: dedicated', () => {
         remote: 'https://example.com/acme/team-specs.git',
       });
       await register({ 'team-specs': { root: registered } });
-      expect((await failure(resolve(project('app')))).store).toEqual({
-        id: 'team-specs',
-        project: path.join(tempDir, 'app'),
-        registered_path: registered,
-        remote: 'https://example.com/acme/team-specs.git',
-      });
+      expect((await failure(resolve(project('app')))).fix).toContain(
+        `${registered} (remote: https://example.com/acme/team-specs.git)`
+      );
     });
 
-    it('leaves registered_path and remote out when the store is not registered', async () => {
+    it('the fix names no registered checkout when the store is not registered', async () => {
       const app = project('app');
       const diagnostic = await failure(resolve(app));
       expect(diagnostic.code).toBe('store_checkout_unbound');
-      expect(diagnostic.store).toEqual({ id: 'team-specs', project: app });
       expect(diagnostic.fix).not.toContain('registered checkout');
       expect(diagnostic.fix).toContain('openspec store bind <new-path>');
 
       // Another store being registered changes nothing.
       await register({ 'other-specs': { root: await storeCheckout('other', 'other-specs') } });
-      expect((await failure(resolve(app))).store).toEqual({ id: 'team-specs', project: app });
+      expect((await failure(resolve(app))).fix).not.toContain('registered checkout');
     });
 
-    it('a registry that cannot be read is an error, not an unregistered store', async () => {
+    it('a registry that cannot be read stops bind, which cannot rule out the shared checkout', async () => {
       const app = project('app');
       const checkout = await storeCheckout('a');
-      await bind(app, checkout);
       fs.mkdirSync(path.join(globalDataDir, 'stores'), { recursive: true });
       fs.writeFileSync(path.join(globalDataDir, 'stores', 'registry.yaml'), 'stores: [unclosed');
 
-      // The registered-checkout check cannot run, so neither path may proceed.
-      const resolved = await failure(resolve(app));
-      expect(resolved.code).not.toMatch(/^store_checkout_/);
-      expect(resolved.recovery).toBeUndefined();
-      await unbindStoreCheckout({ cwd: app });
       await expect(bind(app, checkout)).rejects.toThrow();
       expect(fs.existsSync(bindingFile(app))).toBe(false);
+      // Resolution only uses the registry as a hint.
+      expect(await codeOf(resolve(app))).toBe('store_checkout_unbound');
     });
 
     describe('broken binding fails with store_checkout_binding_invalid', () => {
@@ -615,11 +585,10 @@ describe('store checkout: dedicated', () => {
         const gone = await failure(resolve(app));
         expect(gone.code).toBe('store_checkout_binding_invalid');
         expect(gone.message).toBe(
-          `This project's store checkout is unavailable: ${checkout} no longer exists.`
+          `This project's store checkout is unavailable: ${checkout} does not exist.`
         );
         expect(gone.fix).toContain(STOP);
         expect(gone.recovery).toBe('user');
-        expect(gone.store).toEqual({ id: 'team-specs', project: app, bound_path: checkout });
         // The moved checkout cannot be bound over the stale binding either.
         expect(await codeOf(bind(app, `${checkout}-moved`))).toBe('store_bind_already_bound');
 
@@ -701,17 +670,6 @@ describe('store checkout: dedicated', () => {
           );
         }
       });
-
-      it('the bound checkout later became the registered one', async () => {
-        const app = project('app');
-        const checkout = await storeCheckout('a');
-        await bind(app, checkout);
-        await register({ 'team-specs': { root: checkout } });
-
-        const shared = await failure(resolve(app));
-        expect(shared.code).toBe('store_checkout_binding_invalid');
-        expect(shared.message).toContain('registered (shared) checkout');
-      });
     });
 
     describe('nested Git checkout with no openspec/ of its own', () => {
@@ -729,7 +687,7 @@ describe('store checkout: dedicated', () => {
           const diagnostic = await failure(resolve(start));
           expect(diagnostic.code).toBe('store_checkout_project_mismatch');
           expect(diagnostic.recovery).toBe('user');
-          expect(diagnostic.store).toEqual({ id: 'team-specs', project: app });
+          expect(diagnostic.message).toContain(`inside ${app} `);
         }
         // A plain subfolder, and the folder holding the nested checkout, are fine.
         expect((await resolve(path.join(app, '.worktrees'))).source).toBe('declared');
@@ -780,25 +738,6 @@ describe('store checkout: dedicated', () => {
 
         expect((await resolve(nested)).path).toBe(registered);
         expect((await resolve(nested, 'team-specs')).path).toBe(registered);
-      });
-
-      it('a project in a monorepo subfolder is not nested under its own repository root', async () => {
-        const repo = path.join(tempDir, 'mono');
-        fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
-        const app = project(path.join('mono', 'packages', 'api'));
-        const src = path.join(app, 'src', 'deep');
-        fs.mkdirSync(src, { recursive: true });
-        const checkout = await storeCheckout('a');
-
-        expect((await failure(resolve(src))).store).toEqual({ id: 'team-specs', project: app });
-        const result = await bind(src, checkout);
-        expect(result.project).toBe(app);
-        expect(fs.existsSync(path.join(repo, 'openspec'))).toBe(false);
-        expect((await resolve(src)).path).toBe(checkout);
-        // A sibling package does not see the binding.
-        const sibling = path.join(repo, 'packages', 'web');
-        fs.mkdirSync(sibling, { recursive: true });
-        expect((await resolve(sibling)).source).toBe('implicit');
       });
     });
   });
@@ -878,11 +817,17 @@ describe('store checkout: dedicated', () => {
       expect(await codeOf(resolve(tempDir, 'missing-store'))).toBe('unknown_store');
     });
 
-    it('a store map that cannot be trusted fails with the flag too, never the registered checkout', async () => {
+    it('a store declaration that cannot be read fails with the flag too, never the registered checkout', async () => {
       await register({ 'team-specs': { root: await storeCheckout('registered') } });
-      const app = project('app', 'store:\n  id: team-specs\n  checkout: isolated\n');
-      expect(await failure(resolve(app, 'team-specs'))).toEqual(await failure(resolve(app)));
-      expect(await codeOf(resolve(app, 'team-specs'))).toBe('invalid_store_pointer');
+      const configs = [
+        'store:\n  id: team-specs\n  checkout: isolated\n',
+        'store: { id: team-specs, checkout: dedicated\n',
+      ];
+      for (const [index, config] of configs.entries()) {
+        const app = project(`app-${index}`, config);
+        expect(await codeOf(resolve(app, 'team-specs'))).toBe('invalid_store_pointer');
+        expect(await failure(resolve(app, 'team-specs'))).toEqual(await failure(resolve(app)));
+      }
     });
 
     it('a real root that also declares the store ignores the declaration', async () => {

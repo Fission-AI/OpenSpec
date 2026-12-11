@@ -14,8 +14,8 @@
 ## 3. Resolution
 
 - [x] 3.1 Resolve a dedicated project to its bound checkout with `root.binding` in output
-- [x] 3.2 `store_checkout_unbound` with the `fix` and `store` facts
-- [x] 3.3 `store_checkout_binding_invalid` for every broken state, including a bound registered checkout
+- [x] 3.2 `store_checkout_unbound` with the `fix`
+- [x] 3.3 `store_checkout_binding_invalid` for every broken state
 - [x] 3.4 `store_checkout_project_mismatch` for nested Git checkouts, in the resolver and in bind and unbind
 - [x] 3.5 `--store <id>`: enclosing checkout, then binding, then registry
 - [x] 3.6 `openspec init` installs integrations in an unbound dedicated project

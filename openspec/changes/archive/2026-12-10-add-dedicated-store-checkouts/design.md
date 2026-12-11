@@ -26,7 +26,9 @@ Root resolution lives in `src/core/root-selection.ts`. A config-only `openspec/`
 
 **Missing and broken are different codes.** An agent may create a checkout for `store_checkout_unbound`. It must stop on `store_checkout_binding_invalid`, because the old checkout may hold uncommitted planning work.
 
-**A binding that points at the registered checkout is broken.** `bind` refuses the registered checkout. A store can also be registered at an already bound path later. The resolver checks for that, so the bind rule has no back door. The prototype did not check this. An unregistered store skips the check, since registration is optional.
+**The registered checkout is refused at bind only.** `bind` refuses the registered checkout. Resolution does not repeat the check, so commands in a dedicated project do not depend on the registry. A store registered later at an already bound path is not caught. An unregistered store skips the check, since registration is optional.
+
+**Bind and resolution share one checkout check** (`checkStoreCheckout`), so a path bind accepts is one resolution accepts.
 
 **Git boundary by `.git` entry.** Walking up from the working directory to the declaring project, a `.git` file or folder strictly below the project root means the command runs in another Git checkout. This needs no Git process and covers worktrees, clones, and submodules. `bind` and `unbind` apply the same guard, which the prototype did not, so a nested checkout cannot write or remove the outer project's binding.
 
@@ -44,7 +46,7 @@ Root resolution lives in `src/core/root-selection.ts`. A config-only `openspec/`
 
 **A bind never replaces a binding.** The binding file is created exclusively, so a second concurrent bind fails with `store_bind_already_bound` instead of winning silently.
 
-**A registry that cannot be read is an error.** The registered-checkout check protects the shared checkout, so a failed read is not treated as "not registered".
+**A registry that cannot be read stops bind.** Bind cannot rule out the shared checkout, so a failed read is not treated as "not registered". Resolution only uses the registry as a hint in the unbound `fix`.
 
 ## Risks / Trade-offs
 

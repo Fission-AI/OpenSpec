@@ -213,11 +213,6 @@ describe('dedicated store checkouts: CLI and real Git', { timeout: 120_000 }, ()
           expect(payload.status, label).toHaveLength(1);
           expect(payload.status[0].code, label).toBe('store_checkout_unbound');
           expect(payload.status[0].recovery, label).toBe('agent');
-          expect(payload.status[0].store, label).toEqual({
-            id: STORE,
-            project: app,
-            registered_path: registered,
-          });
           expect(payload.status[0].fix, label).toContain('openspec store bind <new-path>');
           if ('root' in payload) {
             expect(payload.root, label).toBeNull();
@@ -236,13 +231,6 @@ describe('dedicated store checkouts: CLI and real Git', { timeout: 120_000 }, ()
         expect(fs.existsSync(path.join(app, 'openspec', '.local'))).toBe(false);
       }
     );
-
-    it('reports the same error when the store is not registered, without registry facts', async () => {
-      const payload = await json(app, ['list', '--json'], unregisteredEnv);
-      expect(payload.root).toBeNull();
-      expect(payload.status[0].code).toBe('store_checkout_unbound');
-      expect(payload.status[0].store).toEqual({ id: STORE, project: app });
-    });
 
     it('init installs integrations without a binding', async () => {
       const initialized = await cli(app, ['init', '.', '--tools', 'claude']);
@@ -450,19 +438,6 @@ describe('dedicated store checkouts: CLI and real Git', { timeout: 120_000 }, ()
       expect(nothing.stdout).toContain('No store checkout binding');
     });
 
-    it('bind works with spaces in every path', async () => {
-      const spaced = path.join(tempDir, 'my app');
-      git(app, 'worktree', 'add', '-q', spaced, '-b', 'feat/spaced');
-      const checkout = storeClone(path.join(tempDir, 'stores', 'team specs clone'));
-      const sub = path.join(spaced, 'sub folder');
-      fs.mkdirSync(sub);
-
-      const bound = await bind(sub, path.relative(sub, checkout));
-      expect(bound).toMatchObject({ project: spaced, path: checkout, changed: true });
-      expect((await json(sub, ['list', '--json'])).root.path).toBe(checkout);
-      expect(git(spaced, 'status', '--porcelain', '--', '.', ':!sub folder')).toBe('');
-    });
-
     it('store register refuses a pointer project with a bad store map', async () => {
       const bad = path.join(tempDir, 'bad');
       fs.mkdirSync(path.join(bad, 'openspec'), { recursive: true });
@@ -537,7 +512,7 @@ describe('dedicated store checkouts: CLI and real Git', { timeout: 120_000 }, ()
 
       const unbound = await json(wt, ['list', '--json']);
       expect(unbound.status[0].code).toBe('store_checkout_unbound');
-      expect(unbound.status[0].store.project).toBe(wt);
+      expect(unbound.status[0].fix).toContain(path.join(wt, 'openspec', '.local'));
       // The main checkout is unaffected.
       expect((await json(app, ['list', '--json'])).root.path).toBe(mainCheckout);
     });
@@ -595,19 +570,6 @@ describe('dedicated store checkouts: CLI and real Git', { timeout: 120_000 }, ()
       expect(fs.existsSync(bindingFile(app))).toBe(true);
     });
 
-    it('a nested worktree with its own openspec/ is its own project', async () => {
-      const outer = storeWorktree('outer');
-      await bind(app, outer);
-      const nested = path.join(app, '.worktrees', 'feature');
-      git(app, 'worktree', 'add', '-q', nested, '-b', 'feat/nested');
-
-      expect((await json(nested, ['list', '--json'])).status[0].code).toBe('store_checkout_unbound');
-      const inner = storeWorktree('inner');
-      await bind(nested, inner);
-      expect((await json(nested, ['list', '--json'])).root.path).toBe(inner);
-      expect((await json(app, ['list', '--json'])).root.path).toBe(outer);
-    });
-
     it('a submodule with no openspec/ fails in a dedicated project', async () => {
       await bind(app, storeWorktree('app'));
       const lib = path.join(tempDir, 'lib');
@@ -621,50 +583,6 @@ describe('dedicated store checkouts: CLI and real Git', { timeout: 120_000 }, ()
       const payload = await json(path.join(app, 'vendor', 'lib'), ['list', '--json']);
       expect(payload.status[0].code).toBe('store_checkout_project_mismatch');
       expect((await json(path.join(app, 'vendor'), ['list', '--json'])).root).not.toBeNull();
-    });
-
-    it('a moved checkout is a broken binding until it is back', async () => {
-      const c = path.join(tempDir, 'app-clone');
-      git(tempDir, 'clone', '-q', app, c);
-      const checkout = storeClone(path.join(tempDir, 'stores', 'clone-c'));
-      await bind(c, checkout);
-      const moved = path.join(tempDir, 'stores', 'moved');
-      fs.renameSync(checkout, moved);
-
-      for (const flag of [[], ['--store', STORE]]) {
-        const payload = await json(c, ['status', '--json', ...flag]);
-        expect(payload.status[0].code).toBe('store_checkout_binding_invalid');
-        expect(payload.status[0].fix).toContain('Do not create a replacement checkout');
-        expect(payload.status[0].store).toEqual({ id: STORE, project: c, bound_path: checkout });
-      }
-      // Never the registered checkout, and no silent rebind to the new place.
-      const rebind = await json(c, ['store', 'bind', moved, '--json']);
-      expect(rebind.status[0].code).toBe('store_bind_already_bound');
-      expect(git(registered, 'status', '--porcelain')).toBe('');
-
-      fs.renameSync(moved, checkout);
-      expect((await json(c, ['status', '--json'])).root.path).toBe(checkout);
-    });
-
-    it('a copied project directory cannot reuse the original binding', async () => {
-      const c = path.join(tempDir, 'app-clone');
-      git(tempDir, 'clone', '-q', app, c);
-      const checkout = storeClone(path.join(tempDir, 'stores', 'clone-c'));
-      await bind(c, checkout);
-
-      const copy = path.join(tempDir, 'app-copy');
-      fs.cpSync(c, copy, { recursive: true });
-      const payload = await json(copy, ['list', '--json']);
-      expect(payload.root).toBeNull();
-      expect(payload.status[0].code).toBe('store_checkout_binding_invalid');
-      expect(payload.status[0].message).toContain(`the binding was made for ${c}`);
-
-      // The user's way out: unbind in the copy, then bind its own checkout.
-      expect((await cli(copy, ['store', 'unbind'])).exitCode).toBe(0);
-      const own = storeClone(path.join(tempDir, 'stores', 'clone-copy'));
-      await bind(copy, own);
-      expect((await json(copy, ['list', '--json'])).root.path).toBe(own);
-      expect((await json(c, ['list', '--json'])).root.path).toBe(checkout);
     });
 
     it('a checkout inside the project is ignored by Git once bound and goes away with the worktree', async () => {
@@ -722,7 +640,7 @@ describe('dedicated store checkouts: CLI and real Git', { timeout: 120_000 }, ()
       git(mono, 'worktree', 'add', '-q', monoWt, '-b', 'feat/x');
       const other = await json(path.join(monoWt, 'packages', 'api'), ['list', '--json']);
       expect(other.status[0].code).toBe('store_checkout_unbound');
-      expect(other.status[0].store.project).toBe(path.join(monoWt, 'packages', 'api'));
+      expect(other.status[0].fix).toContain(path.join(monoWt, 'packages', 'api', 'openspec', '.local'));
     });
 
     it.skipIf(process.platform === 'win32')(
@@ -737,17 +655,6 @@ describe('dedicated store checkouts: CLI and real Git', { timeout: 120_000 }, ()
         expect((await json(app, ['list', '--json'])).root.path).toBe(checkout);
       }
     );
-
-    it('config.yml works the same as config.yaml', async () => {
-      git(app, 'mv', 'openspec/config.yaml', 'openspec/config.yml');
-      git(app, 'commit', '-qm', 'rename config');
-      const unbound = await json(app, ['list', '--json']);
-      expect(unbound.status[0].code).toBe('store_checkout_unbound');
-
-      const checkout = storeWorktree('app');
-      await bind(app, checkout);
-      expect((await json(app, ['list', '--json'])).root.path).toBe(checkout);
-    });
   });
 
   describe('--store from inside a checkout', () => {

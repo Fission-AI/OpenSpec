@@ -87,15 +87,6 @@ export interface ResolvedOpenSpecRoot {
   bindingPath?: string;
 }
 
-/** Facts about the store an error is about, so agents need not parse prose. */
-export interface RootSelectionStoreFacts {
-  id: string;
-  project?: string;
-  registered_path?: string;
-  remote?: string;
-  bound_path?: string;
-}
-
 export type RootSelectionRecovery = 'agent' | 'user';
 
 export interface RootSelectionDiagnostic {
@@ -104,7 +95,6 @@ export interface RootSelectionDiagnostic {
   message: string;
   target?: string;
   fix?: string;
-  store?: RootSelectionStoreFacts;
   /**
    * Who carries out `fix`: `agent` means an agent may do it unasked and retry,
    * `user` means stop and report. Absent means no permission to act.
@@ -121,7 +111,6 @@ export class RootSelectionError extends Error {
     options: {
       target?: string;
       fix?: string;
-      store?: RootSelectionStoreFacts;
       recovery?: RootSelectionRecovery;
     } = {}
   ) {
@@ -341,8 +330,8 @@ export function findQualifyingRootSync(startPath: string): string | null {
 /**
  * The registered checkout of a store and its remote, or null when the store
  * is not registered (registration is optional for dedicated checkouts). A
- * registry that cannot be read throws: callers use this to keep projects out
- * of the shared checkout, and a failed check is not an absent registration.
+ * registry that cannot be read throws: bind uses this to refuse the shared
+ * checkout, and a failed check is not an absent registration.
  */
 export async function readRegisteredCheckout(
   id: string,
@@ -374,11 +363,7 @@ export async function readRegisteredCheckout(
  * with no openspec/ of its own must not use the enclosing project's binding:
  * that binding belongs to a different checkout of the code.
  */
-export function assertNotNestedGitCheckout(
-  startPath: string,
-  projectRoot: string,
-  storeId: string
-): void {
+export function assertNotNestedGitCheckout(startPath: string, projectRoot: string): void {
   const nested = findNestedGitCheckoutSync(canonicalDirectory(startPath), projectRoot);
   if (nested) {
     throw new RootSelectionError(
@@ -387,7 +372,6 @@ export function assertNotNestedGitCheckout(
       {
         target: 'store.checkout',
         fix: 'Bring openspec/config.yaml into this checkout (for example by updating its branch), then rerun.',
-        store: { id: storeId, project: projectRoot },
         recovery: 'user',
       }
     );
@@ -413,12 +397,12 @@ async function resolveDedicatedStoreRoot(
     fromStoreError(error);
   }
 
-  assertNotNestedGitCheckout(startPath, projectRoot, id);
+  assertNotNestedGitCheckout(startPath, projectRoot);
 
   const read = readStoreCheckoutBindingSync(projectRoot);
-  const registered = await readRegisteredCheckout(id, globalDataDir);
-
   if (read.kind === 'none') {
+    // The registered checkout is only a hint for the fix here.
+    const registered = await readRegisteredCheckout(id, globalDataDir).catch(() => null);
     const base = registered
       ? ` You can base it on the registered checkout at ${registered.path}${
           registered.remote ? ` (remote: ${registered.remote})` : ''
@@ -430,78 +414,61 @@ async function resolveDedicatedStoreRoot(
       {
         target: 'store.checkout',
         fix: `Create a new, separate checkout of the ${id} repository for this directory.${base} Do not reuse a checkout that already exists unless the user named it. If the user or project has not said where to put it, or you cannot write outside this project, clone it into ${path.join(getLocalStateDir(projectRoot), id)} (Git ignores that folder once bound). Then run: openspec store bind <new-path>. If you cannot create it, stop and tell the user.`,
-        store: {
-          id,
-          project: projectRoot,
-          ...(registered ? { registered_path: registered.path } : {}),
-          ...(registered?.remote ? { remote: registered.remote } : {}),
-        },
         recovery: 'agent',
       }
     );
   }
 
-  const invalid = (problem: string, boundPath?: string): never => {
-    throw new RootSelectionError(
-      `This project's store checkout is unavailable: ${problem}`,
-      'store_checkout_binding_invalid',
-      {
-        target: 'store.checkout',
-        fix: 'Stop and tell the user. Do not create a replacement checkout: the old one may hold uncommitted planning work. Once they confirm, run openspec store unbind, then openspec store bind <path>.',
-        store: { id, project: projectRoot, ...(boundPath ? { bound_path: boundPath } : {}) },
-        recovery: 'user',
-      }
-    );
-  };
-
+  let problem: string;
   if (read.kind === 'unreadable') {
-    return invalid(`the binding file ${read.filePath} cannot be read (${read.problem}).`);
+    problem = `the binding file ${read.filePath} cannot be read (${read.problem}).`;
+  } else if (read.binding.store !== id) {
+    problem = `the binding is for store '${read.binding.store}', but this project declares '${id}'.`;
+  } else if (read.binding.project !== projectRoot) {
+    problem = `the binding was made for ${read.binding.project}. This directory looks copied or moved.`;
+  } else {
+    const checkout = await checkStoreCheckout(id, read.binding.path);
+    if ('root' in checkout) {
+      return { ...makeRoot(checkout.root, 'declared', id), bindingPath: read.filePath };
+    }
+    problem = checkout.problem;
   }
+  throw new RootSelectionError(
+    `This project's store checkout is unavailable: ${problem}`,
+    'store_checkout_binding_invalid',
+    {
+      target: 'store.checkout',
+      fix: 'Stop and tell the user. Do not create a replacement checkout: the old one may hold uncommitted planning work. Once they confirm, run openspec store unbind, then openspec store bind <path>.',
+      recovery: 'user',
+    }
+  );
+}
 
-  const { binding } = read;
-  if (binding.store !== id) {
-    return invalid(
-      `the binding is for store '${binding.store}', but this project declares '${id}'.`,
-      binding.path
-    );
+/**
+ * Whether `checkoutPath` is a healthy checkout of store `id`. Bind and
+ * resolution share this, so a path bind accepts is one resolution accepts.
+ */
+export async function checkStoreCheckout(
+  id: string,
+  checkoutPath: string
+): Promise<{ root: string } | { problem: string }> {
+  if (!fs.existsSync(checkoutPath)) {
+    return { problem: `${checkoutPath} does not exist.` };
   }
-  if (binding.project !== projectRoot) {
-    return invalid(
-      `the binding was made for ${binding.project}. This directory looks copied or moved.`,
-      binding.path
-    );
-  }
-  if (!fs.existsSync(binding.path)) {
-    return invalid(`${binding.path} no longer exists.`, binding.path);
-  }
-
-  const inspection = await inspectRegisteredStore(id, binding.path);
+  const inspection = await inspectRegisteredStore(id, checkoutPath);
   switch (inspection.kind) {
     case 'ok':
-      if (registered && registered.path === inspection.canonicalRoot) {
-        return invalid(
-          `${binding.path} is the registered (shared) checkout of '${id}', which a dedicated project cannot use.`,
-          binding.path
-        );
-      }
-      return { ...makeRoot(inspection.canonicalRoot, 'declared', id), bindingPath: read.filePath };
+      return { root: inspection.canonicalRoot };
     case 'metadata_missing':
-      return invalid(
-        `${binding.path} is not a store checkout (no ${inspection.metadataPath}).`,
-        binding.path
-      );
+      return { problem: `${checkoutPath} is not a store checkout (no ${inspection.metadataPath}).` };
     case 'metadata_id_mismatch':
-      return invalid(`${binding.path} is a checkout of store '${inspection.actualId}'.`, binding.path);
+      return { problem: `${checkoutPath} is a checkout of store '${inspection.actualId}'.` };
     case 'unhealthy_root':
-      return invalid(
-        `${binding.path} is not a healthy OpenSpec root: ${inspection.problems}`,
-        binding.path
-      );
+      return { problem: `${checkoutPath} is not a healthy OpenSpec root: ${inspection.problems}` };
     case 'metadata_error':
-      return invalid(
-        `${binding.path} has unreadable store metadata: ${(inspection.error as Error).message}`,
-        binding.path
-      );
+      return {
+        problem: `${checkoutPath} has unreadable store metadata: ${(inspection.error as Error).message}`,
+      };
     default: {
       const unhandled: never = inspection;
       throw new Error(`Unhandled store inspection kind: ${JSON.stringify(unhandled)}`);
@@ -707,9 +674,9 @@ export async function resolveOpenSpecRoot(
     if (project) {
       const { hasPlanningShape, pointer } = classifyOpenSpecDir(project);
       if (!hasPlanningShape) {
-        // A store map that cannot be read may have asked for a dedicated
-        // checkout, so the flag must not reach the shared one past it.
-        if (pointer.malformed === 'invalid_map') {
+        // A store declaration that cannot be read may have asked for a
+        // dedicated checkout, so the flag must not reach the shared one past it.
+        if (pointer.malformed) {
           throw invalidStorePointerError(pointer.malformed, pointer.filePath);
         }
         if (pointer.value === options.store && pointer.checkout === 'dedicated') {

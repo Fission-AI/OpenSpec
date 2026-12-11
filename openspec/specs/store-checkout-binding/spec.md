@@ -46,9 +46,9 @@ The system SHALL fail with `invalid_store_pointer` when the `store:` map has an 
 - **WHEN** config declares `store: { id: team-specs, chekout: dedicated }`
 - **THEN** commands fail with `invalid_store_pointer`
 
-#### Scenario: Store flag with a bad map
+#### Scenario: Store flag with a bad declaration
 
-- **WHEN** a command runs with `--store team-specs` in a project whose `store:` map cannot be trusted
+- **WHEN** a command runs with `--store team-specs` in a project whose `store:` declaration cannot be read
 - **THEN** it fails with `invalid_store_pointer` and does not use the registered checkout
 
 #### Scenario: Missing id
@@ -125,7 +125,7 @@ The system SHALL record a binding as the store id, the bound checkout path, and 
 #### Scenario: Missing path
 
 - **WHEN** `<path>` does not exist
-- **THEN** the command fails with `store_bind_path_missing`
+- **THEN** the command fails with `store_bind_not_a_checkout`
 
 #### Scenario: Project uses the shared checkout
 
@@ -198,20 +198,19 @@ A command in a dedicated project with no binding SHALL fail with `store_checkout
 - **THEN** it exits non-zero with `"root": null` and a status entry with code `store_checkout_unbound`
 - **AND** nothing is written to the registered checkout
 
-#### Scenario: Facts as fields
+#### Scenario: Store registered
 
 - **WHEN** the store is registered on the machine
-- **THEN** the error's `store` object has `id`, `project`, `registered_path`, and `remote` when the registered checkout has one
+- **THEN** the `fix` names the registered checkout, and its remote when it has one, as something to base the new checkout on
 
 #### Scenario: Store not registered
 
 - **WHEN** the store is not registered on the machine
-- **THEN** the error's `store` object has only `id` and `project`
-- **AND** the `fix` does not mention a registered checkout
+- **THEN** the `fix` does not mention a registered checkout
 
 ### Requirement: Fail when the binding is broken
 
-A command in a dedicated project SHALL fail with `store_checkout_binding_invalid` when the bound checkout is gone, is unhealthy, belongs to another store, is the registered checkout, or when the binding was made for another directory or cannot be read. The `fix` SHALL tell the agent to stop and report, and not to create a replacement.
+A command in a dedicated project SHALL fail with `store_checkout_binding_invalid` when the bound checkout is gone, is unhealthy, belongs to another store, or when the binding was made for another directory or cannot be read. The `fix` SHALL tell the agent to stop and report, and not to create a replacement.
 
 #### Scenario: Checkout moved or deleted
 

@@ -5,21 +5,16 @@
  * never creates, moves, or deletes the checkout: the agent or other tooling
  * does all Git work.
  */
-import * as nodeFs from 'node:fs';
 import * as path from 'node:path';
 
-import { FileSystemUtils } from '../../utils/file-system.js';
 import { classifyOpenSpecDir } from '../project-config.js';
 import {
   assertNotNestedGitCheckout,
-  canonicalDirectory,
+  checkStoreCheckout,
   findQualifyingRootSync,
-  inspectRegisteredStore,
   readRegisteredCheckout,
-  type RegisteredStoreInspection,
 } from '../root-selection.js';
 import {
-  findNestedGitCheckoutSync,
   readStoreCheckoutBindingSync,
   removeStoreCheckoutBinding,
   writeStoreCheckoutBinding,
@@ -85,46 +80,25 @@ function requireDedicatedProject(cwd: string): { root: string; storeId: string }
   return { root, storeId: pointer.value };
 }
 
-function describeInspectionProblem(
-  inspection: Exclude<RegisteredStoreInspection, { kind: 'ok' }>
-): string {
-  switch (inspection.kind) {
-    case 'metadata_missing':
-      return `it has no store metadata at ${inspection.metadataPath}`;
-    case 'metadata_id_mismatch':
-      return `it is a checkout of store '${inspection.actualId}'`;
-    case 'unhealthy_root':
-      return inspection.problems.replace(/\.$/, '');
-    case 'metadata_error':
-      return (inspection.error as Error).message.replace(/\.$/, '');
-  }
-}
-
 export async function bindStoreCheckout(
   input: BindStoreCheckoutInput
 ): Promise<BindStoreCheckoutResult> {
   const cwd = input.cwd ?? process.cwd();
   const project = requireDedicatedProject(cwd);
-  assertNotNestedGitCheckout(cwd, project.root, project.storeId);
+  assertNotNestedGitCheckout(cwd, project.root);
 
   // A relative path is relative to where the command ran, not the project root.
-  const resolvedTarget = path.resolve(cwd, input.targetPath);
-  if (!nodeFs.existsSync(resolvedTarget)) {
-    throw new StoreError(`${resolvedTarget} does not exist.`, 'store_bind_path_missing', {
+  const checkout = await checkStoreCheckout(
+    project.storeId,
+    path.resolve(cwd, input.targetPath)
+  );
+  if ('problem' in checkout) {
+    throw new StoreError(checkout.problem, 'store_bind_not_a_checkout', {
       target: TARGET,
-      fix: 'Create the checkout first, then bind it.',
+      fix: `Bind an existing checkout of the ${project.storeId} repository.`,
     });
   }
-
-  const inspection = await inspectRegisteredStore(project.storeId, resolvedTarget);
-  if (inspection.kind !== 'ok') {
-    throw new StoreError(
-      `${resolvedTarget} is not a healthy checkout of store '${project.storeId}': ${describeInspectionProblem(inspection)}.`,
-      'store_bind_not_a_checkout',
-      { target: TARGET, fix: `Bind a checkout of the ${project.storeId} repository.` }
-    );
-  }
-  const target = inspection.canonicalRoot;
+  const target = checkout.root;
 
   // The registered checkout is the shared one this setting exists to keep
   // project directories out of. Registration itself is optional.
@@ -193,14 +167,7 @@ export async function unbindStoreCheckout(
 ): Promise<UnbindStoreCheckoutResult> {
   const cwd = input.cwd ?? process.cwd();
   const project = findProject(cwd);
-  const nested = findNestedGitCheckoutSync(canonicalDirectory(cwd), project);
-  if (nested) {
-    throw new StoreError(
-      `${nested} is a separate Git checkout inside ${project}. The binding in ${project} belongs to that directory, not this one.`,
-      'store_checkout_project_mismatch',
-      { target: TARGET, fix: `Run openspec store unbind from ${project} instead.` }
-    );
-  }
+  assertNotNestedGitCheckout(cwd, project);
   const existing = readStoreCheckoutBindingSync(project);
   const removed = await removeStoreCheckoutBinding(project);
   return {
