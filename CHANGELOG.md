@@ -1,5 +1,25 @@
 # @fission-ai/openspec
 
+## 2.4.0
+
+### Minor Changes
+
+- [#2394](https://github.com/Fission-AI/OpenSpec/pull/2394) [`a065e50`](https://github.com/Fission-AI/OpenSpec/commit/a065e5089659a5f32262ba9d9e7ccddb823d5be6) Thanks [@ChrisPaliqaw](https://github.com/ChrisPaliqaw)! - Added presets, for using the same OpenSpec setup in many projects. A preset holds a schema, plus any context, rules, operation guidance and lifecycle actions. Link one from a git repo or a local folder with `openspec preset add`, move to its latest version with `openspec preset update`, and turn a project's own setup into a preset with `openspec preset extract`. Update OpenSpec everywhere before you link a preset: older versions ignore the link without a warning.
+
+- [#2392](https://github.com/Fission-AI/OpenSpec/pull/2392) [`e6dd0c8`](https://github.com/Fission-AI/OpenSpec/commit/e6dd0c847fca55c3569f7c95a814fc7933ea4c0d) Thanks [@TabishB](https://github.com/TabishB)! - Worktrees and clones can now use separate store checkouts, allowing agents to work in parallel without writing to the same planning files.
+  
+  Set `checkout: dedicated` in your store configuration. Agents using the updated OpenSpec skills set up a checkout when needed and reuse it in future sessions.
+  
+  Use `openspec store bind` and `openspec store unbind` to manage checkouts manually. Shared checkouts remain the default. Older CLI versions do not support the new configuration.
+  
+  `--store <id>` run from inside a checkout of that store now uses that checkout instead of the registered one.
+
+- [#2373](https://github.com/Fission-AI/OpenSpec/pull/2373) [`4c2da48`](https://github.com/Fission-AI/OpenSpec/commit/4c2da48f1e439ebb8666a2c13c96f7252a3b1cfb) Thanks [@TabishB](https://github.com/TabishB)! - `openspec update --dry-run --json` now includes an `asks` boolean that reports whether an interactive update would prompt the user. Scripts and apps can use it to open a terminal only for the projects that need one and update the rest directly. `asks` is always `false` with `--force` and excludes the CLI upgrade prompt.
+
+### Patch Changes
+
+- [#2365](https://github.com/Fission-AI/OpenSpec/pull/2365) [`21851d6`](https://github.com/Fission-AI/OpenSpec/commit/21851d6c767da89fce91c75ab036749720725feb) Thanks [@TabishB](https://github.com/TabishB)! - When a project declares a missing or misconfigured store, `/openspec` now reports the error and how to fix it instead of silently skipping OpenSpec.
+
 ## 2.3.0
 
 ### Minor Changes
