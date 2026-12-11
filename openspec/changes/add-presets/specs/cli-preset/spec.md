@@ -222,6 +222,11 @@ When the user adds from a repo a preset that's linked from a local folder, `open
 - **WHEN** the preset collection already has a preset with that name or a schema with the same name as the one the preset would use, or the project already links a preset with that name
 - **THEN** the command stops with an error and changes nothing
 
+#### Scenario: Project's settings aren't valid
+
+- **WHEN** the project's `rules`, `operations` or `lifecycle` has a value that isn't valid
+- **THEN** the command stops with an error that says what to fix, and changes nothing
+
 #### Scenario: Other settings and comments
 
 - **WHEN** the command edits `config.yaml` or a change's `.openspec.yaml`

@@ -8,7 +8,7 @@ Lets teams and communities share how they work with OpenSpec across projects. De
 
 ### Requirement: Define a preset
 
-A preset SHALL be a file named `presets/<name>.yaml` in a preset collection, written in the same format as a project's `config.yaml`. It MUST set `schema`, and can also set `context`, `rules`, `operations` and `lifecycle`. The preset's name is its file name without `.yaml`, and MUST be kebab-case.
+A preset SHALL be a file named `presets/<name>.yaml` in a preset collection, written in the same format as a project's `config.yaml`. It MUST set `schema`, and can also set `context`, `rules`, `operations` and `lifecycle`. An invalid `context`, `rules` or `operations` value is an error, unlike in `config.yaml`. The preset's name is its file name without `.yaml`, and MUST be kebab-case.
 
 #### Scenario: Preset with a schema and rules
 
@@ -28,6 +28,11 @@ A preset SHALL be a file named `presets/<name>.yaml` in a preset collection, wri
 #### Scenario: Preset sets any other field
 
 - **WHEN** a project links a preset that sets another field, such as a misspelled `rule`, or `store`, `references`, `githubCopilot`, `skillsScope` or `presets`
+- **THEN** the command stops with an error that names the preset and the field
+
+#### Scenario: Preset has an invalid value
+
+- **WHEN** a project links a preset with an invalid `context`, `rules` or `operations` value, such as `rules: { tasks: "Run the tests" }`, where the rules should be a list
 - **THEN** the command stops with an error that names the preset and the field
 
 ### Requirement: Link presets from a project

@@ -23,5 +23,5 @@ When a change uses a preset, its context SHALL be the preset's followed by the p
 
 #### Scenario: Preset's context is too large
 
-- **WHEN** a preset's `context` is over the 50KB limit for project context
-- **THEN** it's left out with a warning that names the preset, and the project's context is still included
+- **WHEN** a linked preset's `context` is over the 50KB limit for project context
+- **THEN** the command stops with an error that names the preset
