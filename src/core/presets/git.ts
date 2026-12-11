@@ -216,6 +216,7 @@ async function configuredGit(
     // Fail rather than ask for a username or password.
     GIT_TERMINAL_PROMPT: '0',
     GCM_INTERACTIVE: 'never',
+    GIT_ASKPASS: '',
     // Also covers redirects, and URLs that the user's Git config rewrites.
     GIT_ALLOW_PROTOCOL: 'https:ssh',
     GIT_LFS_SKIP_SMUDGE: '1',
@@ -224,6 +225,7 @@ async function configuredGit(
     LANGUAGE: 'C',
   };
   const config = {
+    'core.askPass': '', // Also turns off SSH_ASKPASS, which Git tries after it.
     'core.hooksPath': path.join(cwd, '.git', 'hooks'), // Never created, so it's empty.
     'core.fsmonitor': 'false',
     'submodule.recurse': 'false',

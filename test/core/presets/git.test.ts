@@ -136,6 +136,7 @@ describe('running Git', () => {
     vi.stubEnv('GIT_DIR', '/elsewhere/.git');
     vi.stubEnv('GIT_WORK_TREE', '/elsewhere');
     vi.stubEnv('GIT_ALLOW_PROTOCOL', 'file:ext');
+    vi.stubEnv('GIT_ASKPASS', '/opt/ask');
     const { calls, run } = fakeGit();
     await downloadCommit(HTTPS, SHA, DIR, run);
     expect(calls.length).toBeGreaterThan(0);
@@ -145,6 +146,7 @@ describe('running Git', () => {
       expect(options.env).toMatchObject({
         GIT_TERMINAL_PROMPT: '0',
         GCM_INTERACTIVE: 'never',
+        GIT_ASKPASS: '',
         GIT_ALLOW_PROTOCOL: 'https:ssh',
         GIT_LFS_SKIP_SMUDGE: '1',
       });
@@ -153,6 +155,7 @@ describe('running Git', () => {
       expect(args).toEqual(
         expect.arrayContaining([
           `core.hooksPath=${path.join(DIR, '.git', 'hooks')}`,
+          'core.askPass=',
           'submodule.recurse=false',
           'core.autocrlf=false',
           'core.eol=lf',

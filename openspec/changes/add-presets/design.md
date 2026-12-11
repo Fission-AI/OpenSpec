@@ -88,6 +88,7 @@ Preset collections go in `<global data directory>/presets/<repo name>-<hash of U
 A new `presets/git.ts` runs the user's own Git, so existing credentials work. Every call:
 
 - turns off prompts, using `GIT_TERMINAL_PROMPT=0`, `GCM_INTERACTIVE=never` and SSH `BatchMode`, keeping any `GIT_SSH_COMMAND` the user has set
+- turns off askpass programs, because Git can't tell which ones would prompt; credential helpers and SSH keys still work
 - allows only HTTPS and SSH, by setting `GIT_ALLOW_PROTOCOL`, so redirects can't get around the check
 - turns off hooks, submodules and Git LFS downloads
 - drops inherited variables such as `GIT_DIR`, using the existing `envWithoutGitRepoLocation`
