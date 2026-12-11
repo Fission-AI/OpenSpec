@@ -1,10 +1,5 @@
 # Stores: Plan in Its Own Repo
 
-> **Beta.** Stores, references, working context, and worksets are
-> new. Command names, flags, file formats, and JSON output may still change
-> shape between releases. Every walkthrough below was run against the
-> current build, but re-read this guide after upgrading.
-
 ## The problem this solves
 
 OpenSpec normally lives inside one code repo: an `openspec/` folder next to
@@ -412,8 +407,6 @@ tells you which case you're in.
 
 ## Known limitations
 
-- **Beta shape.** Everything on this page may change between releases —
-  names, flags, file formats, JSON keys.
 - **One checkout per store id per machine.** Registering a second checkout
   under the same id fails with a hint to `store unregister` first.
 - **No sync, ever — by design.** OpenSpec never clones, pulls, or pushes.
@@ -421,7 +414,7 @@ tells you which case you're in.
   indexed live from whatever is on disk.
 - **Empty planning folders can be absent.** A new store may not have
   `openspec/changes/`, `openspec/specs/`, or `openspec/changes/archive/` in Git
-  yet. That is accepted during the beta; those folders appear once normal
+  yet. That is fine; those folders appear once normal
   commands create files for them.
 - **Pointer repos stay pointers.** A config-only repo whose
   `openspec/config.yaml` declares `store: <id>` is treated as externalized

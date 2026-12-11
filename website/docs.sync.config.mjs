@@ -91,7 +91,7 @@ export const sections = [
     ],
   },
   {
-    label: 'Multi-repo (beta)',
+    label: 'Multi-repo',
     pages: [
       { source: 'multi-repo/stores.md', slug: 'stores' },
       { source: 'multi-repo/worksets.md', slug: 'worksets' },

@@ -2,7 +2,7 @@
 
 > The files behind multi-repo stores: registry.yaml and store.yaml, and which root a command uses.
 
-<!-- Skeleton: headings only. Beta, like the multi-repo group. Machine-maintained
+<!-- Skeleton: headings only. Machine-maintained
 rather than hand-edited; documented so readers can inspect and repair them. The
 concept and workflow live in multi-repo/stores.md. Root resolution is the
 contract from src/core/root-selection.ts: --store flag, else nearest ancestor

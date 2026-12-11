@@ -5,7 +5,7 @@
 ## Pick where OpenSpec lives
 
 - **In your repo (the default)**: specs and changes sit next to the code they describe and are versioned with it. The rest of this page follows this path.
-- **In a store**: a separate planning repo shared by the repos that use it, for multi-repo setups or keeping planning out of the repo entirely. [Stores (beta)](../multi-repo/stores.md) covers when that's worth it and how to set one up.
+- **In a store**: a separate planning repo shared by the repos that use it, for multi-repo setups or keeping planning out of the repo entirely. [Stores](../multi-repo/stores.md) covers when that's worth it and how to set one up.
 
 ## Initialize your project
 

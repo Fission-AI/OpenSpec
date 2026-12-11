@@ -38,7 +38,7 @@ Your agent runs most of these during the workflow.
 | [`openspec schemas`](#openspec-schemas) | List available workflow schemas. |
 | [`openspec schema`](#openspec-schema) | Inspect, fork, or create a schema (experimental). |
 
-**Multi-repo (beta)**
+**Multi-repo**
 
 | Command | What it does |
 |---|---|
