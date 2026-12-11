@@ -257,6 +257,14 @@ store:
 
 With [up-to-date OpenSpec skills](../start/installation.md#updating), your agent sets up a separate store checkout the first time it uses OpenSpec in a new worktree or clone. Future sessions in that directory reuse it. If setup fails, the agent tells you what it needs.
 
+#### Save the plan before removing a worktree
+
+When you ask your agent to wrap up a change, include the plan. In your AI chat:
+
+> Before we remove this worktree, commit and push the OpenSpec changes from its dedicated store checkout. Tell me which branch you pushed so I can pick up the plan later.
+
+Your code branch and the plan live in separate repositories. A store checkout inside the worktree can be deleted along with it, so wait for the agent to confirm the push before removing the worktree.
+
 #### Manual setup
 
 You can also create and bind a checkout yourself:
@@ -272,20 +280,6 @@ You can bind a separate clone or Git worktree of the store, inside or outside yo
 To switch checkouts, run `openspec store unbind`, then bind another checkout. Unbinding does not delete any files.
 
 **Before you start:** Use a CLI version that supports this configuration.
-
-#### Commit the plan before removing the worktree
-
-Run `openspec doctor` from your code worktree and find the **Bound checkout** path. That is where OpenSpec writes your planning files. A checkout under `openspec/.local/` is ignored by Git in the code worktree, so the code worktree can look clean while the plan has uncommitted changes.
-
-From the code worktree, check the store's Git status. Use the path from `doctor` if the checkout is somewhere else.
-
-```bash
-git -C openspec/.local/team-plans status --short -- openspec/
-```
-
-Commit and push the planning files from the bound checkout before removing the code worktree. Removing the worktree also removes any store checkout inside it.
-
-If your team reviews plans in pull requests, open the plan PR in the store repo and link it from the code PR.
 
 #### Troubleshooting
 
