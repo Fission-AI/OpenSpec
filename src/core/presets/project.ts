@@ -118,7 +118,7 @@ export function findPresetCollection(link: PresetLink): PresetCollection {
         { target: 'config.presets', fix: 'Download it with: openspec list' }
       );
     }
-    return { name: link.repo, dir };
+    return { name: link.repo, dir, downloaded: true };
   }
   if (!path.isAbsolute(link.path) || !isDirectory(link.path)) {
     throw new PresetError(
@@ -130,7 +130,7 @@ export function findPresetCollection(link: PresetLink): PresetCollection {
       }
     );
   }
-  return { name: link.path, dir: link.path };
+  return { name: link.path, dir: link.path, downloaded: false };
 }
 
 /** Whether there's a folder there that this user can see. */

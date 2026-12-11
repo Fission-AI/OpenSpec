@@ -88,14 +88,14 @@ export async function addPresets(
     ? await getPresetCollection(link.repo, link.sha, { onDownload: () => onDownload?.(link.repo) })
     : link.path;
   for (const name of added) {
-    checkPreset(name, { name: result.from, dir }, projectRoot);
+    checkPreset(name, { name: result.from, dir, downloaded: isRepoLink(link) }, projectRoot);
   }
 
-  const schema = readProjectConfig(projectRoot)?.schema ?? 'spec-driven';
   editPresetLinks(projectRoot, (list, doc) =>
     addToList(list, doc, configPath, links, link, existing, replacing)
   );
   if (links.length === 0) {
+    const schema = readProjectConfig(projectRoot)?.schema ?? 'spec-driven';
     result.newDefault = { preset: added[0], insteadOf: schema };
   }
   return result;

@@ -69,6 +69,17 @@ async function failWithError(
   process.exitCode = process.exitCode ?? 1;
 }
 
+/** Reports an error from a deprecated `openspec change` command. */
+async function failChangeCommand(error: unknown, json: boolean | undefined): Promise<void> {
+  const { isPresetError } = await import('../core/presets/errors.js');
+  if (isPresetError(error)) {
+    await failWithError(error, { enabled: json });
+    return;
+  }
+  console.error(`Error: ${(error as Error).message}`);
+  process.exitCode = 1;
+}
+
 const program = new Command();
 const require = createRequire(import.meta.url);
 const { version } = require('../../package.json');
@@ -568,8 +579,7 @@ changeCmd
       const changeCommand = new ChangeCommand();
       await changeCommand.show(changeName, options);
     } catch (error) {
-      console.error(`Error: ${(error as Error).message}`);
-      process.exitCode = 1;
+      await failChangeCommand(error, options?.json);
     }
   });
 
@@ -607,8 +617,7 @@ changeCmd
       // a routine outcome, not an error: a change that fails validation.
       await changeCommand.validate(changeName, options);
     } catch (error) {
-      console.error(`Error: ${(error as Error).message}`);
-      process.exitCode = 1;
+      await failChangeCommand(error, options?.json);
     }
   });
 

@@ -301,13 +301,13 @@ export function loadChangeContext(
     options.changeDir ?? path.join(projectRoot, 'openspec', 'changes', changeName)
   );
 
+  const preset = loadChangePreset(changeDir, projectRoot); // First, for its clearer errors.
   const metadata = readChangeMetadata(changeDir, projectRoot) ?? undefined;
   const unknownMetadataKeys = readUnknownChangeMetadataKeys(changeDir);
   const warnings =
     unknownMetadataKeys.length > 0
       ? [formatUnknownChangeMetadataKeysMessage(unknownMetadataKeys)]
       : [];
-  const preset = loadChangePreset(changeDir, projectRoot);
   const schema = resolveChangeSchema(changeDir, schemaName, projectRoot, {
     metadata: metadata ?? null,
     projectConfig: options.projectConfig,

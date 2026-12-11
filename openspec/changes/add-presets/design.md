@@ -84,7 +84,7 @@ Preset collections go in `<global data directory>/presets/<repo name>-<hash of U
 A new `presets/git.ts` runs the user's own Git, so existing credentials work. Every call:
 
 - turns off prompts, using `GIT_TERMINAL_PROMPT=0`, `GCM_INTERACTIVE=never` and SSH `BatchMode`, keeping any `GIT_SSH_COMMAND` the user has set
-- allows only HTTPS and SSH, through Git's `protocol.allow` settings, so redirects can't get around the check
+- allows only HTTPS and SSH, by setting `GIT_ALLOW_PROTOCOL`, so redirects can't get around the check
 - turns off hooks, submodules and Git LFS downloads
 - drops inherited variables such as `GIT_DIR`, using the existing `envWithoutGitRepoLocation`
 - has a time limit
@@ -95,7 +95,7 @@ A new `presets/git.ts` runs the user's own Git, so existing credentials work. Ev
 
 `extract` checks everything first. Then it copies the schema, writes the preset, edits `config.yaml`, updates the changes in progress, and removes the project's copy of the schema last. If it's interrupted, nothing is lost.
 
-It edits `config.yaml` and `.openspec.yaml` as YAML documents, like `project-skills-scope.ts`, so comments and other fields stay. `writeChangeMetadata` isn't suitable, because it drops fields it doesn't know. A change with no `.openspec.yaml` gets one, because its schema came from the `schema` line that `extract` removes.
+It edits `config.yaml` and `.openspec.yaml` by replacing only the text of the settings that change, so everything else stays exactly as written. `writeChangeMetadata` isn't suitable, because it drops fields it doesn't know. A change with no `.openspec.yaml` gets one, because its schema came from the `schema` line that `extract` removes.
 
 ### Share the preset step across skills
 

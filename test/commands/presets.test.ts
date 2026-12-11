@@ -107,6 +107,13 @@ describe('presets', { timeout: 30_000 }, () => {
       expect(fs.existsSync(change)).toBe(true);
     });
 
+    it.each([['validate'], ['show']])('stops openspec change %s', async (command) => {
+      link('missing');
+      const result = await run(['change', command, 'add-login', '--json']);
+      expect(result.exitCode).toBe(1);
+      expect(json(result).status[0].code).toBe('preset_not_found');
+    });
+
     it('runs commands that do not need presets', async () => {
       link('missing');
       expect((await run(['doctor'])).exitCode).toBe(0);
@@ -143,6 +150,9 @@ describe('presets', { timeout: 30_000 }, () => {
         [['instructions', 'archive', '--change', 'add-login']],
         [['validate', 'add-login']],
         [['show', 'add-login']],
+        [['show', 'add-login', '--type', 'change']],
+        [['change', 'validate', 'add-login']],
+        [['change', 'show', 'add-login']],
         [['archive', 'add-login', '--yes']],
         [['archive', 'add-login', '--yes', '--no-validate']],
       ])('stops openspec %j', async (args) => {
@@ -182,13 +192,16 @@ describe('presets', { timeout: 30_000 }, () => {
     });
 
     it.each([
+      ['a blank preset', 'preset:\n'],
       ['a preset that is not a name', 'preset: [a]\n'],
       ['invalid YAML that names a preset', 'preset: a\ngoal: [\n'],
     ])('stops on %s', async (_, metadata) => {
       addChange('add-login', metadata);
-      const result = await run(['instructions', 'archive', '--change', 'add-login', '--json']);
-      expect(result.exitCode).toBe(1);
-      expect(json(result).status[0].code).toBe('preset_unreadable');
+      for (const command of [['status'], ['instructions', 'proposal'], ['instructions', 'archive']]) {
+        const result = await run([...command, '--change', 'add-login', '--json']);
+        expect(result.exitCode).toBe(1);
+        expect(json(result).status[0].code).toBe('preset_unreadable');
+      }
     });
 
     it('uses the schema of its own preset when several have the same name', async () => {

@@ -24,12 +24,12 @@ describe('readPreset', () => {
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
-  const read = (name: string): Preset =>
-    readPreset(name, { name: 'acme/presets', dir });
+  const read = (name: string, downloaded = false): Preset =>
+    readPreset(name, { name: 'acme/presets', dir, downloaded });
 
-  function problem(name: string): PresetError {
+  function problem(name: string, downloaded = false): PresetError {
     try {
-      read(name);
+      read(name, downloaded);
     } catch (error) {
       expect(error).toBeInstanceOf(PresetError);
       return error as PresetError;
@@ -100,6 +100,37 @@ lifecycle:
   it('rejects a preset that is not valid YAML', () => {
     writePreset(dir, 'bad', 'schema: [\n');
     expect(problem('bad').message).toContain("can't be read");
+  });
+
+  // Editing the downloaded copy of a repo would change the preset on this machine only.
+  describe.each([
+    ['in a downloaded repo', true],
+    ['in a local folder', false],
+  ])('says which file to fix %s', (_, downloaded) => {
+    it.each([
+      ['sets another field', 'schema: spec-driven\nrule: x\n', 'presets/bad.yaml'],
+      ['has no schema', 'context: hello\n', 'presets/bad.yaml'],
+      ['is empty', '', 'presets/bad.yaml'],
+      ['is not valid YAML', 'schema: [\n', 'presets/bad.yaml'],
+      ['uses a missing schema', 'schema: docs\n', 'schemas/docs'],
+      ['uses an invalid schema', 'schema: broken\n', 'schemas/broken/schema.yaml'],
+    ])('when a preset %s', (_problem, content, file) => {
+      writePreset(dir, 'bad', content);
+      fs.mkdirSync(path.join(dir, 'schemas', 'broken'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'schemas', 'broken', 'schema.yaml'), 'name: broken\n');
+
+      const { message, diagnostic } = problem('bad', downloaded);
+      if (downloaded) {
+        expect(diagnostic.fix).toContain(`${file} in that repo`);
+        expect(diagnostic.fix).toMatch(
+          / If you've already linked the preset, then run: openspec preset update$/
+        );
+        expect(`${message} ${diagnostic.fix}`).not.toContain(dir);
+      } else {
+        expect(diagnostic.fix).toContain(path.join(dir, ...file.split('/')));
+        expect(diagnostic.fix).not.toContain('preset update');
+      }
+    });
   });
 
   it('names the preset and the preset collection when the preset is missing', () => {

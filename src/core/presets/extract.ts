@@ -117,7 +117,7 @@ export async function planExtract(
       ...(schema.source === 'built-in' ? [] : [() => copyFolder(schema.dir, newSchemaDir)]),
       () => {
         writeFile(presetPath, preset);
-        readPreset(name, { name: folder, dir: folder }); // Stops here if it isn't valid.
+        readPreset(name, { name: folder, dir: folder, downloaded: false }); // Stops here if it isn't valid.
       },
       () => writeFile(newConfig.filePath, newConfig.text),
       ...changes.updated.map(({ filePath, text }) => () => writeFile(filePath, text)),

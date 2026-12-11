@@ -102,3 +102,9 @@ When a project moves a preset collection to another commit, changes in progress 
 
 - **WHEN** the newer commit's schema adds a document the change doesn't have
 - **THEN** the change's status shows that document as not yet written
+
+#### Scenario: New version adds specs
+
+- **WHEN** a change was created when its preset's schema had no specs, and the newer commit's schema adds them
+- **THEN** the change's status shows specs as skipped
+- **AND** once `skip_specs` is removed from the change's `.openspec.yaml`, its status shows specs as not yet written

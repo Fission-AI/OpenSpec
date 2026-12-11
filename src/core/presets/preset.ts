@@ -19,6 +19,8 @@ export interface PresetCollection {
   /** Its repo URL or path, for messages. */
   name: string;
   dir: string;
+  /** Whether `dir` is a downloaded copy of a repo, rather than a local folder. */
+  downloaded: boolean;
 }
 
 export interface Preset {
@@ -32,6 +34,30 @@ export interface Preset {
 }
 
 /**
+ * How messages name a file in a preset collection. For a repo, it's the file's
+ * path in the repo: editing the downloaded copy would change the preset on
+ * this machine only.
+ *
+ * @param repo - What to call the repo
+ */
+export function shownPath(
+  file: string,
+  collection: PresetCollection,
+  repo: string = collection.name
+): string {
+  return collection.downloaded
+    ? `${path.relative(collection.dir, file).split(path.sep).join('/')} in ${repo}`
+    : file;
+}
+
+/** Finishes the fix for a problem in a preset collection, which might need a new commit. */
+export function withUpdateStep(fix: string, collection: PresetCollection): string {
+  return collection.downloaded
+    ? `${fix} If you've already linked the preset, then run: openspec preset update`
+    : fix;
+}
+
+/**
  * Reads one preset, and finds the schema it uses.
  *
  * @throws PresetError if the preset is missing or invalid
@@ -39,11 +65,11 @@ export interface Preset {
 export function readPreset(name: string, collection: PresetCollection): Preset {
   const presetsDir = path.join(collection.dir, 'presets');
   const fileName = `${name}.yaml`;
-  const invalid = (problem: string, fix?: string): never => {
+  const invalid = (problem: string, fix: string): never => {
     throw new PresetError(
       `Preset '${name}' from ${collection.name} ${problem}`,
       'preset_invalid',
-      { target: 'preset', ...(fix ? { fix } : {}) }
+      { target: 'preset', fix: withUpdateStep(fix, collection) }
     );
   };
 
@@ -58,15 +84,16 @@ export function readPreset(name: string, collection: PresetCollection): Preset {
   }
 
   const filePath = path.join(presetsDir, fileName);
+  const fileToFix = shownPath(filePath, collection, 'that repo');
   let raw: unknown;
   try {
     FileSystemUtils.assertPathWithin(collection.dir, filePath);
     raw = parseConfigYaml(fs.readFileSync(filePath, 'utf-8'));
   } catch (error) {
-    return invalid(`can't be read: ${firstLine(error)}`, `Fix ${filePath}.`);
+    return invalid(`can't be read: ${reason(error, collection)}`, `Fix ${fileToFix}.`);
   }
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
-    return invalid('must set schema.', `Add schema to ${filePath}.`);
+    return invalid('must set schema.', `Add schema to ${fileToFix}.`);
   }
 
   const fields = raw as Record<string, unknown>;
@@ -74,12 +101,12 @@ export function readPreset(name: string, collection: PresetCollection): Preset {
   if (unsupported.length > 0) {
     return invalid(
       `sets ${unsupported.join(', ')}, which a preset can't set.`,
-      `Remove it from ${filePath}. A preset can set ${PRESET_FIELDS.join(', ')}.`
+      `Remove it from ${fileToFix}. A preset can set ${PRESET_FIELDS.join(', ')}.`
     );
   }
   const schemaName = fields.schema;
   if (typeof schemaName !== 'string' || schemaName.trim().length === 0) {
-    return invalid('must set schema.', `Add schema to ${filePath}.`);
+    return invalid('must set schema.', `Add schema to ${fileToFix}.`);
   }
 
   const warnings: string[] = [];
@@ -87,7 +114,7 @@ export function readPreset(name: string, collection: PresetCollection): Preset {
     name,
     filePath,
     collection,
-    schema: { name: schemaName, dir: findSchemaDir(schemaName, collection.dir, invalid) },
+    schema: { name: schemaName, dir: findSchemaDir(schemaName, collection, invalid) },
     settings: parseSettings(fields, (message) => warnings.push(`Preset '${name}': ${message}`)),
     warnings,
   };
@@ -100,8 +127,8 @@ export function readPreset(name: string, collection: PresetCollection): Preset {
  */
 function findSchemaDir(
   name: string,
-  collectionDir: string,
-  invalid: (problem: string, fix?: string) => never
+  collection: PresetCollection,
+  invalid: (problem: string, fix: string) => never
 ): string {
   if (name === '.' || name === '..' || /[\\/:]/.test(name)) {
     return invalid(
@@ -110,18 +137,19 @@ function findSchemaDir(
     );
   }
 
-  const schemasDir = path.join(collectionDir, 'schemas');
+  const schemasDir = path.join(collection.dir, 'schemas');
+  const dir = path.join(schemasDir, name);
+  const toFix = (file: string) => shownPath(file, collection, 'that repo');
   let schemaDir: string | undefined;
   if (listNames(schemasDir).includes(name)) {
-    const dir = path.join(schemasDir, name);
     try {
       for (const target of [dir, path.join(dir, 'schema.yaml'), path.join(dir, 'templates')]) {
-        FileSystemUtils.assertPathWithin(collectionDir, target);
+        FileSystemUtils.assertPathWithin(collection.dir, target);
       }
     } catch {
       return invalid(
         `uses the schema '${name}', which is outside its preset collection.`,
-        `Replace ${dir} with a copy of the schema.`
+        `Replace ${toFix(dir)} with a copy of the schema.`
       );
     }
     if (fs.existsSync(path.join(dir, 'schema.yaml'))) {
@@ -134,14 +162,17 @@ function findSchemaDir(
   if (!schemaDir) {
     return invalid(
       `uses the schema '${name}', which isn't in its preset collection or built in.`,
-      `Add the schema to ${schemasDir}, or use a built-in schema.`
+      `Add the schema as ${toFix(dir)}, or use a built-in schema.`
     );
   }
 
   try {
     loadSchemaFromDir(schemaDir);
   } catch (error) {
-    return invalid(`uses the schema '${name}', which isn't valid: ${firstLine(error)}`);
+    return invalid(
+      `uses the schema '${name}', which isn't valid: ${reason(error, collection)}`,
+      `Fix ${toFix(path.join(dir, 'schema.yaml'))}.`
+    );
   }
   return schemaDir;
 }
@@ -155,6 +186,8 @@ function listNames(dir: string): string[] {
   }
 }
 
-function firstLine(error: unknown): string {
-  return error instanceof Error ? error.message.split('\n')[0] : String(error);
+/** What went wrong, on one line. */
+function reason(error: unknown, { dir, downloaded }: PresetCollection): string {
+  const line = error instanceof Error ? error.message.split('\n')[0] : String(error);
+  return downloaded ? line.replaceAll(dir + path.sep, '') : line;
 }

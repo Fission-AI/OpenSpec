@@ -88,7 +88,7 @@ function listPresetActions(root: ResolvedOpenSpecRoot, project: LifecycleConfigR
     if (read.status === 'unconfigured') {
       return [];
     }
-    const combined = combineLifecycleConfigs(read, project);
+    const combined = combineLifecycleConfigs(preset, read, project);
     if (combined.status === 'invalid') {
       return [{ name, hooks: [], error: toLifecycleError(combined, root) }];
     }

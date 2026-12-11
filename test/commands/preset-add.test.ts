@@ -127,17 +127,17 @@ describe('openspec preset add', { timeout: 30_000 }, () => {
       expect(config()).toBe(before);
     });
 
-    it('and keeps the rest of config.yaml as it was', async () => {
+    it('at the top of config.yaml, and keeps the rest as it was', async () => {
       const before = `# Ours\nschema: spec-driven   # default\n\nrules:\n- oops\ncontext: >\n  folded\n  text\n# End\n`;
       configure(before);
       await succeeds('strict-tdd', folder);
-      expect(config().startsWith(before)).toBe(true);
+      expect(config()).toMatch(/^presets:\n/);
+      expect(config().endsWith(`\n\n${before}`)).toBe(true);
       expect(links()).toHaveLength(1);
 
-      configure(`${config()}\nskillsScope: project  # why\n`);
       await succeeds('lightweight-tdd', folder);
-      expect(config().startsWith(before)).toBe(true);
-      expect(config()).toContain('\nskillsScope: project  # why\n');
+      expect(config()).toMatch(/^presets:\n/);
+      expect(config().endsWith(`\n\n${before}`)).toBe(true);
     });
 
     it('and keeps comments in the list', async () => {
@@ -209,6 +209,13 @@ describe('openspec preset add', { timeout: 30_000 }, () => {
       expect(await fails('bad', folder)).toContain(expected);
     });
 
+    it('when config.yaml has the same key twice', async () => {
+      configure('schema: spec-driven\nrules: {tasks: [a]}\nrules: {tasks: [b]}\n');
+      const error = await fails('strict-tdd', folder);
+      expect(error).toContain('Map keys must be unique at line 3');
+      expect(error).toContain(`Fix the YAML in ${configPath()}.`);
+    });
+
     it('when a preset and the project have an action with the same name', async () => {
       const lifecycle = 'lifecycle:\n  actions:\n    verify-tests:\n      instructions: Go\n';
       writePreset(folder, 'strict-tdd', PRESET + lifecycle);
@@ -217,6 +224,20 @@ describe('openspec preset add', { timeout: 30_000 }, () => {
       expect(error).toContain("'verify-tests'");
       expect(error).toContain(path.join(folder, 'presets', 'strict-tdd.yaml'));
       expect(error).toContain(configPath());
+    });
+
+    it('without pointing at the downloaded copy of a repo', async () => {
+      commit({ 'presets/strict-tdd.yaml': `${PRESET}rule: x\n` });
+      const error = await fails('strict-tdd', repo);
+      expect(error).toContain(
+        "Fix: Remove it from presets/strict-tdd.yaml in that repo. A preset can set schema, context, rules, operations, lifecycle. If you've already linked the preset, then run: openspec preset update"
+      );
+      expect(error).not.toContain(path.join(tempDir, 'data'));
+
+      commit({ 'presets/strict-tdd.yaml': `${PRESET}lifecycle: nope\n` });
+      const lifecycle = await fails('strict-tdd', repo);
+      expect(lifecycle).toContain(`Fix: Fix lifecycle in presets/strict-tdd.yaml in ${repo}.`);
+      expect(lifecycle).not.toContain(path.join(tempDir, 'data'));
     });
 
     it('when the project links a preset with that name from another repo', async () => {

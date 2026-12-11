@@ -21,7 +21,7 @@ import {
   withStoreFlag,
   type ResolvedOpenSpecRoot,
 } from './root-selection.js';
-import type { Preset } from './presets/preset.js';
+import { shownPath, withUpdateStep, type Preset } from './presets/preset.js';
 import { loadLinkedPresets } from './presets/project.js';
 
 /** The built-in hooks OpenSpec's own skills invoke. Tracked by name. */
@@ -204,41 +204,56 @@ export function readLifecycleConfigForRoot(
 
 /** Strict reader for the `lifecycle:` block of a preset. */
 export function readPresetLifecycle(preset: Preset): LifecycleConfigRead {
-  return readLifecycleFile(preset.filePath);
+  const { collection } = preset;
+  const read = readLifecycleFile(preset.filePath);
+  if (read.status === 'unconfigured' || !collection.downloaded) {
+    return read;
+  }
+  const filePath = shownPath(preset.filePath, collection);
+  return read.status === 'ok'
+    ? { ...read, filePath }
+    : { ...read, filePath, fix: withUpdateStep(`Fix lifecycle in ${filePath}.`, collection) };
 }
 
 /**
  * Lifecycle config for a change that uses a preset: the preset's actions and
  * triggers, followed by the project's.
+ *
+ * @param read - The preset's lifecycle config
  */
 export function combineLifecycleConfigs(
-  preset: LifecycleConfigRead,
+  preset: Preset,
+  read: LifecycleConfigRead,
   project: LifecycleConfigRead
 ): LifecycleConfigRead {
-  if (preset.status === 'invalid' || project.status === 'unconfigured') {
-    return preset;
+  if (read.status === 'invalid' || project.status === 'unconfigured') {
+    return read;
   }
-  if (project.status === 'invalid' || preset.status === 'unconfigured') {
+  if (project.status === 'invalid' || read.status === 'unconfigured') {
     return project;
   }
 
-  const shared = Object.keys(preset.config.actions).filter((id) => id in project.config.actions);
+  const shared = Object.keys(read.config.actions).filter((id) => id in project.config.actions);
   if (shared.length > 0) {
     const names = shared.map((id) => `'${id}'`).join(', ');
     return {
       status: 'invalid',
       issues: shared.map(
-        (id) => `The action '${id}' is in both ${preset.filePath} and ${project.filePath}.`
+        (id) => `The action '${id}' is in both ${read.filePath} and ${project.filePath}.`
       ),
       filePath: project.filePath,
-      fix: `Rename or remove ${names} in one of these files: ${preset.filePath}, ${project.filePath}.`,
+      fix:
+        `Rename or remove ${names} in one of these files: ${read.filePath}, ${project.filePath}.` +
+        (preset.collection.downloaded
+          ? " If you change the preset and it's already linked, then run: openspec preset update"
+          : ''),
     };
   }
   return {
     status: 'ok',
     config: {
-      actions: Object.assign(Object.create(null), preset.config.actions, project.config.actions),
-      triggers: [...preset.config.triggers, ...project.config.triggers],
+      actions: Object.assign(Object.create(null), read.config.actions, project.config.actions),
+      triggers: [...read.config.triggers, ...project.config.triggers],
     },
     filePath: project.filePath,
   };
@@ -259,7 +274,7 @@ export function checkLifecycleConfigs(
   for (const preset of loadLinkedPresets(root.path)) {
     const read = readPresetLifecycle(preset);
     configured ||= read.status !== 'unconfigured';
-    const combined = project.status === 'ok' ? combineLifecycleConfigs(read, project) : read;
+    const combined = project.status === 'ok' ? combineLifecycleConfigs(preset, read, project) : read;
     if (read.status === 'invalid') {
       issues.push(...read.issues.map((issue) => `Preset '${preset.name}' (${read.filePath}): ${issue}`));
     } else if (combined.status === 'invalid') {
@@ -361,7 +376,9 @@ export function loadOperationLifecycle(
   preset?: Preset
 ): OperationLifecycleFields {
   const project = readLifecycleConfigForRoot(root, startPath);
-  const read = preset ? combineLifecycleConfigs(readPresetLifecycle(preset), project) : project;
+  const read = preset
+    ? combineLifecycleConfigs(preset, readPresetLifecycle(preset), project)
+    : project;
   if (read.status === 'unconfigured') {
     return {};
   }

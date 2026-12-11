@@ -63,7 +63,7 @@ Provides the `openspec preset` commands for linking presets to a project, moving
 #### Scenario: The rest of the config stays the same
 
 - **WHEN** the command edits `config.yaml`
-- **THEN** other settings and comments stay as they were
+- **THEN** a new `presets` list goes at the top, and other settings and comments stay as they were
 
 ### Requirement: Refuse to link a second preset with the same name
 
@@ -209,7 +209,7 @@ When the user adds from a repo a preset that's linked from a local folder, `open
 #### Scenario: Other settings and comments
 
 - **WHEN** the command edits `config.yaml` or a change's `.openspec.yaml`
-- **THEN** other settings and comments stay as they were
+- **THEN** a new `presets` list goes at the top of `config.yaml`, and other settings and comments stay as they were
 
 #### Scenario: Next step
 

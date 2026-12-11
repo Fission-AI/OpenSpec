@@ -41,8 +41,25 @@ describe.each<[string, (text: string) => string]>([
     expect(text('presets')).toBeNull();
   });
 
-  it('adds a setting at the end, and changes nothing else', () => {
-    expect(change(source, { presets: 'presets: []\n' })).toBe(source + eol('\npresets: []\n'));
+  it('adds a setting at the top, and changes nothing else', () => {
+    expect(change(source, { presets: 'presets: []\n' })).toBe(eol('presets: []\n\n') + source);
+  });
+
+  it('adds a setting where it removes the first one', () => {
+    expect(change(eol('schema: tdd\n\n# Rules\nrules: {}\n'), { schema: null, presets: 'presets: []\n' })).toBe(
+      eol('presets: []\n\n# Rules\nrules: {}\n')
+    );
+  });
+
+  it.each([
+    ["a comment that's about the whole file", '# Our config\n# Ask Sam\n\n'],
+    ['what YAML needs first', '# Ours\n%YAML 1.2\n---\n'],
+    ['both', '--- # Start\n# Our config\n\n'],
+    ['a byte order mark', '\uFEFF'],
+  ])('adds a setting below %s', (_, start) => {
+    expect(change(eol(`${start}# The default\nschema: tdd\n`), { presets: 'presets: []\n' })).toBe(
+      eol(`${start}presets: []\n\n# The default\nschema: tdd\n`)
+    );
   });
 
   it('replaces a setting, and changes nothing else', () => {
@@ -72,8 +89,12 @@ describe.each<[string, (text: string) => string]>([
 describe('editing YAML files', () => {
   it.each([
     ['an empty file', '', 'presets: []\n'],
-    ['only comments', '# Hi\n', '# Hi\n\npresets: []\n'],
-    ['no newline at the end', 'schema: tdd', 'schema: tdd\n\npresets: []\n'],
+    ['only comments', '# Hi\n', 'presets: []\n\n# Hi\n'],
+    ['only a comment and a blank line', '# Hi\n\n', '# Hi\n\npresets: []\n'],
+    ['no newline at the end', 'schema: tdd', 'presets: []\n\nschema: tdd'],
+    ['a blank line at the start', '\nschema: tdd\n', 'presets: []\n\nschema: tdd\n'],
+    ['an end marker', 'schema: tdd\n...\n', 'presets: []\n\nschema: tdd\n...\n'],
+    ['text that keeps its blank lines', 'context: |+\n  Hi\n\n\n', 'presets: []\n\ncontext: |+\n  Hi\n\n\n'],
     ['an empty setting', 'presets:\nschema: tdd\n', 'presets: []\nschema: tdd\n'],
   ])('handles %s', (_, source, expected) => {
     expect(change(source, { presets: 'presets: []\n' })).toBe(expected);
@@ -83,6 +104,8 @@ describe('editing YAML files', () => {
     ["isn't valid", 'schema: [tdd\n', { presets: 'presets: []\n' }],
     ['is in braces', '{ schema: tdd }\n', { presets: 'presets: []\n' }],
     ['is a list', '- schema\n', { presets: 'presets: []\n' }],
+    ['has the same key twice', 'rules: {}\nrules: {}\n', { presets: 'presets: []\n' }],
+    ['has the same key twice in a setting', 'rules:\n  a: []\n  a: []\n', { presets: 'presets: []\n' }],
     ['uses a removed setting elsewhere', 'rules: &a {}\nx: *a\n', { rules: null }],
   ])('refuses a file that %s', (_, source, changes) => {
     expect(() => change(source, changes)).toThrow(PresetError);

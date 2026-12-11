@@ -254,8 +254,9 @@ describe('openspec preset update', { timeout: 30_000 }, () => {
       commit({ 'presets/strict.yaml': PRESET + lifecycle });
       const error = await fails();
       expect(error).toContain("'verify-tests'");
-      expect(error).toContain(path.join('presets', 'strict.yaml'));
+      expect(error).toContain(`presets/strict.yaml in ${repo}`);
       expect(error).toContain(configPath());
+      expect(error).not.toContain(path.join(tempDir, 'data'));
     });
 
     it('when the project does not link the repo', async () => {

@@ -165,7 +165,7 @@ describe('openspec preset extract', { timeout: 30_000 }, () => {
     setUp();
     await extract('strict-tdd', folder);
     expect(config()).toBe(
-      `# Our config\n\ncontext: >\n  We build\n  things.\n\n# Hooks\n\nskillsScope: project   # keep\n\npresets:\n  - path: ${folder}\n    use: [strict-tdd]\n`
+      `presets:\n  - path: ${folder}\n    use: [strict-tdd]\n\n# Our config\n\ncontext: >\n  We build\n  things.\n\n# Hooks\n\nskillsScope: project   # keep\n`
     );
   });
 
@@ -248,6 +248,7 @@ describe('openspec preset extract', { timeout: 30_000 }, () => {
 
     it.each([
       ['YAML', 'schema: [tdd\n', configPath],
+      ['YAML, because it has the same key twice', `${CONFIG}schema: tdd\n`, configPath],
       ['schema', 'schema: gone\n', () => "'gone'"],
       ['lifecycle', 'lifecycle:\n  oops: 1\n', () => 'oops'],
     ])("when the project's %s isn't valid", async (_, text, expected) => {

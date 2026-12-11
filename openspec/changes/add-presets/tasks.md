@@ -57,7 +57,7 @@ Each group can be merged on its own, in this order. Release them together, becau
 
 - [x] 7.1 Add an end-to-end test that runs `preset add`, creates a change, reads its instructions, moves the preset collection with `preset update`, and archives the change. Verify: it passes without going online.
 - [x] 7.2 Run `pnpm lint`, `pnpm test` and `openspec validate add-presets --strict`. Verify: all pass, and tests for projects without presets needed no changes, apart from skill text and the renamed argument.
-- [ ] 7.3 Push the branch and check CI on Windows, macOS and Linux. Verify: every test job passes, including `windows-pwsh`.
+- [x] 7.3 Push the branch and check CI on Windows, macOS and Linux. Verify: every test job passes, including `windows-pwsh`.
 
 ## Workflow follow-up
 

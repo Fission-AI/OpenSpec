@@ -81,6 +81,14 @@ describe('presets linked from a git repo', { timeout: 30_000 }, () => {
     expect(host.connections).toBe(connections);
   });
 
+  it.each([['validate'], ['show']])('are downloaded by openspec change %s', async (command) => {
+    link(commit({ 'presets/strict.yaml': 'schema: spec-driven\n' }));
+    fs.writeFileSync(path.join(addChange('add-login'), 'proposal.md'), '# Login\n');
+    const result = await run(['change', command, 'add-login']);
+    expect(result.stderr).toContain(`Downloading the preset collection ${repo}...`);
+    expect(result.stderr).not.toContain('Error:');
+  });
+
   it('keep standard output to JSON with --json', async () => {
     link(commit({ 'presets/strict.yaml': 'schema: spec-driven\n' }));
     addChange('add-login');
@@ -145,6 +153,33 @@ describe('presets linked from a git repo', { timeout: 30_000 }, () => {
     expect(result.stderr).toContain('openspec preset update');
   });
 
+  it.each([
+    ['has the same name as one of the project\'s', 'actions: {lint: {instructions: Go.}}', /'lint'/],
+    ['is invalid', 'nope: 1', /nope/],
+  ])("say where a lifecycle action is, in the repo, if it %s", async (_, lifecycle, problem) => {
+    const sha = commit({ 'presets/strict.yaml': `schema: spec-driven\nlifecycle: {${lifecycle}}\n` });
+    link(sha);
+    fs.appendFileSync(
+      path.join(root, 'openspec', 'config.yaml'),
+      'lifecycle: {actions: {lint: {instructions: Go.}}}\n'
+    );
+    addChange('add-login');
+
+    const inRepo = `presets/strict.yaml in ${repo}`;
+    const apply = await json(['instructions', 'apply', '--change', 'add-login']);
+    const { presets } = await json(['lifecycle', 'actions']);
+    for (const error of [apply.lifecycleError, presets[0].error]) {
+      expect(error.issues[0]).toMatch(problem);
+      expect(error.fix).toContain(inRepo);
+      expect(error.fix).toMatch(/linked.*, then run: openspec preset update$/);
+    }
+    const { items } = await json(['validate', '--all']);
+    const item = items.find((entry: any) => entry.type === 'config');
+    expect(item.issues[0].message).toContain(inRepo);
+    // The downloaded copy's path has the commit in it.
+    expect(JSON.stringify([apply.lifecycleError, presets, item])).not.toContain(sha);
+  });
+
   it('stop commands when the URL contains a password', async () => {
     fs.writeFileSync(
       path.join(root, 'openspec', 'config.yaml'),
@@ -195,6 +230,31 @@ describe('presets linked from a git repo', { timeout: 30_000 }, () => {
 
     link(first);
     expect(await rules()).toEqual(['first']);
+  });
+
+  it("don't add specs to a change created without them", async () => {
+    const plan = '  - {id: plan, generates: plan.md, description: d, template: t.md, requires: []}\n';
+    const specs = '  - {id: specs, generates: specs/**/*.md, description: d, template: t.md, requires: []}\n';
+    const schema = (artifacts: string) => ({
+      'presets/strict.yaml': 'schema: quick\n',
+      'schemas/quick/schema.yaml': `name: quick\nversion: 1\nartifacts:\n${artifacts}`,
+      'schemas/quick/templates/t.md': '# Title\n',
+    });
+    link(commit(schema(plan)));
+    expect((await run(['new', 'change', 'add-login'])).exitCode).toBe(0);
+    link(commit(schema(plan + specs)));
+
+    const specsStatus = async () =>
+      (await json(['status', '--change', 'add-login'])).artifacts.find(
+        (artifact: any) => artifact.id === 'specs'
+      ).status;
+    expect(await specsStatus()).toBe('skipped');
+
+    const metadata = path.join(root, 'openspec', 'changes', 'add-login', '.openspec.yaml');
+    const text = fs.readFileSync(metadata, 'utf-8');
+    expect(text).toContain('skip_specs: true\n');
+    fs.writeFileSync(metadata, text.replace('skip_specs: true\n', ''));
+    expect(await specsStatus()).toBe('ready');
   });
 
   it('can be at different commits in different projects', async () => {

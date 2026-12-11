@@ -26,12 +26,12 @@ export function checkPreset(
     throw new PresetError(
       `Preset '${name}' from ${collection.name} has invalid lifecycle actions: ${lifecycle.issues.join(' ')}`,
       'preset_invalid',
-      { target: 'preset', fix: `Fix lifecycle in ${lifecycle.filePath}.` }
+      { target: 'preset', fix: lifecycle.fix ?? `Fix lifecycle in ${lifecycle.filePath}.` }
     );
   }
   const project = readLifecycleConfig(projectRoot);
   if (project.status === 'ok') {
-    const combined = combineLifecycleConfigs(lifecycle, project);
+    const combined = combineLifecycleConfigs(preset, lifecycle, project);
     if (combined.status === 'invalid') {
       throw new PresetError(combined.issues.join(' '), 'preset_lifecycle_conflict', {
         target: 'preset',

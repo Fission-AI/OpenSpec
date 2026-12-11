@@ -82,7 +82,7 @@ async function planUpdate(
   const newDir = await download(to);
   for (const name of presets) {
     try {
-      checkPreset(name, { name: repo, dir: newDir }, projectRoot);
+      checkPreset(name, { name: repo, dir: newDir, downloaded: true }, projectRoot);
     } catch (error) {
       throw isPresetError(error) ? cannotUpdate(link, to, error, projectRoot) : error;
     }
@@ -128,7 +128,8 @@ async function showChanges(
     files.add(path.join('presets', `${name}.yaml`));
     for (const dir of [oldDir, newDir]) {
       try {
-        const schemaDir = path.relative(dir, readPreset(name, { name: repo, dir }).schema.dir);
+        const preset = readPreset(name, { name: repo, dir, downloaded: true });
+        const schemaDir = path.relative(dir, preset.schema.dir);
         if (!schemaDir.startsWith('..') && !path.isAbsolute(schemaDir)) {
           files.add(schemaDir);
         }

@@ -21,7 +21,7 @@ export function settingText(filePath: string, source: string, key: string): stri
 }
 
 /**
- * Replaces, adds or removes top-level settings.
+ * Replaces, adds or removes top-level settings. New ones go at the top.
  *
  * @param changes - The new text for each setting, or null to remove it
  * @returns The file's new text
@@ -59,9 +59,11 @@ export function changeSettings(
     }
     edited = before + text + after;
   }
-  for (const text of added) {
-    const before = edited.trimEnd();
-    edited = before ? `${before}${newline}${newline}${text}` : text;
+  if (added.length > 0) {
+    const top = FILE_START.exec(source)![0].length;
+    const before = edited.slice(0, top);
+    const after = edited.slice(top).replace(/^(?:[ \t]*\r?\n)+/, '');
+    edited = before + [...added, ...(after ? [after] : [])].join(newline);
   }
 
   const expected: Record<string, unknown> = { ...toObject(filePath, source) };
@@ -101,7 +103,7 @@ export function cannotEdit(filePath: string): PresetError {
 }
 
 function parse(filePath: string, source: string): Document.Parsed {
-  const doc = parseDocument(source, { uniqueKeys: false });
+  const doc = parseDocument(source);
   if (doc.errors.length > 0) {
     throw new PresetError(
       `Couldn't read ${filePath}: ${doc.errors[0].message.split('\n')[0]}`,
@@ -120,6 +122,10 @@ function toObject(filePath: string, source: string): Record<string, unknown> {
     throw cannotEdit(filePath); // For example, an edit removed an anchor that's used elsewhere.
   }
 }
+
+/** The start of a file: a byte order mark, anything up to "---", and a comment with a blank line after it. */
+const FILE_START =
+  /^\uFEFF?(?:(?:(?:[ \t]*#.*|%.*|[ \t]*)\r?\n)*---(?!\S).*(?:\r?\n|$))?(?:(?:[ \t]*#.*\r?\n)+(?:[ \t]*\r?\n)+)?/;
 
 function findSetting(doc: Document.Parsed, source: string, key: string): Span | null {
   if (!isMap(doc.contents)) {
