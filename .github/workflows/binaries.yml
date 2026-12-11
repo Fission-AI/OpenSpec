@@ -351,7 +351,6 @@ jobs:
         run: |
           # `openspec install` (install-check.sh) downloads from this build, served locally.
           node scripts/binary/serve.mjs dist-bin 8766 &
-          echo "Temp folder: $(node -p "require('os').tmpdir()")"
           for _ in $(seq 20); do curl -sf -o /dev/null http://127.0.0.1:8766/SHA256SUMS && break; sleep 0.5; done
           if [ -n "$ALPINE" ]; then
             # Copied in: the container installs its own (musl) dependencies.
