@@ -246,7 +246,8 @@ When the user adds from a repo a preset that's linked from a local folder, `open
 #### Scenario: A file can't be put back
 
 - **WHEN** a step fails, and then one of the files can't be put back
-- **THEN** the command still puts back everything else, and stops with an error that says what it couldn't put back
+- **THEN** the command still puts back the other files, but keeps the new preset and schema
+- **AND** it stops with an error that says what it couldn't put back, and where the preset and schema are
 
 #### Scenario: Next step
 

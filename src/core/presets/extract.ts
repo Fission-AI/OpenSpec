@@ -38,6 +38,8 @@ export interface ExtractStep {
   run: () => void;
   /** Safe to call even if `run` stopped partway. */
   undo: () => void;
+  /** What `run` creates and `undo` deletes. Kept if an earlier undo fails. */
+  creates?: string;
 }
 
 export interface ExtractPlan {
@@ -141,13 +143,20 @@ export async function planExtract(
       { run: () => {}, undo: () => newFolders.forEach(removeIfEmpty) },
       ...(schema.source === 'built-in'
         ? []
-        : [{ run: () => copyFolder(schema.dir, newSchemaDir), undo: () => remove(newSchemaDir) }]),
+        : [
+            {
+              run: () => copyFolder(schema.dir, newSchemaDir),
+              undo: () => remove(newSchemaDir),
+              creates: newSchemaDir,
+            },
+          ]),
       {
         run: () => {
           writeFile(presetPath, preset);
           readPreset(name, { name: folder, dir: folder, downloaded: false }); // Stops here if it isn't valid.
         },
         undo: () => remove(presetPath),
+        creates: presetPath,
       },
       writeStep(newConfig.filePath, newConfig.text),
       ...changes.updated.map(({ filePath, text }) => writeStep(filePath, text)),
@@ -179,7 +188,14 @@ export function runExtract(plan: ExtractPlan): void {
   } catch (error) {
     const reason = sentence(error);
     const undoErrors: string[] = [];
+    const kept: string[] = [];
     for (const step of started.reverse()) {
+      // Once a file can't be put back, the new preset or schema might be the
+      // only copy of what was moved, so it stays.
+      if (undoErrors.length > 0 && step.creates) {
+        kept.push(step.creates);
+        continue;
+      }
       try {
         step.undo();
       } catch (undoError) {
@@ -187,8 +203,9 @@ export function runExtract(plan: ExtractPlan): void {
       }
     }
     if (undoErrors.length > 0) {
+      const keptText = kept.length > 0 ? ` Kept ${kept.join(' and ')}, so that nothing is lost.` : '';
       throw new PresetError(
-        `Couldn't create the preset: ${reason} Then couldn't put everything back: ${undoErrors.join(' ')}`,
+        `Couldn't create the preset: ${reason} Then couldn't put everything back: ${undoErrors.join(' ')}${keptText}`,
         'preset_extract_incomplete',
         { fix: `Undo the rest by hand. Check ${plan.folder} and the project's openspec folder.` }
       );

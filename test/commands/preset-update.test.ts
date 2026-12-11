@@ -7,7 +7,7 @@ import { parse } from 'yaml';
 import { updatePresets } from '../../src/core/presets/update.js';
 import { FakeGitHost } from '../helpers/fake-git-host.js';
 import { createOpenSpecRoot } from '../helpers/openspec-fixtures.js';
-import { presetsYaml, schemaYaml } from '../helpers/presets.js';
+import { presetsYaml, schemaYaml, writePreset } from '../helpers/presets.js';
 import { runCLI, type RunCLIResult } from '../helpers/run-cli.js';
 import { cleanupTempPath } from '../helpers/temp-cleanup.js';
 
@@ -246,6 +246,23 @@ describe('openspec preset update', { timeout: 30_000 }, () => {
     const latest = commit({});
     await succeeds(repo);
     expect(links()).toEqual([broken, { repo, sha: latest, use: ['strict'] }]);
+  });
+
+  it('updates a repo when the project also links a folder by a relative path', async () => {
+    const from = commit({ 'presets/strict.yaml': PRESET });
+    const to = commit({ 'presets/strict.yaml': `${PRESET}context: Hi\n` });
+    writePreset(path.join(tempDir, 'local'), 'local', PRESET);
+    configure(
+      presetsYaml([
+        { repo, sha: from, use: ['strict'] },
+        { path: '../../local', use: ['local'] },
+      ])
+    );
+    await succeeds();
+    expect(links()).toEqual([
+      { repo, sha: to, use: ['strict'] },
+      { path: '../../local', use: ['local'] },
+    ]);
   });
 
   describe('stops', () => {

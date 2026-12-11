@@ -363,25 +363,39 @@ describe('openspec preset extract', { timeout: 30_000 }, () => {
     await extract('strict-tdd', folder);
   });
 
-  it('puts back everything else if one file cannot be put back', async () => {
+  it.each<[string, number, () => string]>([
+    ["a change's .openspec.yaml", -2, () => metadataPath('add-login')],
+    ['config.yaml', -3, () => configPath()],
+    ["the project's schema", -1, () => path.join(schemasDir(), 'tdd')],
+  ])('keeps the new preset and schema if %s cannot be put back', async (_, step, notPutBack) => {
     setUp();
     addChange('add-login', 'schema: tdd\n');
-    const config = fs.readFileSync(configPath(), 'utf-8');
+    const before = snapshot();
     const plan = await planExtract(await resolveOpenSpecRoot({ startPath: root }), 'strict-tdd', folder);
-    const change = plan.steps.at(-2)!; // The change's .openspec.yaml
-    const { run } = change;
-    change.run = () => {
+    // The last step fails after its change, which is the most there is to undo.
+    const last = plan.steps.at(-1)!;
+    const { run } = last;
+    last.run = () => {
       run();
       throw new Error('Disk full.');
     };
-    change.undo = () => {
-      throw new Error("Can't write add-login.");
+    plan.steps.at(step)!.undo = () => {
+      throw new Error("Can't write it.");
     };
+    const newSchema = path.join(folder, 'schemas', 'tdd');
     expect(() => runExtract(plan)).toThrowError(
-      "Couldn't create the preset: Disk full. Then couldn't put everything back: Can't write add-login."
+      `Couldn't create the preset: Disk full. Then couldn't put everything back: Can't write it. Kept ${presetPath()} and ${newSchema}, so that nothing is lost.`
     );
-    expect(fs.readFileSync(configPath(), 'utf-8')).toBe(config);
-    expect(fs.existsSync(folder)).toBe(false);
+    // They might be the only copies left.
+    expect(preset().rules).toBeDefined();
+    expect(fs.existsSync(path.join(newSchema, 'schema.yaml'))).toBe(true);
+    // Everything else is put back.
+    const after = snapshot();
+    for (const [file, text] of Object.entries(before)) {
+      if (!file.startsWith(notPutBack())) {
+        expect(after[file], file).toBe(text);
+      }
+    }
   });
 
   // Root can write to a read-only file.

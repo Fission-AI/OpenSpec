@@ -79,7 +79,12 @@ export function readPresetLinks(projectRoot: string): PresetLink[] {
   if (!isPlainObject(raw)) {
     return [];
   }
-  return parsePresetLinks(raw.presets, filePath).map((link) =>
+  return resolvePresetLinks(raw.presets, filePath);
+}
+
+/** Checks the value of `presets`, and makes each folder's path absolute. */
+export function resolvePresetLinks(raw: unknown, filePath: string): PresetLink[] {
+  return parsePresetLinks(raw, filePath).map((link) =>
     isRepoLink(link) ? link : { ...link, path: resolveFolder(filePath, link.path) }
   );
 }

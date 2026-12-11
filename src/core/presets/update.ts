@@ -12,7 +12,7 @@ import { getLatestCommit, getPresetCollection } from './download.js';
 import { cannotEdit } from './edit-yaml.js';
 import { isPresetError, PresetError } from './errors.js';
 import { diffFolders } from './git.js';
-import { isRepoLink, parsePresetLinks, readPresetLinks, type RepoPresetLink } from './links.js';
+import { isRepoLink, readPresetLinks, resolvePresetLinks, type RepoPresetLink } from './links.js';
 import { readPreset } from './preset.js';
 
 export interface UpdatedPresets {
@@ -59,7 +59,7 @@ export async function updatePresets(
   if ([...updates.values()].some(({ from, to }) => from !== to)) {
     editPresetLinks(projectRoot, (list, doc) => {
       const filePath = configFilePath(projectRoot);
-      if (!isDeepStrictEqual(parsePresetLinks(doc.toJS()?.presets, filePath), links)) {
+      if (!isDeepStrictEqual(resolvePresetLinks(doc.toJS()?.presets, filePath), links)) {
         throw new PresetError(
           `${filePath} changed while OpenSpec was updating its presets.`,
           'preset_config_changed',
