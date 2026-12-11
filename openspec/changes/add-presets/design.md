@@ -91,9 +91,19 @@ A new `presets/git.ts` runs the user's own Git, so existing credentials work. Ev
 
 `repo` values are checked before Git runs. An HTTPS URL can't contain a username or password, because tokens can appear as either.
 
-### Copy before deleting in `extract`
+### Copy before deleting in `extract`, and undo if a step fails
 
-`extract` checks everything first. Then it copies the schema, writes the preset, edits `config.yaml`, updates the changes in progress, and removes the project's copy of the schema last. If it's interrupted, nothing is lost.
+`extract` checks everything first. Then it copies the schema, writes the preset, edits `config.yaml`, updates the changes in progress, and removes the project's copy of the schema last.
+
+Each step can undo itself. If a step fails, for example because a change's `.openspec.yaml` can't be written, `extract` undoes the steps in reverse order and says that nothing was changed:
+
+- It restores `config.yaml` and each `.openspec.yaml` from the text it read before editing them.
+- It deletes the preset file and schema folder it created, and any folders it created for them that are now empty. `extract` refuses to start if that preset or schema folder already exists, so it never deletes one that was there before. Other presets and schemas in the preset collection stay as they were.
+- If it already removed the project's copy of the schema, it copies it back from the preset collection.
+
+Undo doesn't cover OpenSpec being killed partway, which leaves no chance to run it. No file is lost, because nothing is deleted until it's in its new place. But `config.yaml` can already link the preset while some changes in progress still have `schema` in place of `preset`, and running `extract` again stops because the preset exists. To recover, either restore the project's `openspec` folder from Git and delete the new preset and schema, or finish by hand: replace `schema` with `preset` in each change and delete the project's copy of the schema.
+
+*Alternative: let a second run continue the first.* It would have to guess which files the first run made and which changes it meant to switch. The steps are a few local writes, so being killed between them is rare.
 
 It edits `config.yaml` and `.openspec.yaml` by replacing only the text of the settings that change, so everything else stays exactly as written. `writeChangeMetadata` isn't suitable, because it drops fields it doesn't know. A change with no `.openspec.yaml` gets one, because its schema came from the `schema` line that `extract` removes.
 
