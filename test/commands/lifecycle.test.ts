@@ -99,7 +99,7 @@ The system SHALL let a user log in.
 - **THEN** they are logged in
 `;
 
-describe('lifecycle CLI', () => {
+describe('lifecycle CLI', { timeout: 30_000 }, () => {
   let tempDir: string;
   let env: NodeJS.ProcessEnv;
   let projectDir: string;

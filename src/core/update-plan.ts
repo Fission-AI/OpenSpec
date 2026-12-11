@@ -63,6 +63,12 @@ export interface UpdatePlan {
    * broken tool must not cost the caller the rest of the plan.
    */
   failures: UpdatePlanFailure[];
+  /**
+   * Whether an interactive update would prompt the user. Always false with
+   * `--force`. Excludes the CLI upgrade prompt, which depends on a version
+   * check a dry run never makes.
+   */
+  asks: boolean;
 }
 
 /** Every filesystem mutation `update` makes while generating artifacts. */
@@ -298,7 +304,7 @@ export class UpdatePlanRecorder implements UpdateFileOps {
    * it. A file written and then removed, or rewritten with the bytes it
    * already had, is no change at all.
    */
-  getPlan(): UpdatePlan {
+  getPlan(): Omit<UpdatePlan, 'asks'> {
     const byPath = new Map<string, UpdatePlanChange>();
     for (const [filePath, tool] of this.touched) {
       const before = originalEntry(filePath);
