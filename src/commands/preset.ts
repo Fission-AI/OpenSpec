@@ -2,7 +2,7 @@
 
 import { addPresets } from '../core/presets/add.js';
 import { PresetError } from '../core/presets/errors.js';
-import { planExtract } from '../core/presets/extract.js';
+import { planExtract, runExtract } from '../core/presets/extract.js';
 import { updatePresets, type UpdatedPresets } from '../core/presets/update.js';
 import { resolveRootForCommand } from '../core/root-selection.js';
 import { emitFailure } from './shared-output.js';
@@ -52,9 +52,7 @@ export async function presetExtractCommand(name: string, folder: string): Promis
   await report(async () => {
     const root = await resolveRootForCommand({}, { allowImplicitRoot: false });
     const plan = await planExtract(root!, name, folder);
-    for (const step of plan.steps) {
-      step();
-    }
+    runExtract(plan);
 
     console.log(`Created the preset ${name}: ${plan.presetPath}`);
     if (plan.updatedChanges.length > 0) {

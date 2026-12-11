@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { parse } from 'yaml';
 
-import { planExtract } from '../../src/core/presets/extract.js';
+import { planExtract, runExtract } from '../../src/core/presets/extract.js';
 import { resolveOpenSpecRoot } from '../../src/core/root-selection.js';
 import { createOpenSpecRoot } from '../helpers/openspec-fixtures.js';
 import { presetsYaml, writePreset, writeSchema } from '../helpers/presets.js';
@@ -311,6 +311,62 @@ describe('openspec preset extract', { timeout: 30_000 }, () => {
     });
   });
 
+  it('puts everything back if a step fails', async () => {
+    setUp();
+    addChange('add-login', 'schema: tdd\ngoal: Log in\n');
+    addChange('no-metadata', null);
+    const before = snapshot();
+    const plan = async () =>
+      planExtract(await resolveOpenSpecRoot({ startPath: root }), 'strict-tdd', folder);
+    const { length } = (await plan()).steps;
+
+    for (let failing = 0; failing < length; failing++) {
+      const steps = (await plan()).steps;
+      const { run } = steps[failing];
+      // Fails after its write, which is the most there is to undo.
+      steps[failing].run = () => {
+        run();
+        throw new Error('Disk full.');
+      };
+      const failed = { ...(await plan()), steps };
+      expect(() => runExtract(failed), `step ${failing}`).toThrowError(
+        "Couldn't create the preset: Disk full. Nothing was changed."
+      );
+      expect(snapshot(), `step ${failing}`).toEqual(before);
+      expect(fs.existsSync(folder), `step ${failing}`).toBe(false);
+      expect(fs.existsSync(metadataPath('no-metadata')), `step ${failing}`).toBe(false);
+    }
+
+    // It still works afterwards.
+    await extract('strict-tdd', folder);
+  });
+
+  // Root can write to a read-only file.
+  it.skipIf(process.getuid?.() === 0)('puts everything back if a file is read-only', async () => {
+    setUp();
+    addChange('add-login', 'schema: tdd\n');
+    addChange('locked', 'schema: tdd\n');
+    fs.chmodSync(metadataPath('locked'), 0o444);
+    try {
+      expect(await fails('strict-tdd', folder)).toContain('Nothing was changed.');
+    } finally {
+      fs.chmodSync(metadataPath('locked'), 0o644);
+    }
+  });
+
+  it('keeps a preset collection that was already there when it puts everything back', async () => {
+    setUp();
+    writePreset(folder, 'other', 'schema: spec-driven\n');
+    const before = snapshot();
+    const plan = await planExtract(await resolveOpenSpecRoot({ startPath: root }), 'strict-tdd', folder);
+    plan.steps.at(-1)!.run = () => {
+      throw new Error('Disk full.');
+    };
+    expect(() => runExtract(plan)).toThrowError('Nothing was changed.');
+    expect(snapshot()).toEqual(before);
+    expect(fs.existsSync(presetPath('other'))).toBe(true);
+  });
+
   it('loses nothing if it is interrupted', async () => {
     const plan = async () => planExtract(await resolveOpenSpecRoot({ startPath: root }), 'strict-tdd', folder);
     const reset = () => {
@@ -321,11 +377,11 @@ describe('openspec preset extract', { timeout: 30_000 }, () => {
     };
     reset();
     const { length } = (await plan()).steps;
-    expect(length).toBe(5); // Schema, preset, config, change, then the old schema.
+    expect(length).toBe(6); // New folders, schema, preset, config, change, then the old schema.
 
     for (let done = 0; done <= length; done++) {
       reset();
-      (await plan()).steps.slice(0, done).forEach((step) => step());
+      (await plan()).steps.slice(0, done).forEach((step) => step.run());
 
       const everything = Object.values(snapshot()).join('\n');
       for (const text of [RULES, OPERATIONS, LIFECYCLE, 'We build\n', '# tests from tdd', 'goal: Log in']) {

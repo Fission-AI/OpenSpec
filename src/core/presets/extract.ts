@@ -33,12 +33,19 @@ import { isDirectory } from './project.js';
 
 const MOVED_SETTINGS = ['rules', 'operations', 'lifecycle'];
 
+/** One write, and how to put back what was there before it. */
+export interface ExtractStep {
+  run: () => void;
+  /** Safe to call even if `run` stopped partway. */
+  undo: () => void;
+}
+
 export interface ExtractPlan {
   /**
    * What to do, in order. Nothing is deleted until it's in its new place, so
-   * nothing is lost if OpenSpec is interrupted.
+   * no file is lost if OpenSpec is stopped partway. Run them with `runExtract`.
    */
-  steps: Array<() => void>;
+  steps: ExtractStep[];
   folder: string;
   presetPath: string;
   /** Changes in progress that get the new preset. */
@@ -113,17 +120,32 @@ export async function planExtract(
   );
 
   const changes = await planChanges(root, schema.name, name);
+  const remove = (target: string) =>
+    fs.rmSync(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  // Checked above: the preset and the schema's new folder don't exist yet, so
+  // undoing these steps removes only what they made.
+  const newFolders = [
+    path.join(folder, 'schemas'),
+    path.join(folder, 'presets'),
+    folder,
+  ].filter((dir) => !fs.existsSync(dir));
   return {
     steps: [
-      ...(schema.source === 'built-in' ? [] : [() => copyFolder(schema.dir, newSchemaDir)]),
-      () => {
-        writeFile(presetPath, preset);
-        readPreset(name, { name: folder, dir: folder, downloaded: false }); // Stops here if it isn't valid.
+      { run: () => {}, undo: () => newFolders.forEach(removeIfEmpty) },
+      ...(schema.source === 'built-in'
+        ? []
+        : [{ run: () => copyFolder(schema.dir, newSchemaDir), undo: () => remove(newSchemaDir) }]),
+      {
+        run: () => {
+          writeFile(presetPath, preset);
+          readPreset(name, { name: folder, dir: folder, downloaded: false }); // Stops here if it isn't valid.
+        },
+        undo: () => remove(presetPath),
       },
-      () => writeFile(newConfig.filePath, newConfig.text),
-      ...changes.updated.map(({ filePath, text }) => () => writeFile(filePath, text)),
+      writeStep(newConfig.filePath, newConfig.text),
+      ...changes.updated.map(({ filePath, text }) => writeStep(filePath, text)),
       ...(schema.source === 'project'
-        ? [() => fs.rmSync(schema.dir, { recursive: true, maxRetries: 5, retryDelay: 100 })]
+        ? [{ run: () => remove(schema.dir), undo: () => copyFolder(newSchemaDir, schema.dir) }]
         : []),
     ],
     folder,
@@ -132,6 +154,68 @@ export async function planExtract(
     movedSettings: [...moved.keys()],
     changesLosingSettings: moved.size > 0 ? changes.others : [],
   };
+}
+
+/**
+ * Runs a plan's steps. If one fails, puts back everything the earlier ones
+ * changed, so that the project isn't left half moved.
+ *
+ * @throws PresetError if a step fails
+ */
+export function runExtract(plan: ExtractPlan): void {
+  const started: ExtractStep[] = [];
+  try {
+    for (const step of plan.steps) {
+      started.push(step);
+      step.run();
+    }
+  } catch (error) {
+    const reason = sentence(error);
+    try {
+      started.reverse().forEach((step) => step.undo());
+    } catch (undoError) {
+      throw new PresetError(
+        `Couldn't create the preset: ${reason} Then couldn't put everything back: ${sentence(undoError)}`,
+        'preset_extract_incomplete',
+        { fix: `Check ${plan.folder} and the project's openspec folder, and restore the project from Git if you need to.` }
+      );
+    }
+    throw new PresetError(
+      `Couldn't create the preset: ${reason} Nothing was changed.`,
+      'preset_extract_failed',
+      { fix: 'Fix the problem, then run the command again.' }
+    );
+  }
+}
+
+/** What went wrong, ending with a period so that a sentence can follow it. */
+function sentence(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.endsWith('.') ? message : `${message}.`;
+}
+
+/** Writes a file, and can put back what it replaced. */
+function writeStep(filePath: string, text: string): ExtractStep {
+  const before = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : null;
+  return {
+    run: () => writeFile(filePath, text),
+    undo: () => {
+      if (before === null) {
+        fs.rmSync(filePath, { force: true });
+      } else if (fs.readFileSync(filePath, 'utf-8') !== before) {
+        // Only if it changed, because `run` might have failed on a file that can't be written.
+        fs.writeFileSync(filePath, before);
+      }
+    },
+  };
+}
+
+function removeIfEmpty(dir: string): void {
+  try {
+    fs.rmdirSync(dir);
+  } catch {
+    // It has files in it, or it was never made.
+  }
 }
 
 function findFolder(folder: string): string {
