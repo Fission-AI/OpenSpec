@@ -1,0 +1,138 @@
+# Design
+
+## Context
+
+See `proposal.md` for why, and `specs/` for the required behavior. Four things about today's code shape the approach:
+
+- **Reading config and schemas is synchronous and offline.** `readProjectConfig` and `resolveSchema` are called from many places, including for every change in `openspec list`.
+- **A schema is identified by name.** Code passes `schemaName` around and looks the folder up again each time. With presets, a name isn't enough, because two changes in one project can use different schemas that are both named `tdd`. One change's schema might come from a preset collection, and the other's from a second preset collection or the project's own `openspec/schemas/`.
+- **Settings belong to the project.** `context`, `rules` and `operations` come from `readProjectConfig`, and `lifecycle` from a separate, stricter reader in `lifecycle.ts`. Neither knows about changes.
+- **OpenSpec doesn't use the network for project commands.** `store/git.ts` says nothing in it clones, pulls or syncs.
+
+#1444, an earlier pull request for shared schemas, was parked partly because it changed the code path for every user, including those with no shared schemas.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- Projects that don't link presets run the same code as today.
+- Going online happens in one place, so it's easy to review and change.
+
+**Non-Goals:**
+
+- Sharing code with stores. A store is a working checkout that people edit, and a downloaded preset collection is a read-only copy.
+- Removing old downloads. They're small, and deleting the `presets` data folder is safe.
+
+## Decisions
+
+### Download once, before the command starts
+
+```text
+resolve the OpenSpec root             as today
+        |
+        v
+install missing preset collections    goes online only if a commit is missing
+        |
+        v
+run the command                       synchronous and offline, as today
+```
+
+`resolveRootForCommand` is where almost every project command finds its root, so it installs presets there. `openspec archive` resolves its root separately, so it calls the same step. `openspec doctor`, `preset add` and `preset update` opt out. The last two can fix a broken link, so they download only what they need. Commands that never resolve a root this way, such as `init`, `update` and shell completion, need no change.
+
+*Alternative: download when a preset is first read.* That would make every schema and config read asynchronous, and commands could go online partway through.
+
+### Save only the preset's name in a change
+
+A change with a preset has `preset: strict-tdd` in `.openspec.yaml` and no `schema`. The metadata check changes from "`schema` is required" to "`schema` or `preset` is required".
+
+This way the two can't disagree after a preset collection is updated. It also makes older CLIs fail safely: 2.3.0 stops with "Invalid metadata" when `schema` is missing.
+
+### Identify a change's schema by its folder
+
+A new function returns a change's schema as a name and a folder. Code that loads a change's schema or templates uses that instead of looking the name up again: `instruction-loader.ts`, `instructions.ts`, `task-progress.ts`, `nested-change.ts`, `validator.ts` and `change-metadata.ts`.
+
+For a change without a preset, the function calls today's lookup, so the result is the same. The cache in `task-progress.ts` is keyed by schema name, so it changes to the folder.
+
+A preset's schema name is looked up in its own preset collection first, then among the built-in schemas, and nowhere else. Looking there first means a new built-in schema can't break a preset collection that already uses its name. Today's lookup never sees preset collections, so `config.yaml` and `--schema` can't reach their schemas.
+
+*Alternative: add preset collections' schemas to today's lookup.* Schemas with the same name would clash, and `config.yaml` could use those schemas directly, which the spec rules out.
+
+### Combine settings into one config
+
+A new function takes a project and a change's preset and returns a `ProjectConfig` with both sets of `context`, `rules` and `operations`. Code that takes a `ProjectConfig` today keeps working.
+
+Presets use the same field parsing as `config.yaml`, split out of `readProjectConfig` to take a file path. The lifecycle reader is split the same way. It reads both files, reports an action defined in both as invalid config, and otherwise joins the two lists.
+
+### Be strict about what's linked
+
+`readProjectConfig` ignores fields it can't understand, with a warning. `presets` gets its own strict reader instead, like `lifecycle`. Ignoring a bad entry would drop a team's rules from every change. A field that presets can't set is an error for the same reason.
+
+The reader compares preset names with the exact file names in the preset collection's `presets` folder. macOS and Windows ignore case, so otherwise a name could work there and fail on Linux.
+
+### Store each commit as a plain folder
+
+Preset collections go in `<global data directory>/presets/<repo name>-<hash of URL>/<sha>/`. OpenSpec fetches the one commit and removes the `.git` folder.
+
+- **Complete downloads:** each download goes to a temporary folder and is renamed into place. If another command got there first, the copy is discarded. No lock is needed.
+- **Showing what changed:** `preset update` runs `git diff --no-index` on the old and new folders, so it needs no history.
+- **Hosts that refuse to fetch one commit:** OpenSpec clones the repo and checks the commit out.
+
+*Alternative: keep one clone and check out commits from it.* Two projects pinning different commits would fight over the same files.
+
+### Run Git without prompts or surprises
+
+A new `presets/git.ts` runs the user's own Git, so existing credentials work. Every call:
+
+- turns off prompts, using `GIT_TERMINAL_PROMPT=0`, `GCM_INTERACTIVE=never` and SSH `BatchMode`, keeping any `GIT_SSH_COMMAND` the user has set
+- allows only HTTPS and SSH, by setting `GIT_ALLOW_PROTOCOL`, so redirects can't get around the check
+- turns off hooks, submodules and Git LFS downloads
+- drops inherited variables such as `GIT_DIR`, using the existing `envWithoutGitRepoLocation`
+- has a time limit
+
+`repo` values are checked before Git runs. An HTTPS URL can't contain a username or password, because tokens can appear as either.
+
+### Copy before deleting in `extract`
+
+`extract` checks everything first. Then it copies the schema, writes the preset, edits `config.yaml`, updates the changes in progress, and removes the project's copy of the schema last. If it's interrupted, nothing is lost.
+
+It edits `config.yaml` and `.openspec.yaml` by replacing only the text of the settings that change, so everything else stays exactly as written. `writeChangeMetadata` isn't suitable, because it drops fields it doesn't know. A change with no `.openspec.yaml` gets one, because its schema came from the `schema` line that `extract` removes.
+
+### Share the preset step across skills
+
+The skills that create changes already share text in `create-checkpoint.ts`. The instruction to choose a preset goes there, so all five stay the same.
+
+Explore reads `context` and `rules` straight from `config.yaml` today, so it would miss the preset's. It will get them from the CLI instead: `openspec instructions <artifact> --change <name>` for a change, and `openspec instructions create` when there's no change yet. That returns only context, because rules don't apply until there's a change to write. A change without a preset still gets only the project's own.
+
+### Don't archive a change without its preset
+
+The archive skills ignore a failed lookup today, so that they work with older CLIs. A preset error isn't safe to ignore, so it gets a `code` that starts with `preset_` in JSON output. Archive stops on one, and bulk archive skips that change.
+
+### Parse `preset add` arguments by hand
+
+Commander allows only the last argument to repeat, but `preset add <preset...> <repo-or-path>` repeats the first. The command takes one repeating argument, treats the last value as the repo or path, and sets its own usage text.
+
+## Platform notes
+
+- **Data directory:** the existing `getGlobalDataDir` handles macOS, Linux and Windows.
+- **Line endings:** downloads set `core.autocrlf=false`, so every machine gets identical files.
+- **Long paths on Windows:** downloads set `core.longpaths=true`.
+- **Renames on Windows:** antivirus software can briefly lock new files, so the rename into place is retried.
+
+## Risks / Trade-offs
+
+- **Agents in a sandbox may not be able to go online or write to the data directory** → The error says what to run in a normal terminal.
+- **A private preset collection can block CI** → The error names the preset collection and the reason, and the docs explain how to give CI access.
+- **An update can disrupt changes in progress** → `preset update` prints what changed, and the new `sha` goes through code review.
+- **A shared preset can include `auto` actions, which agents run without asking** → The pinned commit can't change without an edit to `config.yaml`. The docs will say to read a preset before linking it.
+- **Open pull requests #2366 to #2369 also change root selection** → Whichever merges second will need a small rebase.
+
+## Migration Plan
+
+Nothing changes for a project until it links a preset. The work can merge in this order:
+
+1. Presets from local folders: linking, choosing and combining. This needs no network.
+2. Downloading preset collections from git repos.
+3. The `preset add`, `update` and `extract` commands.
+4. Skills and docs.
+
+To stop using presets, a team replaces `preset` with `schema` in each change in progress and removes `presets` from `config.yaml`. If the schema was in a preset collection, they copy it back into `openspec/schemas/` first.
