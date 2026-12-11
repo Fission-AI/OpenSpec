@@ -244,9 +244,37 @@ OpenSpec also refuses `--language` here because the language belongs in the exte
 
 ### Using stores with Git worktrees
 
-By default, worktrees and clones of your project share the same store checkout. To let agents work in parallel without writing to the same planning files, give each its own checkout.
+By default, coding agents running in different worktrees still use the same checkout of the store. Two agents working on `feat/auth` and `feat/billing`, for example, could both be writing specs and changes to the `main` branch of your store.
 
-Set this in `openspec/config.yaml` and commit the config:
+**Shared store checkout (default)**
+
+```
+Code worktrees                   Store checkout
+
+Session A (feat/auth)     ──┐
+                            ├── team-plans (main)
+Session B (feat/billing)  ──┘
+```
+
+With dedicated checkouts, each worktree uses its own checkout of the store. Your agents can work on different branches in both repositories.
+
+**Dedicated store checkouts**
+
+```
+Code worktrees                   Store checkouts
+
+Session A (feat/auth)     ───── team-plans (feat/auth)
+
+Session B (feat/billing)  ───── team-plans (feat/billing)
+```
+
+The branch names are examples. Your agent or tooling chooses the store branches; OpenSpec does not require them to match the code branches.
+
+#### Enable dedicated checkouts
+
+Use a CLI version that supports dedicated checkouts and [refresh your agent skills](../start/installation.md#updating) with `openspec update`.
+
+In a [store-only project](#openspec-outside-your-repo-in-a-store-store-only), change `openspec/config.yaml` and commit it:
 
 ```yaml
 # web-app/openspec/config.yaml
@@ -255,27 +283,17 @@ store:
   checkout: dedicated
 ```
 
-Your agent sets up a separate store checkout the first time it uses OpenSpec in a new worktree or clone. Future sessions reuse it. If setup fails, the agent tells you what it needs.
+Continue asking your agent to propose, apply, and archive changes as usual. The first time it uses OpenSpec in a new worktree or clone, your agent sets up a store checkout and OpenSpec remembers which checkout to use. Future sessions in that worktree reuse it.
 
-#### Manual setup
+#### What to know
 
-You can also create and bind a checkout yourself:
+- **Per worktree, not per session:** two sessions in the same project directory use the same store checkout.
+- **Git:** you or your agent still choose branches and commit, pull, push, and merge changes in the store repo. OpenSpec does not synchronize or clean up checkouts.
+- **Before removing a worktree:** ask your agent to check for uncommitted or unpushed work in the store and preserve it. If the store checkout is inside the worktree, removing the worktree can delete it too.
 
-```bash
-# inside one copy of web-app
-git clone git@github.com:acme/team-plans.git openspec/.local/team-plans
-openspec store bind openspec/.local/team-plans
-```
+If setup fails or an existing checkout goes missing, your agent reports the problem rather than silently using the shared checkout. For manual checkout management, see [`openspec store bind`](../reference/cli.md#openspec-store-bind) and [`openspec store unbind`](../reference/cli.md#openspec-store-unbind).
 
-You can bind a separate clone or Git worktree of the store, inside or outside your project. It does not need to be registered. You cannot bind the shared, registered checkout.
-
-To switch checkouts, run `openspec store unbind`, then bind another checkout. Unbinding does not delete any files. Run `openspec doctor` to see which checkout your project uses.
-
-**Before you start:** Use a CLI version that supports this configuration. If the store checkout is inside a worktree, push your planning changes before removing the worktree.
-
-#### Troubleshooting
-
-If your checkout is missing or its binding is invalid, check for unpushed work before running `openspec store unbind` and binding another checkout. If OpenSpec reports a nested checkout mismatch, run the command from the project or give the nested checkout its own OpenSpec config.
+Existing `store: team-plans` configurations continue to use the shared checkout. Dedicated checkouts do not change how stores under `references:` are read.
 
 ### `defaultStore` on your machine
 
@@ -391,5 +409,5 @@ References
 ## Beta limits
 
 - **The shape may change**: command names, flags, and file formats can change between releases. Re-read this page after upgrading.
-- **No sync, by design**: OpenSpec never clones, pulls, or pushes. A stale checkout shows stale specs until you pull, and references are read from whatever is on disk.
-- **One checkout per store name**: registering a second folder under a name that's already registered fails, with a hint to run `openspec store unregister` first.
+- **No sync, by design**: the OpenSpec CLI does not clone, pull, or push your store. A stale checkout shows stale specs until you pull, and references are read from whatever is on disk.
+- **One registered checkout per store name**: registering a second folder under a name that's already registered fails, with a hint to run `openspec store unregister` first. Dedicated checkouts do not need to be registered.
