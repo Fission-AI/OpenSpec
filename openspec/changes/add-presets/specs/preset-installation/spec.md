@@ -61,7 +61,7 @@ The system SHALL keep downloaded preset collections in a `presets` folder in Ope
 
 ### Requirement: Stop when a preset collection isn't available
 
-When a linked preset collection can't be downloaded or found, the command SHALL stop with an error that names the preset collection, the reason and what to do. It MUST exit with a non-zero status and make no changes to the project. `openspec preset add` and `openspec preset update` stop only if they need that preset collection themselves, so they can fix a broken link.
+When a linked preset collection can't be downloaded or found, the command SHALL stop with an error that names the preset collection, the reason and what to do. It MUST exit with a non-zero status and make no changes to the project. This applies even to a command for a change that doesn't use that preset collection. `openspec preset add` and `openspec preset update` stop only if they need that preset collection themselves, so they can fix a broken link.
 
 #### Scenario: No internet access
 
@@ -92,6 +92,11 @@ When a linked preset collection can't be downloaded or found, the command SHALL 
 
 - **WHEN** an entry's `path` doesn't exist on this machine
 - **THEN** the error names the path, and says how to link the preset from a repo with `openspec preset add`
+
+#### Scenario: Change doesn't use that preset collection
+
+- **WHEN** a linked preset collection isn't available, and a command works on a change that uses another preset or none
+- **THEN** the command still stops with the error
 
 #### Scenario: JSON output
 

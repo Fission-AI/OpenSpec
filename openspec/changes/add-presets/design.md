@@ -39,6 +39,10 @@ run the command                       synchronous and offline, as today
 
 `resolveRootForCommand` is where almost every project command finds its root, so it installs presets there. `openspec archive` resolves its root separately, so it calls the same step. `openspec doctor`, `preset add` and `preset update` opt out. The last two can fix a broken link, so they download only what they need. Commands that never resolve a root this way, such as `init`, `update` and shell completion, need no change.
 
+If a linked preset collection isn't available, or a linked preset isn't valid, every command that installs presets stops, even for a change that doesn't use it. That includes `openspec list`, so bulk archive stops before it starts. It skips a single change only for a problem with that change alone: its preset isn't linked, or has a clashing lifecycle action.
+
+*Alternative: stop only for changes that use that preset.* Then a broken link could go unnoticed until someone worked on one of those changes, and every command that reads several changes would have to handle it. The error already says how to fix the link.
+
 *Alternative: download when a preset is first read.* That would make every schema and config read asynchronous, and commands could go online partway through.
 
 ### Save only the preset's name in a change
@@ -65,7 +69,7 @@ Presets use the same field parsing as `config.yaml`, split out of `readProjectCo
 
 ### Be strict about what's linked
 
-`readProjectConfig` ignores fields it can't understand, with a warning. `presets` gets its own strict reader instead, like `lifecycle`. Ignoring a bad entry would drop a team's rules from every change. A field that presets can't set is an error for the same reason.
+`readProjectConfig` ignores fields it can't understand, with a warning. `presets` gets its own strict reader instead, like `lifecycle`. Ignoring a bad entry would drop a team's rules from every change. For the same reason, it's an error if a preset sets a field it can't, or an invalid `context`, `rules` or `operations` value. The same parsing leaves out an invalid value in `config.yaml` with a warning.
 
 The reader compares preset names with the exact file names in the preset collection's `presets` folder. macOS and Windows ignore case, so otherwise a name could work there and fail on Linux.
 
@@ -97,11 +101,14 @@ A new `presets/git.ts` runs the user's own Git, so existing credentials work. Ev
 
 Each step can undo itself. If a step fails, for example because a change's `.openspec.yaml` can't be written, `extract` undoes the steps in reverse order and says that nothing was changed:
 
-- It restores `config.yaml` and each `.openspec.yaml` from the text it read before editing them.
+- It restores `config.yaml` and each `.openspec.yaml` from the text it read before editing them, and deletes any it created.
 - It deletes the preset file and schema folder it created, and any folders it created for them that are now empty. `extract` refuses to start if that preset or schema folder already exists, so it never deletes one that was there before. Other presets and schemas in the preset collection stay as they were.
 - If it already removed the project's copy of the schema, it copies it back from the preset collection.
 
-Undo doesn't cover OpenSpec being killed partway, which leaves no chance to run it. No file is lost, because nothing is deleted until it's in its new place. But `config.yaml` can already link the preset while some changes in progress still have `schema` in place of `preset`, and running `extract` again stops because the preset exists. To recover, either restore the project's `openspec` folder from Git and delete the new preset and schema, or finish by hand: replace `schema` with `preset` in each change and delete the project's copy of the schema.
+Undo doesn't cover OpenSpec being killed partway, which leaves no chance to run it. No file is lost, because nothing is deleted until it's in its new place. But running `extract` again stops, because the new preset or schema is already there. The user recovers by hand, depending on whether `config.yaml` links the preset yet:
+
+- **If it doesn't,** nothing in the project has changed. They delete the new preset and schema.
+- **If it does,** they finish the steps. Each change that uses the extracted schema, and has no preset, gets `preset` in place of `schema`, or a new `.openspec.yaml` if it has none. Then they delete the project's copy of the schema, if it had one.
 
 *Alternative: let a second run continue the first.* It would have to guess which files the first run made and which changes it meant to switch. The steps are a few local writes, so being killed between them is rare.
 
@@ -115,7 +122,7 @@ Explore reads `context` and `rules` straight from `config.yaml` today, so it wou
 
 ### Don't archive a change without its preset
 
-The archive skills ignore a failed lookup today, so that they work with older CLIs. A preset error isn't safe to ignore, so it gets a `code` that starts with `preset_` in JSON output. Archive stops on one, and bulk archive skips that change.
+The archive skills ignore a failed lookup today, so that they work with older CLIs. A preset error isn't safe to ignore, so it gets a `code` that starts with `preset_` in JSON output. Archive stops on one. Bulk archive skips a change whose own lookup has one, and stops if `openspec list` does.
 
 ### Parse `preset add` arguments by hand
 
@@ -131,6 +138,7 @@ Commander allows only the last argument to repeat, but `preset add <preset...> <
 ## Risks / Trade-offs
 
 - **Agents in a sandbox may not be able to go online or write to the data directory** → The error says what to run in a normal terminal.
+- **One preset collection that isn't available stops work on every change** → The error names it and says how to fix the link, and `preset add` and `preset update` still run.
 - **A private preset collection can block CI** → The error names the preset collection and the reason, and the docs explain how to give CI access.
 - **An update can disrupt changes in progress** → `preset update` prints what changed, and the new `sha` goes through code review.
 - **A shared preset can include `auto` actions, which agents run without asking** → The pinned commit can't change without an edit to `config.yaml`. The docs will say to read a preset before linking it.

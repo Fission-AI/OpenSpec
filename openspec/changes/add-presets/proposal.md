@@ -10,7 +10,7 @@ Presets let a team, or the community, keep a setup in one git repo and use it fr
 
 ### Presets and preset collections
 
-- A **preset** is a YAML file in the same format as `config.yaml`. It must set `schema`, and can also set `context`, `rules`, `operations` and `lifecycle`. It can't set project-only fields such as `store`, `references` and `githubCopilot`, or link other presets. Setting any other field is an error, so a typo can't silently drop a team's rules.
+- A **preset** is a YAML file in the same format as `config.yaml`. It must set `schema`, and can also set `context`, `rules`, `operations` and `lifecycle`. It can't set project-only fields such as `store`, `references` and `githubCopilot`, or link other presets. Setting any other field, or a value that isn't valid, is an error, so a mistake can't silently drop a team's rules.
 - A **preset collection** is a git repo or local folder with presets in `presets/` and the schemas they use in `schemas/`.
 - A preset's `schema` is the name of a schema in its preset collection, or of a built-in one such as `spec-driven`.
 - A preset collection can redefine a built-in schema by using its name, and its presets then use that version. This also means that adding a built-in schema to OpenSpec never breaks a preset collection.
@@ -44,7 +44,7 @@ presets:
 ### Installing presets
 
 - `openspec preset add` downloads the preset collection before linking it. If it can't, it stops with an error and leaves `config.yaml` unchanged.
-- When a project already links a preset collection that isn't on the machine, such as after a teammate pulls the project or in CI, the next `openspec` command downloads it. If it can't, the command stops with a clear error. There is no separate install command.
+- When a project already links a preset collection that isn't on the machine, such as after a teammate pulls the project or in CI, the next `openspec` command downloads it. There is no separate install command. If it can't be downloaded, commands stop with a clear error until the link is fixed, even for changes that don't use that preset collection.
 - `preset add` and `preset update` still run when a linked preset collection isn't available, so they can fix the link.
 - Downloads go in OpenSpec's global data directory, one copy per commit. Nothing is copied into the project.
 - Without internet access, a developer can link their own clone by replacing `repo` and `sha` with `path` in `config.yaml`.
@@ -61,7 +61,7 @@ presets:
 
 - Skills that create changes pick the preset first, because it can supply context and actions that apply before the change exists.
 - Explore reads the preset's context and rules as well as the project's.
-- Bulk archive looks up the settings for each change. Today it reads one change's settings and uses them for the whole batch. It skips a change, and says why, if the change's preset can't be loaded or has a lifecycle action that clashes with the project's.
+- Bulk archive looks up the settings for each change. Today it reads one change's settings and uses them for the whole batch. It skips a change, and says why, if the change's preset isn't linked or has a lifecycle action that clashes with the project's.
 - Archive stops if a change's preset can't be loaded.
 
 ### Not included

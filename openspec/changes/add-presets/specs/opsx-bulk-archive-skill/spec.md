@@ -4,7 +4,7 @@
 
 ### Requirement: Load current archive inputs for a batch
 
-The `/opsx:bulk-archive` skill SHALL request current archive operation inputs for each selected change before it changes any files, and SHALL use each change's inputs only for that change. It SHALL leave out of the batch any change whose preset can't be loaded, and otherwise keep its existing batch orchestration.
+The `/opsx:bulk-archive` skill SHALL request current archive operation inputs for each selected change before it changes any files, and SHALL use each change's inputs only for that change. It SHALL leave out of the batch any change whose preset isn't linked, and otherwise keep its existing batch orchestration.
 
 #### Scenario: Batch context and guidance are configured
 
@@ -23,10 +23,15 @@ The `/opsx:bulk-archive` skill SHALL request current archive operation inputs fo
 - **WHEN** archive instruction output omits context and operation guidance
 - **THEN** the skill continues with its existing bulk archive behavior
 
-#### Scenario: A change's preset can't be loaded
+#### Scenario: A change's preset isn't linked
 
-- **WHEN** a change's archive instruction lookup fails with a preset error, such as a preset that isn't linked
+- **WHEN** a batch has a change whose preset isn't linked, along with changes that use linked presets or none, so only the first change's archive instruction lookup fails with a preset error
 - **THEN** the skill treats that change as not selected, reports the error, and continues with the other changes
+
+#### Scenario: A linked preset can't be used
+
+- **WHEN** a linked preset collection isn't available, or a linked preset isn't valid, so `openspec list --json` reports an error
+- **THEN** the skill reports the error and archives nothing, even changes that use another preset or none
 
 #### Scenario: Batch archive instruction lookup fails
 
