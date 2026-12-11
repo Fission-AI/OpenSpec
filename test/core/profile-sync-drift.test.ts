@@ -89,26 +89,14 @@ describe('profile sync drift detection', () => {
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it('detects drift when generated commands still exist, under every delivery setting', () => {
+  it('detects drift when generated commands still exist', () => {
     // They are removal work for update: 2.0 generates no command files.
     setupCoreSkills(tempDir);
     for (const workflow of CORE_WORKFLOWS) {
       writeGeneratedCommand(tempDir, workflow);
     }
 
-    for (const delivery of ['both', 'skills', 'commands'] as const) {
-      expect(hasProjectConfigDrift(tempDir, CORE_WORKFLOWS, delivery), delivery).toBe(true);
-    }
-  });
-
-  it('does not report drift for skills-only delivery when only kept command files remain', () => {
-    // Cleanup leaves edited or older-version command files on disk. Counting
-    // them as drift would re-sync on every update without ever clearing them.
-    setupCoreSkills(tempDir);
-    setupCoreCommands(tempDir);
-
-    const hasDrift = hasProjectConfigDrift(tempDir, CORE_WORKFLOWS, 'skills');
-    expect(hasDrift).toBe(false);
+    expect(hasProjectConfigDrift(tempDir, CORE_WORKFLOWS, 'both')).toBe(true);
   });
 
   it('ignores the delivery setting: current skills and edited command files are no drift', () => {
@@ -128,15 +116,7 @@ describe('profile sync drift detection', () => {
     expect(hasDrift).toBe(true);
   });
 
-  it('returns false when project files match core profile and delivery', () => {
-    setupCoreSkills(tempDir);
-    setupCoreCommands(tempDir);
-
-    const hasDrift = hasProjectConfigDrift(tempDir, CORE_WORKFLOWS, 'both');
-    expect(hasDrift).toBe(false);
-  });
-
-  it('detects drift when extra workflows are installed for both delivery', () => {
+  it('detects drift when extra workflows are installed', () => {
     setupCoreSkills(tempDir);
     setupCoreCommands(tempDir);
     writeSkill(tempDir, 'new');

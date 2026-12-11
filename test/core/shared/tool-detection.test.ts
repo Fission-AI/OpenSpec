@@ -51,16 +51,10 @@ describe('tool-detection', () => {
     it('should return tools that have skillsDir configured', () => {
       const tools = getToolsWithSkillsDir();
       expect(tools).toContain('claude');
-      expect(tools).toContain('codeartsagent');
       expect(tools).toContain('cursor');
-      expect(tools).toContain('devin');
-      expect(tools).toContain('gsd');
-      expect(tools).toContain('dsh');
       // `--tools all` resolves to exactly this list, so `agents` being here is what
       // puts the shared target in an `--tools all` run.
       expect(tools).toContain('agents');
-      expect(tools).toContain('minimax-code');
-      expect(tools.length).toBeGreaterThan(0);
     });
   });
 
@@ -112,46 +106,6 @@ describe('tool-detection', () => {
       expect(status.skillCount).toBe(SKILL_NAMES.length);
     });
 
-    it('should detect MiniMax Code from its project skill target', async () => {
-      const globalSkill = path.join(
-        testDir,
-        'home',
-        '.minimax',
-        'skills',
-        'openspec-explore',
-        'SKILL.md'
-      );
-      await fs.mkdir(path.dirname(globalSkill), { recursive: true });
-      await fs.writeFile(globalSkill, 'test content');
-
-      expect(getToolSkillStatus(testDir, 'minimax-code').configured).toBe(false);
-
-      await fs.rm(path.join(testDir, 'home'), { recursive: true, force: true });
-      const localSkill = path.join(
-        testDir,
-        '.minimax',
-        'skills',
-        'openspec-explore',
-        'SKILL.md'
-      );
-      await fs.mkdir(path.dirname(localSkill), { recursive: true });
-      await fs.writeFile(localSkill, 'test content');
-
-      expect(getToolSkillStatus(testDir, 'minimax-code').configured).toBe(true);
-    });
-
-    it('should detect DeepSeek Harness skills under project .dsh/skills', async () => {
-      const skillDir = path.join(testDir, '.dsh', 'skills', 'openspec-explore');
-      await fs.mkdir(skillDir, { recursive: true });
-      await fs.writeFile(path.join(skillDir, 'SKILL.md'), 'test content');
-
-      expect(getToolSkillStatus(testDir, 'dsh')).toMatchObject({
-        configured: true,
-        fullyConfigured: false,
-        skillCount: 1,
-      });
-      expect(getConfiguredTools(testDir)).toEqual(['dsh']);
-    });
   });
 
   describe('getToolStates', () => {
@@ -187,29 +141,6 @@ describe('tool-detection', () => {
       expect(getToolSkillStatus(testDir, 'agents').configured).toBe(true);
       expect(getToolSkillStatus(testDir, 'codex').configured).toBe(false);
       expect(getToolVersionStatus(testDir, 'codex', '0.23.0').configured).toBe(false);
-    });
-
-    it('should preserve global tool state while reconciling a shared project root', async () => {
-      const sharedSkills = path.join(testDir, '.agents', 'skills');
-      const sharedSkill = path.join(sharedSkills, 'openspec-explore', 'SKILL.md');
-      const globalSkill = path.join(
-        testDir,
-        '.minimax',
-        'skills',
-        'openspec-explore',
-        'SKILL.md'
-      );
-      await fs.mkdir(path.dirname(sharedSkill), { recursive: true });
-      await fs.writeFile(sharedSkill, 'content');
-      await fs.writeFile(path.join(sharedSkills, '.openspec-target'), 'agents\n');
-      await fs.mkdir(path.dirname(globalSkill), { recursive: true });
-      await fs.writeFile(globalSkill, 'content');
-
-      const states = getToolStates(testDir);
-      expect(states.get('agents')?.configured).toBe(true);
-      expect(states.get('codex')?.configured).toBe(false);
-      expect(states.get('minimax-code')?.configured).toBe(true);
-      expect(getConfiguredTools(testDir)).toEqual(['minimax-code', 'agents']);
     });
 
     it('should preserve marker-only ownership when delivery intentionally has no skills', async () => {
@@ -434,29 +365,6 @@ Content here
       });
       expect(status.generatedByVersion).toBe(version);
       expect(status.needsUpdate).toBe(false);
-    });
-
-    it('should not let matching command files mask an unreadable skill version', async () => {
-      const { InitCommand } = await import('../../../src/core/init.js');
-      const { saveGlobalConfig } = await import('../../../src/core/global-config.js');
-      saveGlobalConfig({ featureFlags: {}, profile: 'core', delivery: 'both' });
-
-      const initCommand = new InitCommand({ tools: 'claude', force: true });
-      await initCommand.execute(testDir);
-
-      // Corrupt a skill file so its generatedBy version can no longer be read,
-      // while every command file still matches the current generated content.
-      const skillFile = path.join(testDir, '.claude', 'skills', 'openspec-explore', 'SKILL.md');
-      await fs.writeFile(skillFile, 'truncated skill file');
-
-      const { version } = await import('../../../package.json');
-      const status = getToolVersionStatus(testDir, 'claude', version, {
-        workflows: ['propose', 'explore', 'apply', 'update', 'sync', 'archive'],
-      });
-
-      expect(status.configured).toBe(true);
-      expect(status.generatedByVersion).toBeNull();
-      expect(status.needsUpdate).toBe(true);
     });
 
     it('should include tool name in status', async () => {

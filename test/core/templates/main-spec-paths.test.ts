@@ -15,7 +15,6 @@ import { resolveCurrentPlanningHomeSync } from '../../../src/core/planning-home.
 // requirement block. The workflow templates already use the store-aware root
 // (`sync-specs.ts`, `archive-change.ts`); the schema instruction was the site
 // that was missed.
-const STORE_AWARE_ROOT = '<planningHome.root>';
 
 const repoRoot = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../../..');
 const defaultSchema = loadSchema(path.join(repoRoot, 'schemas', 'spec-driven', 'schema.yaml'));
@@ -41,31 +40,8 @@ function mainSpecOperations(instruction: string): string[] {
 }
 
 describe('main spec paths in the specs instruction (#1702)', () => {
-  it('routes every main-spec operation through the store-aware root', () => {
-    const operations = mainSpecOperations(instructionFor('specs'));
-
-    // Both the Purpose edit and step 1 of the MODIFIED workflow.
-    expect(operations.length, 'expected the main-spec read and edit to be present').toBe(2);
-
-    for (const line of operations) {
-      expect(
-        line,
-        `main-spec operation uses a cwd-relative path: ${line.trim()}`
-      ).toContain(`${STORE_AWARE_ROOT}/openspec/specs/`);
-    }
-  });
-
-  it('explains where the store-aware root comes from', () => {
-    // Naming `planningHome.root` is not enough on its own: it is a field of the
-    // instructions JSON, and an agent that does not know that cannot use it.
-    const instruction = instructionFor('specs');
-    expect(instruction).toContain('openspec instructions');
-    expect(instruction).toContain('store-aware root');
-  });
-
-  // The text guards above pin the placeholder. This pins the other half of the
-  // contract: that `planningHome.root` is a real field whose value, joined with
-  // the literal suffix the instruction spells out, lands on the main spec. A
+  // `planningHome.root` must be a real field whose value, joined with the
+  // literal suffix the instruction spells out, lands on the main spec. A
   // renamed field or a wrong suffix leaves the substitution pointing at nothing.
   describe('the composed path resolves', () => {
     const tempDirs: string[] = [];

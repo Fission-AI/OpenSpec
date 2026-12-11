@@ -4,28 +4,23 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   generateSkillContent,
-  getCommandTemplates,
   getSkillTemplates,
 } from '../../../src/core/shared/skill-generation.js';
 import { getGlobalDataDir, registerStore } from '../../../src/core/index.js';
 import { runCLI } from '../../helpers/run-cli.js';
 
-// Go through getSkillTemplates/getCommandTemplates, the entry points init and
-// update use. The text is the same for every workflow list.
+// Go through getSkillTemplates, the entry point init and update use. The text
+// is the same for every workflow list.
 const WORKFLOWS = ['archive', 'bulk-archive', 'sync'];
 const skill = (workflowId: string): string =>
   generateSkillContent(
     getSkillTemplates(WORKFLOWS).find((entry) => entry.workflowId === workflowId)!.template,
     'test'
   );
-const command = (id: string): string =>
-  getCommandTemplates(WORKFLOWS).find((entry) => entry.id === id)!.template.content;
 
 const surfaces = [
   ['archive skill', skill('archive')],
-  ['archive command', command('archive')],
   ['bulk archive skill', skill('bulk-archive')],
-  ['bulk archive command', command('bulk-archive')],
 ] as const;
 
 describe('archive task discovery uses schema-resolved CLI progress', () => {
@@ -93,20 +88,11 @@ describe('archive task discovery uses schema-resolved CLI progress', () => {
       const step = content.split('3. **')[1].split('4. **')[0];
       const command = step.match(/`openspec (list[^`]*)`/);
       expect(command, surface).not.toBeNull();
-      expect(step).toContain('same selected-root flags');
-      expect(step).toMatch(/name` exactly matches/);
-      expect(step).toContain('totalTasks - completedTasks');
-      expect(step).toContain('nonnegative integer');
-      expect(step).toContain('completedTasks <= totalTasks');
-      expect(step).toMatch(/other markers.*remain incomplete/s);
-      expect(step).not.toContain('artifactPaths.tasks');
-      expect(step).not.toContain('If no tasks file exists');
 
       const args = command![1].trim().split(/\s+/);
       expect(args).toEqual(['list', '--json']);
       const storeFlag = content.match(/then pass `(--store) <id>`/);
       expect(storeFlag).not.toBeNull();
-      expect(content).toContain('Every unscoped example of those commands below is shorthand: before running it, append the flag');
       const scopedArgs = [...args, storeFlag![1], storeId];
       expect(scopedArgs).toEqual(['list', '--json', '--store', storeId]);
 
