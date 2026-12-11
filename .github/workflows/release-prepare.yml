@@ -45,7 +45,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24' # Node 24 includes npm 11.5.1+ required for OIDC
-          cache: 'pnpm'
+          package-manager-cache: false
           registry-url: 'https://registry.npmjs.org'
 
       - run: pnpm install --frozen-lockfile
@@ -68,6 +68,18 @@ jobs:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
           # npm authentication handled via OIDC trusted publishing (no token needed)
 
+      # Changesets publishes the release under the tag @fission-ai/openspec@x.y.z.
+      # The install scripts only look at vx.y.z tags, so until the release is
+      # renamed they keep installing the previous one. If this step fails the
+      # release is still complete on npm, and the rename can be done by hand.
+      - name: Rename the release tag to vx.y.z
+        if: steps.changesets.outputs.published == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          gh release edit "@fission-ai/openspec@$version" --tag "v$version" --target "$GITHUB_SHA"
+
   # Manually-dispatched beta prerelease from main: version is the next stable
   # release per pending changesets with a -beta.N suffix (e.g. v1.6.0-beta.1),
   # published to npm under the `beta` dist-tag and posted as a prerelease-flagged
@@ -89,7 +101,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24' # Node 24 includes npm 11.5.1+ required for OIDC
-          cache: 'pnpm'
+          package-manager-cache: false
           registry-url: 'https://registry.npmjs.org'
 
       - run: pnpm install --frozen-lockfile

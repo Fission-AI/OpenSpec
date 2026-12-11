@@ -146,7 +146,7 @@ After the Version Packages PR merges:
 1. Find the release workflow run for the merge commit and wait for completion.
 2. Verify all three artifacts independently:
    - `npm view @fission-ai/openspec@<version> version`
-   - remote tag `v<version>` points at the expected commit;
+   - remote tag `v<version>` points at the expected commit (the release workflow renames the release from the `@fission-ai/openspec@<version>` tag Changesets creates; if that step failed, rename it with `gh release edit "@fission-ai/openspec@<version>" --tag "v<version>" --target <commit>`);
    - `gh release view v<version>` exists and is not a prerelease.
    - The release's assets include the 8 `openspec-*` standalone archives (`.tar.gz`, `.zip` on Windows) and `SHA256SUMS`, attached by the Binaries workflow (`binaries.yml`) about 10 minutes after the release is published. Until `SHA256SUMS` is there, the install scripts keep installing the previous release, so users are never left without one.
 3. If only some artifacts exist, report partial state and resume verification before retrying any publish action. Never republish a version already on npm. Missing binaries never need an npm action: re-run `binaries.yml` with `workflow_dispatch` and the release tag to attach them.
@@ -167,7 +167,7 @@ Only enter this path when the user explicitly asks for a beta or prerelease.
 - For failed CI, inspect the failing check and logs before proposing a rerun or code change.
 - For a stale Version Packages PR, first confirm a successful `push` run of `release-prepare.yml` occurred after the latest changeset reached `main`.
 - For branch divergence, let the Changesets action update its branch. Do not force-push `changeset-release/main`.
-- For a queued PR, inspect merge-group checks and queue state. Do not re-enqueue, update the branch, or rerun unrelated checks while it is progressing normally.
+- For a queued PR, inspect merge-group checks and queue state. A merge-group run that finishes in under a minute is normal: it passes at once when a pull request run already passed on the same files (`.github/workflows/README.md`). Do not re-enqueue, update the branch, or rerun unrelated checks while it is progressing normally.
 - For a version that already exists on npm, stop and reconcile the tag/GitHub Release rather than incrementing or republishing implicitly.
 - For missing GitHub permissions or required review, report the exact gate and URL; preserve the detected state so the next invocation can resume by inspection.
 

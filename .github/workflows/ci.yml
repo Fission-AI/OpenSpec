@@ -5,8 +5,11 @@ on:
     branches: [main]
   merge_group:
     branches: [main]
-  push:
-    branches: [main]
+  # Every commit on main got there through the merge queue, so a push to main
+  # has nothing new to test. This run is for what changes without a commit:
+  # runner images, Node.js releases and the npm releases the upgrade tests install.
+  schedule:
+    - cron: '23 7 * * *'
   workflow_dispatch:
 
 permissions:
@@ -17,63 +20,68 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Detect which files changed to enable path-based filtering
+  # Decides how much of CI this run needs.
   changes:
     name: Detect changes
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # find the pull request run that already tested this tree
     outputs:
-      nix: ${{ steps.filter.outputs.nix }}
-      # 'false' when a pull request or merge group changes documentation only.
-      # Pushes to main and manual runs always test the CLI.
-      code: ${{ steps.code.outputs.code || 'true' }}
+      # full     run everything
+      # docs     only documentation changed: run the tests that read the docs
+      # version  only the release version and changelog changed: run the tests once
+      # none     this exact tree already passed on its pull request
+      run: ${{ steps.passed.outputs.run || steps.classify.outputs.kind == 'code' && 'full' || steps.classify.outputs.kind || 'full' }}
+      # Scheduled and manual runs always validate the Nix build.
+      nix: ${{ steps.classify.outputs.nix || 'true' }}
+      tree: ${{ steps.tree.outputs.tree }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # A pull request is checked out as its merge into main, so the
+          # parent is the main it would land on.
+          fetch-depth: 2
           persist-credentials: false
 
-      - name: Check for Nix-related changes
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
-        id: filter
-        with:
-          filters: |
-            nix:
-              - 'flake.nix'
-              - 'flake.lock'
-              - 'package.json'
-              - 'pnpm-lock.yaml'
-              - 'pnpm-workspace.yaml'
-              - 'scripts/update-flake.sh'
-              - '.github/workflows/ci.yml'
-              # The Nix build runs `openspec completion generate`, so a change to
-              # the generator can break packaging without touching flake.nix.
-              - 'src/commands/completion.ts'
-              - 'src/core/completions/**'
-
-      # A file counts as code unless it matches one of these documentation
-      # paths. Keep this list identical to the one in binaries.yml
-      # (test/ci-docs-only.test.ts checks).
-      - name: Check for changes outside documentation
+      - name: Classify the changed files
+        id: classify
         if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
-        id: code
-        with:
-          predicate-quantifier: every
-          filters: |
-            code:
-              - '**'
-              - '!docs/**'
-              - '!docs-lab/**'
-              - '!website/**'
-              - '!assets/**'
-              - '!*.md'
+        env:
+          MERGE_GROUP_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          base="HEAD^1"
+          if [[ -n "$MERGE_GROUP_BASE" ]]; then
+            git fetch --quiet --depth=1 origin "$MERGE_GROUP_BASE"
+            base="$MERGE_GROUP_BASE"
+          fi
+          node scripts/ci/classify-changes.mjs "$base"
+
+      # The files as they will be on main, whatever commit holds them.
+      - name: Read the tree
+        id: tree
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+
+      # A merge queue entry whose files are identical to what a pull request
+      # run already passed has nothing left to test. That is the usual case:
+      # one pull request, up to date with main. A group of several pull
+      # requests, or one tested against an older main, is a new tree and runs
+      # everything.
+      - name: Check whether this tree already passed
+        id: passed
+        if: github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TREE: ${{ steps.tree.outputs.tree }}
+        run: bash scripts/ci/tree-already-passed.sh "$TREE"
 
   test_matrix:
     name: Test (${{ matrix.label }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.run == 'full'
     strategy:
       fail-fast: false
       matrix:
@@ -85,31 +93,38 @@ jobs:
             label: linux-bash
             node: '22.20.0'
             vitest_workers: 4
+          # macOS and Windows run the suite much slower than Linux, so each is
+          # split across runners. Every shard of the same total must be listed
+          # (test/ci-test-shards.test.ts checks).
           - os: macos-latest
             shell: bash
-            label: macos-bash
+            label: macos-bash 1/2
             node: '22.20.0'
             vitest_workers: 3 # macos-latest runners have 3 vCPUs
-          # Windows runs the suite about five times slower than Linux, so it is
-          # split across three runners. Every shard of the same total must be
-          # listed (test/ci-test-shards.test.ts checks).
+            shard: 1/2
+          - os: macos-latest
+            shell: bash
+            label: macos-bash 2/2
+            node: '22.20.0'
+            vitest_workers: 3
+            shard: 2/2
           - os: windows-latest
             shell: pwsh
             label: windows-pwsh 1/3
             node: '22.20.0'
-            vitest_workers: 2
+            vitest_workers: 4
             shard: 1/3
           - os: windows-latest
             shell: pwsh
             label: windows-pwsh 2/3
             node: '22.20.0'
-            vitest_workers: 2
+            vitest_workers: 4
             shard: 2/3
           - os: windows-latest
             shell: pwsh
             label: windows-pwsh 3/3
             node: '22.20.0'
-            vitest_workers: 2
+            vitest_workers: 4
             shard: 3/3
           - os: ubuntu-latest
             shell: bash
@@ -136,15 +151,26 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
+      # No dependency cache, here or in any job: restoring one takes longer
+      # than the few seconds a fresh install does.
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ matrix.node }}
-          cache: 'pnpm'
+          package-manager-cache: false
+
+      # Windows keeps its temp folder on the runner's C: drive, which is slow.
+      # The tests create thousands of files there, so use the work drive.
+      - name: Use the work drive for temp files
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
 
       - name: Print environment diagnostics
         run: |
-          node -p "JSON.stringify({ platform: process.platform, arch: process.arch, shell: process.env.SHELL || process.env.ComSpec || '' })"
+          node -p "JSON.stringify({ platform: process.platform, arch: process.arch, shell: process.env.SHELL || process.env.ComSpec || '', tmpdir: require('os').tmpdir() })"
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -165,7 +191,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: changes
-    if: needs.changes.outputs.code == 'false'
+    if: needs.changes.outputs.run == 'docs'
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -179,7 +205,7 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22.20.0'
-          cache: 'pnpm'
+          package-manager-cache: false
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -202,40 +228,52 @@ jobs:
           test/website-preview.test.ts
           test/pnpm-workspace-config.test.ts
           test/ci-docs-only.test.ts
+          test/ci-classify-changes.test.ts
           test/core/templates/propose.test.ts
           test/core/templates/schema-docs-instruction-parity.test.ts
 
-  test_pr_required:
-    name: Test
+  # The Version Packages pull request changes the version in package.json, the
+  # changelog and the changesets it consumed, on top of a main that already
+  # passed everything. No test reads those differently per platform, so one
+  # full run of the suite covers it.
+  version:
+    name: Version checks
     runs-on: ubuntu-latest
-    needs: [changes, test_matrix, docs]
-    if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
+    timeout-minutes: 15
+    needs: changes
+    if: needs.changes.outputs.run == 'version'
     steps:
-      - name: Verify tests passed
-        run: |
-          if [[ "${{ needs.changes.result }}" != "success" ]]; then
-            echo "Change detection failed"
-            exit 1
-          fi
-          if [[ "${{ needs.changes.outputs.code }}" == "false" ]]; then
-            if [[ "${{ needs.docs.result }}" != "success" ]]; then
-              echo "Docs checks failed"
-              exit 1
-            fi
-            echo "Documentation-only change: CLI tests skipped, docs checks passed"
-            exit 0
-          fi
-          if [[ "${{ needs.test_matrix.result }}" != "success" ]]; then
-            echo "Matrix test job failed"
-            exit 1
-          fi
-          echo "All matrix tests passed!"
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22.20.0'
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build project
+        run: pnpm run build
+
+      - name: Run tests
+        env:
+          VITEST_MAX_WORKERS: 4
+        run: pnpm test
 
   lint:
     name: Lint & Type Check
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.run == 'full'
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -249,30 +287,18 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22.20.0'
-          cache: 'pnpm'
+          package-manager-cache: false
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build project
+      # The build is the type check: tsc compiles the same files with the
+      # same tsconfig.json, and fails on any type error.
+      - name: Build project (type check)
         run: pnpm run build
-
-      - name: Type check
-        run: pnpm exec tsc --noEmit
 
       - name: Lint
         run: pnpm lint
-
-      - name: Check for build artifacts
-        run: |
-          if [ ! -d "dist" ]; then
-            echo "Error: dist directory not found after build"
-            exit 1
-          fi
-          if [ ! -f "dist/cli/index.js" ]; then
-            echo "Error: CLI entry point not found"
-            exit 1
-          fi
 
   # Upgrades projects made by real npm releases straight to this build, the
   # way a user who skipped releases would (test/cli-e2e/upgrade-from-releases).
@@ -281,7 +307,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.run == 'full'
     strategy:
       fail-fast: false
       matrix:
@@ -299,13 +325,21 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22.20.0'
-          cache: 'pnpm'
+          package-manager-cache: false
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
       - name: Build project
         run: pnpm run build
+
+      # As in the test job.
+      - name: Use the work drive for temp files
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
 
       - name: Upgrade released projects
         env:
@@ -317,7 +351,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: changes
-    if: needs.changes.outputs.nix == 'true'
+    if: needs.changes.outputs.nix == 'true' && needs.changes.outputs.run != 'none'
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -474,7 +508,7 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
-          cache: 'pnpm'
+          package-manager-cache: false
 
       - name: Install dependencies
         if: steps.changed-changesets.outputs.has_changesets == 'true'
@@ -489,66 +523,74 @@ jobs:
           printf '%s\n' "$CHANGESET_FILES"
           pnpm exec changeset status --since=origin/main
 
-  required-checks-pr:
+  # The one result branch protection needs. It passes only when every job this
+  # run was meant to do has passed.
+  required-checks:
     name: All checks passed
     runs-on: ubuntu-latest
-    needs: [changes, test_matrix, lint, nix-flake-validate, docs]
+    needs: [changes, test_matrix, lint, nix-flake-validate, docs, version]
+    if: always()
+    steps:
+      - name: Verify all checks passed
+        env:
+          RUN: ${{ needs.changes.outputs.run }}
+          CHANGES: ${{ needs.changes.result }}
+          TESTS: ${{ needs.test_matrix.result }}
+          LINT: ${{ needs.lint.result }}
+          NIX: ${{ needs.nix-flake-validate.result }}
+          DOCS: ${{ needs.docs.result }}
+          VERSION: ${{ needs.version.result }}
+        run: |
+          require() { # <job name> <result>
+            if [[ "$2" != "success" ]]; then
+              echo "::error::$1: $2"
+              exit 1
+            fi
+          }
+          require "Detect changes" "$CHANGES"
+          # Skipped when no file the Nix build depends on changed.
+          [[ "$NIX" == "skipped" ]] || require "Nix Flake Validation" "$NIX"
+          case "$RUN" in
+            none) echo "This tree already passed CI on its pull request." ;;
+            docs) require "Docs checks" "$DOCS" ;;
+            version) require "Version checks" "$VERSION" ;;
+            full)
+              require "Test" "$TESTS"
+              require "Lint & Type Check" "$LINT"
+              ;;
+            *)
+              echo "::error::Unknown run kind '$RUN'"
+              exit 1
+              ;;
+          esac
+          echo "All required checks passed."
+
+      # Lets the merge queue recognize this tree (see the changes job). Only a
+      # run that reached this step has passed everything above.
+      - name: Record that this tree passed
+        if: github.event_name == 'pull_request'
+        env:
+          TREE: ${{ needs.changes.outputs.tree }}
+        run: echo "$TREE" > ci-passed.txt
+
+      - name: Upload the record
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-passed-${{ needs.changes.outputs.tree }}
+          path: ci-passed.txt
+          overwrite: true
+          retention-days: 7
+
+  # Branch protection also requires a check named "Test". It repeats the
+  # result above until that requirement is removed.
+  test_pr_required:
+    name: Test
+    runs-on: ubuntu-latest
+    needs: required-checks
     if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
     steps:
       - name: Verify all checks passed
-        run: |
-          if [[ "${{ needs.changes.result }}" != "success" ]]; then
-            echo "Change detection failed"
-            exit 1
-          fi
-          if [[ "${{ needs.changes.outputs.code }}" == "false" ]]; then
-            if [[ "${{ needs.docs.result }}" != "success" ]]; then
-              echo "Docs checks failed"
-              exit 1
-            fi
-            echo "Documentation-only change: CLI tests, lint and binaries skipped, docs checks passed"
-            exit 0
-          fi
-          if [[ "${{ needs.test_matrix.result }}" != "success" ]]; then
-            echo "Matrix test job failed"
-            exit 1
-          fi
-          if [[ "${{ needs.lint.result }}" != "success" ]]; then
-            echo "Lint job failed"
-            exit 1
-          fi
-          # Nix validation may be skipped if no Nix-related files changed
-          if [[ "${{ needs.nix-flake-validate.result }}" != "success" && "${{ needs.nix-flake-validate.result }}" != "skipped" ]]; then
-            echo "Nix flake validation job failed"
-            exit 1
-          fi
-          if [[ "${{ needs.nix-flake-validate.result }}" == "skipped" ]]; then
-            echo "Nix flake validation skipped (no Nix-related changes)"
-          fi
-          echo "All required checks passed!"
-
-  required-checks-main:
-    name: All checks passed
-    runs-on: ubuntu-latest
-    needs: [test_matrix, lint, nix-flake-validate]
-    if: always() && github.event_name == 'push'
-    steps:
-      - name: Verify all checks passed
-        run: |
-          if [[ "${{ needs.test_matrix.result }}" != "success" ]]; then
-            echo "Matrix test job failed"
-            exit 1
-          fi
-          if [[ "${{ needs.lint.result }}" != "success" ]]; then
-            echo "Lint job failed"
-            exit 1
-          fi
-          # Nix validation may be skipped if no Nix-related files changed
-          if [[ "${{ needs.nix-flake-validate.result }}" != "success" && "${{ needs.nix-flake-validate.result }}" != "skipped" ]]; then
-            echo "Nix flake validation job failed"
-            exit 1
-          fi
-          if [[ "${{ needs.nix-flake-validate.result }}" == "skipped" ]]; then
-            echo "Nix flake validation skipped (no Nix-related changes)"
-          fi
-          echo "All required checks passed!"
+        env:
+          RESULT: ${{ needs.required-checks.result }}
+        run: '[[ "$RESULT" == "success" ]]'
