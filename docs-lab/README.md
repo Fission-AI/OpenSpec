@@ -109,6 +109,7 @@ the page or rewriting the goal in both places, never letting them drift.
 | [Using › Change course](guides/change-course.md) | Revise a change in flight, or decide it's cleaner to start fresh. |
 | [Adopting › Existing codebases](guides/existing-codebases.md) | Bring OpenSpec to a codebase with a lot of code and no specs: where to start, what to backfill, and how specs grow from there. |
 | [Adopting › Teams](guides/teams.md) | Run OpenSpec as a team: what to commit, how a change rides its PR, and when to archive. |
+| [Adopting › Presets across repos](guides/presets.md) | Run one OpenSpec setup in many repos: what to put in a preset collection, how to roll it out, and how to change it later. |
 
 ### Customize: make the workflows fit your project
 
