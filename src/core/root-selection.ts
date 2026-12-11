@@ -34,6 +34,7 @@ import {
   validateStoreId,
 } from './store/foundation.js';
 import { getStoreRootForBackend } from './store/registry.js';
+import { getLocalStateDir, readStoreCheckoutBindingSync } from './store/binding.js';
 import { gitOriginUrl, repoNameFromGitUrl } from './store/git.js';
 import { toKebabCase, isKebabId } from './id.js';
 import { inspectOpenSpecRoot } from './openspec-root.js';
@@ -68,6 +69,17 @@ export interface ResolvedOpenSpecRoot {
   defaultSchema: 'spec-driven';
   source: OpenSpecRootSource;
   storeId?: string;
+  /** Set when the root is a dedicated checkout: the binding file that named it. */
+  bindingPath?: string;
+}
+
+/** Facts about the store an error is about, so agents need not parse prose. */
+export interface RootSelectionStoreFacts {
+  id: string;
+  project?: string;
+  registered_path?: string;
+  remote?: string;
+  bound_path?: string;
 }
 
 export interface RootSelectionDiagnostic {
@@ -76,6 +88,7 @@ export interface RootSelectionDiagnostic {
   message: string;
   target?: string;
   fix?: string;
+  store?: RootSelectionStoreFacts;
 }
 
 export class RootSelectionError extends Error {
@@ -84,7 +97,7 @@ export class RootSelectionError extends Error {
   constructor(
     message: string,
     code: string,
-    options: { target?: string; fix?: string } = {}
+    options: { target?: string; fix?: string; store?: RootSelectionStoreFacts } = {}
   ) {
     super(message);
     this.name = 'RootSelectionError';
@@ -299,8 +312,183 @@ function findQualifyingRootSync(startPath: string): string | null {
   return null;
 }
 
+/**
+ * A `.git` entry strictly below the project root, on the way up from where the
+ * command ran. It means the command ran in a separate Git checkout (a nested
+ * worktree or clone) that has no `openspec/` of its own, so the config and
+ * binding found above belong to a different checkout.
+ */
+function findNestedGitCheckoutSync(startPath: string, projectRoot: string): string | null {
+  let current = canonicalDirectory(startPath);
+  while (current !== projectRoot) {
+    if (fs.existsSync(path.join(current, '.git'))) {
+      return current;
+    }
+    const parent = path.dirname(current);
+    if (parent === current) {
+      return null;
+    }
+    current = parent;
+  }
+  return null;
+}
+
+/** Registered checkout and remote for a store, when the machine has them. */
+async function readRegisteredStoreFacts(
+  id: string,
+  globalDataDir?: string
+): Promise<{ registered_path?: string; remote?: string }> {
+  try {
+    const registry = await readStoreRegistryState(globalDataDir ? { globalDataDir } : {});
+    const entry = registry
+      ? listStoreRegistryEntries(registry).find((candidate) => candidate.id === id)
+      : undefined;
+    if (!entry) {
+      return {};
+    }
+    const registeredPath = getStoreRootForBackend(entry.backend);
+    let remote = entry.backend.remote;
+    if (!remote) {
+      remote = (await readOptionalStoreMetadataState(registeredPath).catch(() => null))?.remote;
+    }
+    return { registered_path: registeredPath, ...(remote ? { remote } : {}) };
+  } catch {
+    // Registration is optional for dedicated checkouts; a broken registry
+    // only costs the error its extra facts.
+    return {};
+  }
+}
+
+/**
+ * `store: { id, checkout: dedicated }`: the store resolves to the checkout bound to this
+ * project directory. No binding and a broken binding are different failures:
+ * an agent may create a checkout for the first, but must stop on the second,
+ * because the old checkout may hold uncommitted planning work.
+ */
+async function resolveDedicatedStoreRoot(
+  projectRoot: string,
+  id: string,
+  startPath: string,
+  globalDataDir?: string
+): Promise<ResolvedOpenSpecRoot> {
+  try {
+    validateStoreId(id);
+  } catch (error) {
+    fromStoreError(error);
+  }
+
+  const nestedCheckout = findNestedGitCheckoutSync(startPath, projectRoot);
+  if (nestedCheckout) {
+    throw new RootSelectionError(
+      `${nestedCheckout} is a separate Git checkout inside ${projectRoot} and has no openspec/config.yaml of its own. The store checkout bound to ${projectRoot} belongs to that directory, not this one.`,
+      'store_checkout_project_mismatch',
+      {
+        target: 'store.checkout',
+        fix: `Bring openspec/config.yaml into this checkout (for example by updating its branch), then rerun. Stop and tell the user if you cannot.`,
+        store: { id, project: projectRoot },
+      }
+    );
+  }
+
+  const read = readStoreCheckoutBindingSync(projectRoot);
+  const unbindFix = `Stop and tell the user. Do not create a replacement checkout: the old one may hold uncommitted planning work. Once they confirm, run openspec store unbind, then openspec store bind <path>.`;
+  const invalid = (problem: string, boundPath?: string): never => {
+    throw new RootSelectionError(
+      `The store checkout binding for this directory (${read.filePath}) cannot be used: ${problem}`,
+      'store_checkout_binding_invalid',
+      {
+        target: 'store.checkout',
+        fix: unbindFix,
+        store: { id, project: projectRoot, ...(boundPath ? { bound_path: boundPath } : {}) },
+      }
+    );
+  };
+
+  if (read.kind === 'none') {
+    const facts = await readRegisteredStoreFacts(id, globalDataDir);
+    const base = facts.registered_path
+      ? ` You can base it on the registered checkout at ${facts.registered_path}${
+          facts.remote ? ` (remote: ${facts.remote})` : ''
+        }, but that checkout itself cannot be bound.`
+      : '';
+    throw new RootSelectionError(
+      `This project requires its own checkout of store '${id}', and this directory (${projectRoot}) has none yet.`,
+      'store_checkout_unbound',
+      {
+        target: 'store.checkout',
+        fix: `Create a new, separate checkout of the ${id} repository for this directory.${base} Do not reuse a checkout that already exists unless the user named it. If the user or project has not said where to put it, or you cannot write outside this project, clone it into ${path.join(getLocalStateDir(projectRoot), id)} (Git ignores that folder once bound). Then run: openspec store bind <new-path>. If you cannot create it, stop and tell the user.`,
+        store: { id, project: projectRoot, ...facts },
+      }
+    );
+  }
+
+  if (read.kind === 'unreadable') {
+    return invalid(`${read.problem}.`);
+  }
+
+  const { binding } = read;
+  if (binding.store !== id) {
+    return invalid(`it is for store '${binding.store}', but this project declares '${id}'.`, binding.path);
+  }
+  if (binding.project !== projectRoot) {
+    return invalid(
+      `it was made for ${binding.project}. This directory looks copied or moved.`,
+      binding.path
+    );
+  }
+  if (!fs.existsSync(binding.path)) {
+    return invalid(`${binding.path} no longer exists.`, binding.path);
+  }
+
+  const inspection = await inspectRegisteredStore(id, binding.path);
+  switch (inspection.kind) {
+    case 'ok':
+      return {
+        ...makeRoot(inspection.canonicalRoot, 'declared', id),
+        bindingPath: read.filePath,
+      };
+    case 'metadata_missing':
+      return invalid(`${binding.path} is not a store checkout (no ${inspection.metadataPath}).`, binding.path);
+    case 'metadata_id_mismatch':
+      return invalid(`${binding.path} is a checkout of store '${inspection.actualId}'.`, binding.path);
+    case 'unhealthy_root':
+      return invalid(`${binding.path} is not a healthy OpenSpec root: ${inspection.problems}`, binding.path);
+    case 'metadata_error':
+      return invalid(
+        `${binding.path} has unreadable store metadata: ${(inspection.error as Error).message}`,
+        binding.path
+      );
+    default: {
+      const unhandled: never = inspection;
+      throw new Error(`Unhandled store inspection kind: ${JSON.stringify(unhandled)}`);
+    }
+  }
+}
+
+/**
+ * The store checkout a command is standing in: the nearest ancestor carrying
+ * store metadata with this id. `--store <id>` must use it rather than jump to
+ * the registered checkout (#2336), because skills keep the flag on every
+ * follow-up command and sometimes run those from inside the store.
+ */
+async function findEnclosingStoreCheckout(startPath: string, id: string): Promise<string | null> {
+  let current = canonicalDirectory(startPath);
+  while (true) {
+    if (fs.existsSync(getStoreMetadataPath(current))) {
+      const inspection = await inspectRegisteredStore(id, current);
+      return inspection.kind === 'ok' ? inspection.canonicalRoot : null;
+    }
+    const parent = path.dirname(current);
+    if (parent === current) {
+      return null;
+    }
+    current = parent;
+  }
+}
+
 async function resolveNearestOrDeclaredRoot(
   nearestRoot: string,
+  startPath: string,
   globalDataDir?: string
 ): Promise<ResolvedOpenSpecRoot> {
   const { hasPlanningShape, pointer } = classifyOpenSpecDir(nearestRoot);
@@ -324,7 +512,9 @@ async function resolveNearestOrDeclaredRoot(
         fix:
           pointer.malformed === 'unparseable'
             ? `Fix the YAML syntax in ${pointer.filePath}.`
-            : `Edit ${pointer.filePath} so the store key is a registered store id, or remove it.`,
+            : pointer.malformed === 'non_string'
+              ? `Edit ${pointer.filePath} so the store key is a registered store id, or remove it.`
+              : `Edit ${pointer.filePath} so store is an id, or a map with id and an optional checkout ('shared' or 'dedicated').`,
       }
     );
   }
@@ -334,6 +524,14 @@ async function resolveNearestOrDeclaredRoot(
   }
 
   try {
+    if (pointer.checkout === 'dedicated') {
+      return await resolveDedicatedStoreRoot(
+        nearestRoot,
+        pointer.value,
+        startPath,
+        globalDataDir
+      );
+    }
     return await resolveStoreRoot(pointer.value, globalDataDir, 'declared');
   } catch (error) {
     if (error instanceof RootSelectionError) {
@@ -350,6 +548,7 @@ async function resolveNearestOrDeclaredRoot(
         {
           ...(error.diagnostic.target ? { target: error.diagnostic.target } : {}),
           ...(declarationFix ? { fix: declarationFix } : {}),
+          ...(error.diagnostic.store ? { store: error.diagnostic.store } : {}),
         }
       );
     }
@@ -435,14 +634,34 @@ export async function resolveOpenSpecRoot(
     );
   }
 
+  const startPath = options.startPath ?? process.cwd();
+
   if (options.store !== undefined) {
+    // The flag names a store, not a checkout. Which checkout it means depends
+    // on where the command runs: inside a checkout of that store, or inside a
+    // project that requires a dedicated one. Only then the registered checkout.
+    const enclosing = await findEnclosingStoreCheckout(startPath, options.store);
+    if (enclosing) {
+      return makeRoot(enclosing, 'store', options.store);
+    }
+    const declaringRoot = findQualifyingRootSync(startPath);
+    if (declaringRoot) {
+      const { hasPlanningShape, pointer } = classifyOpenSpecDir(declaringRoot);
+      if (!hasPlanningShape && pointer.value === options.store && pointer.checkout === 'dedicated') {
+        return resolveDedicatedStoreRoot(
+          declaringRoot,
+          options.store,
+          startPath,
+          options.globalDataDir
+        );
+      }
+    }
     return resolveStoreRoot(options.store, options.globalDataDir);
   }
 
-  const startPath = options.startPath ?? process.cwd();
   const nearestRoot = findQualifyingRootSync(startPath);
   if (nearestRoot) {
-    return resolveNearestOrDeclaredRoot(nearestRoot, options.globalDataDir);
+    return resolveNearestOrDeclaredRoot(nearestRoot, startPath, options.globalDataDir);
   }
 
   // Machine-level fallback: a global defaultStore is consulted only after
@@ -508,6 +727,8 @@ export interface RootOutput {
   path: string;
   source: OpenSpecRootSource;
   store_id?: string;
+  /** Present when the root is a dedicated checkout: the binding file used. */
+  binding?: string;
 }
 
 export function toRootOutput(root: ResolvedOpenSpecRoot): RootOutput {
@@ -515,6 +736,7 @@ export function toRootOutput(root: ResolvedOpenSpecRoot): RootOutput {
     path: root.path,
     source: root.source,
     ...(root.storeId ? { store_id: root.storeId } : {}),
+    ...(root.bindingPath ? { binding: root.bindingPath } : {}),
   };
 }
 

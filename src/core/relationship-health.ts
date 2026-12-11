@@ -49,7 +49,7 @@ export interface InspectRelationshipsInput {
   /** A real root whose config also declares a store: pointer (3.2). */
   bothShapesPointer?: { value: string; filePath: string };
   /** A real root whose store: pointer value is malformed (3.2). */
-  malformedPointer?: { filePath: string; reason: 'unparseable' | 'non_string' };
+  malformedPointer?: { filePath: string; reason: import('./project-config.js').StorePointerMalformed };
   /** Reference declarations in a pointer directory's own config are inert. */
   inertPointerDeclarations?: { filePath: string; fields: string[] };
 }
