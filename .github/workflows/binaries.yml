@@ -242,7 +242,7 @@ jobs:
       - name: Install script
         if: runner.os != 'Windows'
         run: |
-          python3 -m http.server 8765 --directory dist-bin >/dev/null 2>&1 &
+          node scripts/binary/serve.mjs dist-bin 8765 &
           for _ in $(seq 20); do curl -sf -o /dev/null http://127.0.0.1:8765/SHA256SUMS && break; sleep 0.5; done
           if [ -n "$ALPINE" ]; then
             docker run --rm --network host -v "$PWD/dist-bin:/dist:ro" "alpine:$ALPINE" sh -c \
@@ -350,9 +350,8 @@ jobs:
       - name: CLI test suite and `openspec install` against the binary
         run: |
           # `openspec install` (install-check.sh) downloads from this build, served locally.
-          # On Windows, python3 can be the Microsoft Store stub; python is the real one.
-          py=python3; [ "$RUNNER_OS" = Windows ] && py=python
-          $py -m http.server 8766 --directory dist-bin >/dev/null 2>&1 &
+          node scripts/binary/serve.mjs dist-bin 8766 &
+          echo "Temp folder: $(node -p "require('os').tmpdir()")"
           for _ in $(seq 20); do curl -sf -o /dev/null http://127.0.0.1:8766/SHA256SUMS && break; sleep 0.5; done
           if [ -n "$ALPINE" ]; then
             # Copied in: the container installs its own (musl) dependencies.
