@@ -98,6 +98,6 @@ presets:
 - **Projects without presets:** no change, beyond bulk archive reading settings for each change.
 - **CLI:** config loading, schema resolution, lifecycle actions, instructions, `new change`, and the new `preset` commands. Commands in a project that links a preset collection from a git repo can now need network access and Git.
 - **CI and cloud agents:** they download preset collections too, so they need access to any private ones.
-- **Older CLIs:** everyone must update OpenSpec before working in a project that links presets, including in CI. Older versions stop with an error on a change that uses a preset, but otherwise ignore `presets:` without a warning.
+- **Older CLIs:** everyone must update OpenSpec before working in a project that links presets, including in CI. Older versions ignore `presets:` without a warning. On a change that uses a preset, `openspec status` and most instructions stop with an error, but `openspec validate` and `openspec archive` carry on without the preset, warning only about an unrecognized key.
 - **Docs:** pages that say OpenSpec never clones anything on its own need updating, including `docs/stores-beta/user-guide.md` and `docs/cli.md`.
 - **Naming:** the argument in `openspec config profile [preset]` is renamed, so "preset" means one thing.

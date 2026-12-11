@@ -204,7 +204,7 @@ When the user adds from a repo a preset that's linked from a local folder, `open
 
 #### Scenario: Default schema is built in
 
-- **WHEN** the project's default schema is built in, or `config.yaml` sets no schema
+- **WHEN** the project's default schema is built in, such as `spec-driven` when `config.yaml` sets no schema and there's no other schema with that name
 - **THEN** the preset sets that schema by name, and no schema folder is moved
 
 #### Scenario: Default schema is in the user's machine-wide folder
@@ -226,6 +226,12 @@ When the user adds from a repo a preset that's linked from a local folder, `open
 
 - **WHEN** the command edits `config.yaml` or a change's `.openspec.yaml`
 - **THEN** a new `presets` list goes at the top of `config.yaml`, and other settings and comments stay as they were
+
+#### Scenario: A step fails
+
+- **WHEN** the command can't write one of the files, such as a change's `.openspec.yaml`
+- **THEN** it puts back `config.yaml` and each change's `.openspec.yaml`, removes the preset and schema folder it created, and stops with an error that says nothing was changed
+- **AND** presets and schemas that were already in the preset collection stay as they were
 
 #### Scenario: Next step
 

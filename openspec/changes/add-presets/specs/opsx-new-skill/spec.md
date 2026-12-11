@@ -13,7 +13,7 @@ The `/opsx:new` skill and command SHALL choose the change's preset, then run `op
 
 #### Scenario: CLI predates instructions create
 
-- **WHEN** the create read returns JSON without a `root` field
+- **WHEN** the create read, without `--schema`, returns JSON without a `root` field
 - **THEN** new runs the project check with `openspec list --json` and continues without lifecycle actions
 
 #### Scenario: User names no preset or schema
@@ -30,3 +30,9 @@ The `/opsx:new` skill and command SHALL choose the change's preset, then run `op
 
 - **WHEN** the user names a schema
 - **THEN** new passes it with `--schema` to both the create read and `openspec new change`
+
+#### Scenario: CLI doesn't take a schema on the create read
+
+- **WHEN** the user names a schema, and the create read with `--schema` returns JSON without a `root` field
+- **THEN** new runs the create read again without `--schema`, and uses the result
+- **AND** still passes `--schema` to `openspec new change`
