@@ -124,8 +124,10 @@ describe('getTaskProgressForChange (#1202 tracked-tasks resolution)', () => {
 
     const cache = new Map<string, string | undefined>();
     const d1 = await getTaskProgressDetailForChange(changesDir, 'c1', projectRoot, cache);
-    // The schema→glob lookup is now cached under the resolved schema name.
-    expect(cache.get('glob-tasks')).toBe('**/tasks.md');
+    // The schema→glob lookup is now cached under the resolved schema's folder.
+    expect([...cache]).toEqual([
+      [path.join(projectRoot, 'openspec', 'schemas', 'glob-tasks'), '**/tasks.md'],
+    ]);
     expect(cache.size).toBe(1);
 
     // A second change on the same schema reuses the entry (no new key added),

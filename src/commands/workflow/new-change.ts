@@ -23,7 +23,12 @@ import {
   isStoreSelectedRoot,
 } from '../../core/root-selection.js';
 import { readProjectConfig } from '../../core/project-config.js';
-import { printJson, statusFromError, validateSchemaExists } from './shared.js';
+import {
+  choosePresetForNewChange,
+  printJson,
+  statusFromError,
+  validateSchemaExists,
+} from './shared.js';
 
 // -----------------------------------------------------------------------------
 // Types
@@ -33,6 +38,7 @@ export interface NewChangeOptions {
   description?: string;
   goal?: string;
   schema?: string;
+  preset?: string;
   store?: string;
   storePath?: string;
   initiative?: string;
@@ -46,6 +52,7 @@ interface NewChangeOutput {
     path: string;
     metadataPath: string;
     schema: string;
+    preset?: string;
   };
   root: RootOutput;
 }
@@ -84,6 +91,9 @@ function printCreatedChangeHuman(
       : payload.change.path;
   console.log(`Created change '${payload.change.id}' at ${location}/`);
   console.log(`Schema: ${payload.change.schema}`);
+  if (payload.change.preset) {
+    console.log(`Preset: ${payload.change.preset}`);
+  }
   console.log(`Next: ${withStoreFlag(root, `openspec status --change ${payload.change.id}`)}`);
 }
 
@@ -143,23 +153,31 @@ export async function newChangeCommand(name: string | undefined, options: NewCha
 
     const projectRoot = root.path;
 
+    const preset = choosePresetForNewChange(options, projectRoot);
+
     // Validate schema if provided
     if (options.schema) {
       validateSchemaExists(options.schema, projectRoot);
     }
 
-    // Resolve the schema once (--schema, then config, then the root default)
+    // Resolve the schema once (preset, then --schema, then config, then the root default)
     // and hand it to createChange, so the progress line names the schema the
     // change gets and config warnings print only once. An empty --schema is
     // absent, matching createChange's `if (options.schema)`.
     const resolvedSchema =
-      options.schema || (readProjectConfig(projectRoot)?.schema ?? root.defaultSchema);
+      preset?.schema.name ??
+      (options.schema || (readProjectConfig(projectRoot)?.schema ?? root.defaultSchema));
     if (spinner) {
-      spinner.start(`Creating change '${name}' with schema '${resolvedSchema}'...`);
+      spinner.start(
+        preset
+          ? `Creating change '${name}' with preset '${preset.name}'...`
+          : `Creating change '${name}' with schema '${resolvedSchema}'...`
+      );
     }
 
     const result = await createChange(projectRoot, name, {
       schema: resolvedSchema,
+      ...(preset ? { preset } : {}),
       defaultSchema: root.defaultSchema,
       changesDir: root.changesDir,
       metadata: {
@@ -180,6 +198,7 @@ export async function newChangeCommand(name: string | undefined, options: NewCha
         path: result.changeDir,
         metadataPath: path.join(result.changeDir, '.openspec.yaml'),
         schema: result.schema,
+        ...(preset ? { preset: preset.name } : {}),
       },
       root: toRootOutput(root),
     };

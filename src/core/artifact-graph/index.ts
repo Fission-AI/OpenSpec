@@ -26,6 +26,7 @@ export {
 // Schema resolution
 export {
   resolveSchema,
+  loadSchemaFromDir,
   listSchemas,
   listSchemasWithInfo,
   getSchemaDir,

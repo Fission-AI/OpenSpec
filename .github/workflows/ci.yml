@@ -190,6 +190,7 @@ jobs:
           test/init-store-docs-claims.test.ts
           test/setup-docs-claims.test.ts
           test/skills-docs-claims.test.ts
+          test/presets-docs-claims.test.ts
           test/vocabulary-sweep.test.ts
           test/website-preview.test.ts
           test/pnpm-workspace-config.test.ts

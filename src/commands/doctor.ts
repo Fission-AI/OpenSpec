@@ -192,7 +192,12 @@ export async function doctorCommand(options: DoctorOptions): Promise<void> {
   try {
     const root = await resolveRootForCommand(
       { store: options.store, storePath: options.storePath },
-      { json: options.json, failurePayload: FAILURE_PAYLOAD, allowImplicitRoot: false }
+      {
+        json: options.json,
+        failurePayload: FAILURE_PAYLOAD,
+        allowImplicitRoot: false,
+        preparePresets: false,
+      }
     );
     if (!root) {
       return;

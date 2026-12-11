@@ -557,13 +557,13 @@ export async function configEditCommand(): Promise<void> {
   }
 }
 
-export async function configProfileCommand(preset?: string): Promise<void> {
+export async function configProfileCommand(name?: string): Promise<void> {
   if (refuseUnreadableConfig()) {
     return;
   }
 
-  // Preset shortcut: `openspec config profile core`
-  if (preset === 'core') {
+  // Shortcut: `openspec config profile core`
+  if (name === 'core') {
     const config = getGlobalConfig();
     config.profile = 'core';
     config.workflows = [...CORE_WORKFLOWS];
@@ -573,8 +573,8 @@ export async function configProfileCommand(preset?: string): Promise<void> {
     return;
   }
 
-  if (preset) {
-    console.error(`Error: Unknown profile preset "${preset}". Available presets: core`);
+  if (name) {
+    console.error(`Error: Unknown profile "${name}". Available profiles: core`);
     process.exitCode = 1;
     return;
   }

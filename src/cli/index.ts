@@ -7,6 +7,7 @@ import type { ArchiveOptions } from '../core/archive.js';
 import type { LifecycleActionsOptions } from '../commands/lifecycle.js';
 import { registerSpecCommand } from './commands/spec.js';
 import { registerConfigCommand } from './commands/config.js';
+import { registerPresetCommand } from './commands/preset.js';
 import { registerSchemaCommand } from './commands/schema.js';
 import { registerStoreCommand } from './commands/store.js';
 import { registerDoctorCommand } from './commands/doctor.js';
@@ -66,6 +67,17 @@ async function failWithError(
     console.error(`Fix: ${fix}`);
   }
   process.exitCode = process.exitCode ?? 1;
+}
+
+/** Reports an error from a deprecated `openspec change` command. */
+async function failChangeCommand(error: unknown, json: boolean | undefined): Promise<void> {
+  const { isPresetError } = await import('../core/presets/errors.js');
+  if (isPresetError(error)) {
+    await failWithError(error, { enabled: json });
+    return;
+  }
+  console.error(`Error: ${(error as Error).message}`);
+  process.exitCode = 1;
 }
 
 const program = new Command();
@@ -568,8 +580,7 @@ changeCmd
       const changeCommand = new ChangeCommand();
       await changeCommand.show(changeName, options);
     } catch (error) {
-      console.error(`Error: ${(error as Error).message}`);
-      process.exitCode = 1;
+      await failChangeCommand(error, options?.json);
     }
   });
 
@@ -607,8 +618,7 @@ changeCmd
       // a routine outcome, not an error: a change that fails validation.
       await changeCommand.validate(changeName, options);
     } catch (error) {
-      console.error(`Error: ${(error as Error).message}`);
-      process.exitCode = 1;
+      await failChangeCommand(error, options?.json);
     }
   });
 
@@ -638,6 +648,7 @@ program
 
 registerSpecCommand(program);
 registerConfigCommand(program);
+registerPresetCommand(program);
 registerSchemaCommand(program);
 registerStoreCommand(program);
 registerDoctorCommand(program);
@@ -821,6 +832,7 @@ program
   .description('Output enriched instructions for artifacts, create, apply, or archive')
   .option('--change <id>', 'Change name')
   .option('--schema <name>', 'Schema override (auto-detected from config.yaml)')
+  .option('--preset <name>', 'Linked preset to use, for create (default: the first linked preset)')
   .option('--json', 'Output as JSON')
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
   .addOption(hiddenStorePathOption())
@@ -833,9 +845,15 @@ program
         instructionsCommand,
       } = await import('../commands/workflow/instructions.js');
       // Workflow instruction surfaces are reserved command branches, not artifacts.
-      // `create` takes no --change or --schema, so with either flag it stays an
-      // artifact read (custom schemas may define an artifact named `create`).
-      if (artifactId === 'create' && !options.change && !options.schema) {
+      // `create` takes no --change, so with that flag it stays an artifact read
+      // (custom schemas may define an artifact named `create`).
+      const isCreate = artifactId === 'create' && !options.change;
+      if (options.preset !== undefined && !isCreate) {
+        throw new Error(
+          '--preset works only with: openspec instructions create. A change already has its preset or schema.'
+        );
+      }
+      if (isCreate) {
         await createInstructionsCommand(options);
       } else if (artifactId === 'apply') {
         await applyInstructionsCommand(options);
@@ -921,7 +939,8 @@ newCmd
   .description('Create a new change directory')
   .option('--description <text>', 'Description to add to README.md')
   .option('--goal <text>', 'Optional goal metadata to store with the change')
-  .option('--schema <name>', `Workflow schema to use (default: ${DEFAULT_SCHEMA})`)
+  .option('--preset <name>', 'Linked preset to use (default: the first linked preset)')
+  .option('--schema <name>', `Workflow schema to use, with no preset (default: ${DEFAULT_SCHEMA})`)
   .option('--json', 'Output as JSON')
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
   .addOption(hiddenStorePathOption())
