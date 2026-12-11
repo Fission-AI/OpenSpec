@@ -4,7 +4,9 @@
  * Normal commands (`new change`, `status`, `instructions`, `list`, `show`,
  * `validate`, `archive`) resolve one OpenSpec root through this module:
  *
- * - `--store <id>` selects a registered store's root.
+ * - `--store <id>` selects a store's root: the checkout the command is
+ *   standing in, else the checkout bound to a dedicated project that declares
+ *   the store, else the registered checkout.
  * - Without `--store`, the nearest ancestor containing `openspec/` wins.
  *   Leftover workspace view state is never considered a root here.
  * - With no nearest root, a global `defaultStore` (if set) is the last
@@ -19,7 +21,9 @@
  * (`unknown_store`, `no_registered_stores`, `store_identity_mismatch`,
  * `unhealthy_store_root`, `store_path_not_supported`,
  * `invalid_store_pointer`, `no_root_with_registered_stores`,
- * `no_openspec_root`).
+ * `no_openspec_root`), plus the dedicated checkout codes
+ * (`store_checkout_unbound`, `store_checkout_binding_invalid`,
+ * `store_checkout_project_mismatch`).
  */
 
 import * as fs from 'node:fs';
@@ -34,11 +38,22 @@ import {
   validateStoreId,
 } from './store/foundation.js';
 import { getStoreRootForBackend } from './store/registry.js';
+import {
+  findNestedGitCheckoutSync,
+  getLocalStateDir,
+  readStoreCheckoutBindingSync,
+} from './store/binding.js';
 import { gitOriginUrl, repoNameFromGitUrl } from './store/git.js';
 import { toKebabCase, isKebabId } from './id.js';
 import { inspectOpenSpecRoot } from './openspec-root.js';
 import { findRepoPlanningRootSync, type PlanningHome } from './planning-home.js';
-import { classifyOpenSpecDir, storePointerProblem } from './project-config.js';
+import {
+  classifyOpenSpecDir,
+  storePointerFix,
+  storePointerProblem,
+  type StorePointerMalformed,
+  type StorePointerRead,
+} from './project-config.js';
 import { getGlobalConfig } from './global-config.js';
 import { isPresetError } from './presets/errors.js';
 import { assertPointerLinksNoPresets, prepareLinkedPresets } from './presets/project.js';
@@ -70,7 +85,11 @@ export interface ResolvedOpenSpecRoot {
   defaultSchema: 'spec-driven';
   source: OpenSpecRootSource;
   storeId?: string;
+  /** Set when the root is a dedicated checkout: the binding file that named it. */
+  bindingPath?: string;
 }
+
+export type RootSelectionRecovery = 'agent' | 'user';
 
 export interface RootSelectionDiagnostic {
   severity: 'error';
@@ -78,6 +97,11 @@ export interface RootSelectionDiagnostic {
   message: string;
   target?: string;
   fix?: string;
+  /**
+   * Who carries out `fix`: `agent` means an agent may do it unasked and retry,
+   * `user` means stop and report. Absent means no permission to act.
+   */
+  recovery?: RootSelectionRecovery;
 }
 
 export class RootSelectionError extends Error {
@@ -86,7 +110,11 @@ export class RootSelectionError extends Error {
   constructor(
     message: string,
     code: string,
-    options: { target?: string; fix?: string } = {}
+    options: {
+      target?: string;
+      fix?: string;
+      recovery?: RootSelectionRecovery;
+    } = {}
   ) {
     super(message);
     this.name = 'RootSelectionError';
@@ -134,7 +162,7 @@ function makeRoot(
   };
 }
 
-function canonicalDirectory(startPath: string): string {
+export function canonicalDirectory(startPath: string): string {
   const resolved = path.resolve(startPath);
 
   try {
@@ -285,7 +313,7 @@ export async function inspectRegisteredStore(
  * make $HOME a phantom root that captures every command under the
  * home tree.
  */
-function findQualifyingRootSync(startPath: string): string | null {
+export function findQualifyingRootSync(startPath: string): string | null {
   let candidate = findRepoPlanningRootSync(startPath);
   while (candidate) {
     const { hasPlanningShape, pointer } = classifyOpenSpecDir(candidate);
@@ -301,47 +329,198 @@ function findQualifyingRootSync(startPath: string): string | null {
   return null;
 }
 
-async function resolveNearestOrDeclaredRoot(
-  nearestRoot: string,
+/**
+ * The registered checkout of a store and its remote, or null when the store
+ * is not registered (registration is optional for dedicated checkouts). A
+ * registry that cannot be read throws: bind uses this to refuse the shared
+ * checkout, and a failed check is not an absent registration.
+ */
+export async function readRegisteredCheckout(
+  id: string,
+  globalDataDir?: string
+): Promise<{ path: string; remote?: string } | null> {
+  let registry;
+  try {
+    registry = await readStoreRegistryState(globalDataDir ? { globalDataDir } : {});
+  } catch (error) {
+    fromStoreError(error);
+  }
+  const entry = registry
+    ? listStoreRegistryEntries(registry).find((candidate) => candidate.id === id)
+    : undefined;
+  if (!entry) {
+    return null;
+  }
+  const registeredPath = FileSystemUtils.canonicalizeExistingPath(
+    getStoreRootForBackend(entry.backend)
+  );
+  const remote =
+    entry.backend.remote ??
+    (await readOptionalStoreMetadataState(registeredPath).catch(() => null))?.remote;
+  return { path: registeredPath, ...(remote ? { remote } : {}) };
+}
+
+/**
+ * A command that runs in a nested Git checkout (worktree, clone, submodule)
+ * with no openspec/ of its own must not use the enclosing project's binding:
+ * that binding belongs to a different checkout of the code.
+ */
+export function assertNotNestedGitCheckout(startPath: string, projectRoot: string): void {
+  const nested = findNestedGitCheckoutSync(canonicalDirectory(startPath), projectRoot);
+  if (nested) {
+    throw new RootSelectionError(
+      `${nested} is a separate Git checkout inside ${projectRoot} and has no openspec/config.yaml of its own. The store checkout bound to ${projectRoot} belongs to that directory, not this one.`,
+      'store_checkout_project_mismatch',
+      {
+        target: 'store.checkout',
+        fix: 'Bring openspec/config.yaml into this checkout (for example by updating its branch), then rerun.',
+        recovery: 'user',
+      }
+    );
+  }
+}
+
+/**
+ * `store: { id, checkout: dedicated }`: the store resolves to the checkout
+ * bound to this project directory, never to the registered one. No binding
+ * and a broken binding are different failures: an agent may create a checkout
+ * for the first, but must stop on the second, because the old checkout may
+ * hold uncommitted planning work.
+ */
+async function resolveDedicatedStoreRoot(
+  projectRoot: string,
+  id: string,
+  startPath: string,
   globalDataDir?: string
 ): Promise<ResolvedOpenSpecRoot> {
-  const { hasPlanningShape, pointer } = classifyOpenSpecDir(nearestRoot);
-
-  if (hasPlanningShape) {
-    if (pointer.value !== undefined) {
-      console.error(
-        `Warning: ${pointer.filePath} declares store '${pointer.value}', but this directory is a real OpenSpec root; the declaration is ignored.`
-      );
-    }
-    return makeRoot(nearestRoot, 'nearest');
+  try {
+    validateStoreId(id);
+  } catch (error) {
+    fromStoreError(error);
   }
 
-  if (pointer.malformed) {
-    const problem = storePointerProblem(pointer.malformed);
+  assertNotNestedGitCheckout(startPath, projectRoot);
+
+  const read = readStoreCheckoutBindingSync(projectRoot);
+  if (read.kind === 'none') {
+    // The registered checkout is only a hint for the fix here.
+    const registered = await readRegisteredCheckout(id, globalDataDir).catch(() => null);
+    const base = registered
+      ? ` You can base it on the registered checkout at ${registered.path}${
+          registered.remote ? ` (remote: ${registered.remote})` : ''
+        }, but that checkout itself cannot be bound.`
+      : '';
     throw new RootSelectionError(
-      `Invalid store declaration in ${pointer.filePath}: ${problem}.`,
-      'invalid_store_pointer',
+      `This project needs its own checkout of '${id}'.`,
+      'store_checkout_unbound',
       {
-        target: 'store.pointer',
-        fix:
-          pointer.malformed === 'unparseable'
-            ? `Fix the YAML syntax in ${pointer.filePath}.`
-            : `Edit ${pointer.filePath} so the store key is a registered store id, or remove it.`,
+        target: 'store.checkout',
+        fix: `Create a new, separate checkout of the ${id} repository for this directory.${base} Do not reuse a checkout that already exists unless the user named it. If the user or project has not said where to put it, or you cannot write outside this project, clone it into ${path.join(getLocalStateDir(projectRoot), id)} (Git ignores that folder once bound). Then run: openspec store bind <new-path>. If you cannot create it, stop and tell the user.`,
+        recovery: 'agent',
       }
     );
   }
 
-  if (pointer.value === undefined) {
-    return makeRoot(nearestRoot, 'nearest');
+  let problem: string;
+  if (read.kind === 'unreadable') {
+    problem = `the binding file ${read.filePath} cannot be read (${read.problem}).`;
+  } else if (read.binding.store !== id) {
+    problem = `the binding is for store '${read.binding.store}', but this project declares '${id}'.`;
+  } else if (read.binding.project !== projectRoot) {
+    problem = `the binding was made for ${read.binding.project}. This directory looks copied or moved.`;
+  } else {
+    const checkout = await checkStoreCheckout(id, read.binding.path);
+    if ('root' in checkout) {
+      return { ...makeRoot(checkout.root, 'declared', id), bindingPath: read.filePath };
+    }
+    problem = checkout.problem;
   }
+  throw new RootSelectionError(
+    `This project's store checkout is unavailable: ${problem}`,
+    'store_checkout_binding_invalid',
+    {
+      target: 'store.checkout',
+      fix: 'Stop and tell the user. Do not create a replacement checkout: the old one may hold uncommitted planning work. Once they confirm, run openspec store unbind, then openspec store bind <path>.',
+      recovery: 'user',
+    }
+  );
+}
 
+/**
+ * Whether `checkoutPath` is a healthy checkout of store `id`. Bind and
+ * resolution share this, so a path bind accepts is one resolution accepts.
+ */
+export async function checkStoreCheckout(
+  id: string,
+  checkoutPath: string
+): Promise<{ root: string } | { problem: string }> {
+  if (!fs.existsSync(checkoutPath)) {
+    return { problem: `${checkoutPath} does not exist.` };
+  }
+  const inspection = await inspectRegisteredStore(id, checkoutPath);
+  switch (inspection.kind) {
+    case 'ok':
+      return { root: inspection.canonicalRoot };
+    case 'metadata_missing':
+      return { problem: `${checkoutPath} is not a store checkout (no ${inspection.metadataPath}).` };
+    case 'metadata_id_mismatch':
+      return { problem: `${checkoutPath} is a checkout of store '${inspection.actualId}'.` };
+    case 'unhealthy_root':
+      return { problem: `${checkoutPath} is not a healthy OpenSpec root: ${inspection.problems}` };
+    case 'metadata_error':
+      return {
+        problem: `${checkoutPath} has unreadable store metadata: ${(inspection.error as Error).message}`,
+      };
+    default: {
+      const unhandled: never = inspection;
+      throw new Error(`Unhandled store inspection kind: ${JSON.stringify(unhandled)}`);
+    }
+  }
+}
+
+/**
+ * The store checkout a command is standing in: the nearest ancestor carrying
+ * store metadata, when it is a healthy checkout of this store. `--store <id>`
+ * must use it rather than jump to the registered checkout (#2336), because
+ * skills keep the flag on every follow-up command and sometimes run those
+ * from inside the store.
+ */
+async function findEnclosingStoreCheckout(startPath: string, id: string): Promise<string | null> {
+  let current = canonicalDirectory(startPath);
+  while (true) {
+    if (fs.existsSync(getStoreMetadataPath(current))) {
+      const inspection = await inspectRegisteredStore(id, current);
+      return inspection.kind === 'ok' ? inspection.canonicalRoot : null;
+    }
+    const parent = path.dirname(current);
+    if (parent === current) {
+      return null;
+    }
+    current = parent;
+  }
+}
+
+/**
+ * Resolves the store a config-only project declares. Failures are rewrapped
+ * with the declaration origin so the user knows which file asked for it.
+ * Dedicated checkout failures pass through: they are about this directory's
+ * checkout, not the declaration, and carry their own recovery.
+ */
+async function resolveDeclaredStoreRoot(
+  projectRoot: string,
+  pointer: StorePointerRead & { value: string },
+  startPath: string,
+  globalDataDir?: string
+): Promise<ResolvedOpenSpecRoot> {
   try {
+    if (pointer.checkout === 'dedicated') {
+      return await resolveDedicatedStoreRoot(projectRoot, pointer.value, startPath, globalDataDir);
+    }
     return await resolveStoreRoot(pointer.value, globalDataDir, 'declared');
   } catch (error) {
-    if (error instanceof RootSelectionError) {
-      // Rewrap with the declaration origin. The unknown-store fix is
-      // reshaped for the actual mistake: the user declared a pointer,
-      // they did not pass --store.
+    if (error instanceof RootSelectionError && !error.diagnostic.recovery) {
+      // The unknown-store fix is reshaped for the actual mistake: the user
+      // declared a pointer, they did not pass --store.
       const declarationFix =
         error.diagnostic.code === 'unknown_store'
           ? `Register the store (openspec store register <path> --id ${pointer.value}) or edit ${pointer.filePath} to name a registered store.`
@@ -357,6 +536,52 @@ async function resolveNearestOrDeclaredRoot(
     }
     throw error;
   }
+}
+
+function invalidStorePointerError(
+  reason: StorePointerMalformed,
+  filePath: string | null
+): RootSelectionError {
+  return new RootSelectionError(
+    `Invalid store declaration in ${filePath}: ${storePointerProblem(reason)}.`,
+    'invalid_store_pointer',
+    {
+      target: 'store.pointer',
+      fix: storePointerFix(reason, filePath ?? 'openspec/config.yaml'),
+    }
+  );
+}
+
+async function resolveNearestOrDeclaredRoot(
+  nearestRoot: string,
+  startPath: string,
+  globalDataDir?: string
+): Promise<ResolvedOpenSpecRoot> {
+  const { hasPlanningShape, pointer } = classifyOpenSpecDir(nearestRoot);
+
+  if (hasPlanningShape) {
+    if (pointer.value !== undefined) {
+      console.error(
+        `Warning: ${pointer.filePath} declares store '${pointer.value}', but this directory is a real OpenSpec root; the declaration is ignored.`
+      );
+    }
+    return makeRoot(nearestRoot, 'nearest');
+  }
+
+  if (pointer.malformed) {
+    throw invalidStorePointerError(pointer.malformed, pointer.filePath);
+  }
+
+  if (pointer.value === undefined) {
+    return makeRoot(nearestRoot, 'nearest');
+  }
+
+  return resolveDeclaredStoreRoot(
+    nearestRoot,
+    { ...pointer, value: pointer.value },
+    startPath,
+    globalDataDir
+  );
 }
 
 /**
@@ -437,14 +662,41 @@ export async function resolveOpenSpecRoot(
     );
   }
 
+  const startPath = options.startPath ?? process.cwd();
+
   if (options.store !== undefined) {
+    // The flag names a store, not a checkout. Which checkout it means depends
+    // on where the command runs: inside a checkout of that store, or inside a
+    // project that requires a dedicated one. Only then the registered checkout.
+    const enclosing = await findEnclosingStoreCheckout(startPath, options.store);
+    if (enclosing) {
+      return makeRoot(enclosing, 'store', options.store);
+    }
+    const project = findQualifyingRootSync(startPath);
+    if (project) {
+      const { hasPlanningShape, pointer } = classifyOpenSpecDir(project);
+      if (!hasPlanningShape) {
+        // A store declaration that cannot be read may have asked for a
+        // dedicated checkout, so the flag must not reach the shared one past it.
+        if (pointer.malformed) {
+          throw invalidStorePointerError(pointer.malformed, pointer.filePath);
+        }
+        if (pointer.value === options.store && pointer.checkout === 'dedicated') {
+          return resolveDeclaredStoreRoot(
+            project,
+            { ...pointer, value: pointer.value },
+            startPath,
+            options.globalDataDir
+          );
+        }
+      }
+    }
     return resolveStoreRoot(options.store, options.globalDataDir);
   }
 
-  const startPath = options.startPath ?? process.cwd();
   const nearestRoot = findQualifyingRootSync(startPath);
   if (nearestRoot) {
-    return resolveNearestOrDeclaredRoot(nearestRoot, options.globalDataDir);
+    return resolveNearestOrDeclaredRoot(nearestRoot, startPath, options.globalDataDir);
   }
 
   // Machine-level fallback: a global defaultStore is consulted only after
@@ -510,6 +762,8 @@ export interface RootOutput {
   path: string;
   source: OpenSpecRootSource;
   store_id?: string;
+  /** Present when the root is a dedicated checkout: the binding file used. */
+  binding?: string;
 }
 
 export function toRootOutput(root: ResolvedOpenSpecRoot): RootOutput {
@@ -517,6 +771,7 @@ export function toRootOutput(root: ResolvedOpenSpecRoot): RootOutput {
     path: root.path,
     source: root.source,
     ...(root.storeId ? { store_id: root.storeId } : {}),
+    ...(root.bindingPath ? { binding: root.bindingPath } : {}),
   };
 }
 
@@ -558,6 +813,9 @@ export function findDeclaringProjectRoot(
 export function emitStoreRootBanner(root: ResolvedOpenSpecRoot): void {
   if (isStoreSelectedRoot(root)) {
     console.error(`Using OpenSpec root: ${root.storeId} (${root.path})`);
+    if (root.bindingPath) {
+      console.error(`Bound in: ${root.bindingPath}`);
+    }
   }
 }
 

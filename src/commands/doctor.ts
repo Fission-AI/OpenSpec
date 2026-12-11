@@ -153,6 +153,10 @@ function printHumanHealth(health: RelationshipHealth, declaredReferenceCount: nu
     const metadataNote = health.store.metadata.valid ? 'metadata ok' : 'metadata invalid';
     console.log(`  Store: ${health.store.id} (${metadataNote})`);
   }
+  if (health.root.binding) {
+    console.log(`  Bound checkout: ${health.root.path}`);
+    console.log(`  Binding file: ${health.root.binding}`);
+  }
   printDiagnosticLines('  ', [...health.root.status, ...(health.store?.status ?? [])]);
 
   // "(none declared)" must never lie: self-references are omitted from

@@ -225,7 +225,11 @@ export class InitCommand {
           // A valid pointer repo already has its planning root in the declared
           // store. Init should still be able to install agent integrations in
           // the code repo, without creating a second local planning root.
-          await resolveOpenSpecRoot({ startPath: projectPath });
+          // A dedicated checkout is bound per project directory, later, by
+          // whoever first works here. Installing integrations needs no binding.
+          if (pointer.checkout !== 'dedicated') {
+            await resolveOpenSpecRoot({ startPath: projectPath });
+          }
           integrationsOnly = true;
         }
       }

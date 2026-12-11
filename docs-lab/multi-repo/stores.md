@@ -191,7 +191,7 @@ When you use a store, OpenSpec also has to decide where the artifacts get create
 
 OpenSpec writes artifacts to one of two places: your project's `openspec/` folder, or the store's. It picks in this order, and the first option that applies wins:
 
-1. **`--store <id>` on a command.** Always wins, from any directory.
+1. **`--store <id>` on a command.** Selects the named store. OpenSpec uses the current checkout of that store, then the project's [dedicated checkout](#using-stores-with-git-worktrees) if required, otherwise the registered checkout. If a required dedicated checkout is unavailable, the command fails.
 2. **Your project's `openspec/` folder.** If your project has its own `specs/` or `changes/` folders, OpenSpec uses them.
 3. **The `store:` line in your project.** How a store-only project records its store.
 4. **`defaultStore` on your machine.** The fallback when none of the above applies.
@@ -241,6 +241,41 @@ openspec init --scope project --tools claude
 OpenSpec refuses this command from a subdirectory of the code repo. Run it from the repository root.
 
 OpenSpec also refuses `--language` here because the language belongs in the external store's config. Run init in the store root or edit that config directly.
+
+### Using stores with Git worktrees
+
+By default, worktrees and clones of your project share the same store checkout. To let agents work in parallel without writing to the same planning files, give each its own checkout.
+
+Set this in `openspec/config.yaml` and commit the config:
+
+```yaml
+# web-app/openspec/config.yaml
+store:
+  id: team-plans
+  checkout: dedicated
+```
+
+Your agent sets up a separate store checkout the first time it uses OpenSpec in a new worktree or clone. Future sessions reuse it. If setup fails, the agent tells you what it needs.
+
+#### Manual setup
+
+You can also create and bind a checkout yourself:
+
+```bash
+# inside one copy of web-app
+git clone git@github.com:acme/team-plans.git openspec/.local/team-plans
+openspec store bind openspec/.local/team-plans
+```
+
+You can bind a separate clone or Git worktree of the store, inside or outside your project. It does not need to be registered. You cannot bind the shared, registered checkout.
+
+To switch checkouts, run `openspec store unbind`, then bind another checkout. Unbinding does not delete any files. Run `openspec doctor` to see which checkout your project uses.
+
+**Before you start:** Use a CLI version that supports this configuration. If the store checkout is inside a worktree, push your planning changes before removing the worktree.
+
+#### Troubleshooting
+
+If your checkout is missing or its binding is invalid, check for unpushed work before running `openspec store unbind` and binding another checkout. If OpenSpec reports a nested checkout mismatch, run the command from the project or give the nested checkout its own OpenSpec config.
 
 ### `defaultStore` on your machine
 
