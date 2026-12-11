@@ -31,6 +31,8 @@ When the user is ready to implement, they must start the apply workflow explicit
 
 If `root` is an object, continue. If `"root": null`, check the status before assuming the project is uninitialized. Commands such as `openspec new change` can create a root as a side effect.
 
+If `"root": null` and a `status` error has the code `store_checkout_unbound`, the project uses OpenSpec and keeps a separate store checkout for each project directory. This directory does not have one yet. Do what that error's `fix` says, tell the user what you set up, then run this check again and continue. Any OpenSpec command can report this code, not only this check. Handle it the same way wherever it appears, however this workflow was reached. If you cannot do what `fix` says, stop before writing and tell the user what is needed. For any other `store_checkout_` code, stop before writing and show the user that error's `message` and `fix`. Do not follow the branches below.
+
 If `"root": null` and a `status` error message starts with `Declared in` or `Invalid store declaration in` and names this project's `openspec/config.yaml` (or `config.yml`), the project uses OpenSpec but its declared store cannot be resolved. Stop before writing and show the user that error's `message` and `fix`. Do not follow the branches below.
 
 Otherwise, with no root, what happens next depends on how this workflow was reached:
@@ -57,7 +59,7 @@ In both branches, never create the root as a side effect: do not run `openspec i
 
 2. **Load project context**
 
-   Run `openspec instructions create --json` from the current working directory (or `openspec instructions create --json --store "<store-id>"` when a registered store was explicitly selected). Use the returned `root.path` as the authoritative OpenSpec root. If it reports `no_openspec_root`, stop without creating or changing any files and follow the **Project check** above for how this workflow was reached. Offer `openspec init` only for an explicit OpenSpec request, and wait for the user to request initialization. Do not initialize automatically or run `openspec new change`. After initialization, rerun this check before continuing. For any other root failure, stop and report the error; do not fall back to the current directory or run later OpenSpec commands without the selected store.
+   Run `openspec instructions create --json` from the current working directory (or `openspec instructions create --json --store "<store-id>"` when a registered store was explicitly selected). Use the returned `root.path` as the authoritative OpenSpec root. If it reports `no_openspec_root`, stop without creating or changing any files and follow the **Project check** above for how this workflow was reached. Offer `openspec init` only for an explicit OpenSpec request, and wait for the user to request initialization. Do not initialize automatically or run `openspec new change`. After initialization, rerun this check before continuing. If it reports `store_checkout_unbound`, follow the **Project check** above for that code, then rerun this command. For any other root failure, stop and report the error; do not fall back to the current directory or run later OpenSpec commands without the selected store.
 
    If the JSON has no `root` field, the CLI predates `instructions create` and reports a change or artifact error instead. Run `openspec context --json` the same way, apply the root checks above to its result, and continue without early project context or lifecycle actions. Each artifact's instructions still carry `context`.
 

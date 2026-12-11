@@ -191,7 +191,7 @@ When you use a store, OpenSpec also has to decide where the artifacts get create
 
 OpenSpec writes artifacts to one of two places: your project's `openspec/` folder, or the store's. It picks in this order, and the first option that applies wins:
 
-1. **`--store <id>` on a command.** Always wins, from any directory.
+1. **`--store <id>` on a command.** Always wins, from any directory. Inside a checkout of that store it uses that checkout. In a project with [`checkout: dedicated`](#a-separate-store-checkout-for-each-copy-of-your-repo) for that store it uses the project's bound checkout. Anywhere else it uses the registered checkout.
 2. **Your project's `openspec/` folder.** If your project has its own `specs/` or `changes/` folders, OpenSpec uses them.
 3. **The `store:` line in your project.** How a store-only project records its store.
 4. **`defaultStore` on your machine.** The fallback when none of the above applies.
@@ -241,6 +241,74 @@ openspec init --scope project --tools claude
 OpenSpec refuses this command from a subdirectory of the code repo. Run it from the repository root.
 
 OpenSpec also refuses `--language` here because the language belongs in the external store's config. Run init in the store root or edit that config directly.
+
+### A separate store checkout for each copy of your repo
+
+Use this when several agents work at once, each in its own Git worktree or clone of your code repo. With a plain `store:` line they all write into the one registered store folder, and their Git work collides.
+
+Change the `store:` line to a map and commit it:
+
+```yaml
+# web-app/openspec/config.yaml
+store:
+  id: team-plans
+  checkout: dedicated
+```
+
+- **`checkout: dedicated`**: each copy of the repo uses its own checkout of the store.
+- **`checkout: shared`**: every copy uses the registered checkout. A plain `store: team-plans` line means the same.
+
+After that, prompt your agent as usual:
+
+1. **The first OpenSpec command in a new copy fails.** The error is `store_checkout_unbound`, and its `fix` tells the agent what to do.
+2. **The agent creates a checkout of the store and binds it.** It tells you where it put the checkout.
+3. **Later sessions in that copy reuse it.**
+
+If the agent can't create a checkout, it stops and tells you what it needs.
+
+The agent picks the location. When nothing says otherwise, it clones the store into `openspec/.local/<store-id>` inside the repo copy. OpenSpec never creates, moves, or deletes a checkout, and it never picks a branch.
+
+#### Bind a checkout yourself
+
+Run `openspec store bind` with the path of a checkout you made:
+
+```bash
+# inside one copy of web-app
+git clone git@github.com:acme/team-plans.git openspec/.local/team-plans
+openspec store bind openspec/.local/team-plans
+```
+
+```
+Bound store 'team-plans' for /Users/you/work/web-app to /Users/you/work/web-app/openspec/.local/team-plans
+Binding file: /Users/you/work/web-app/openspec/.local/store-checkout.yaml
+```
+
+- **Setup scripts**: run the same two steps from the script or agent hook that creates your worktrees, and the agent never sees the error.
+- **Any checkout of the store works**: a clone or a Git worktree, inside the repo copy or outside it.
+- **The registered checkout is refused**: it is the shared one.
+- **No registration needed**: the store doesn't have to be registered on the machine. A CI job can clone the two repos and bind.
+- **Switch checkouts**: run `openspec store unbind`, then bind the new path. Unbind never deletes the checkout.
+
+The binding lives in `openspec/.local/store-checkout.yaml`. The `openspec/.local/` folder ignores itself in Git, so nothing in it is committed and your `.gitignore` stays as it is.
+
+#### Before you opt in
+
+- **Every CLI that touches the project must support the map form.** An older CLI stops with an error that says the store key must be a string.
+- **A checkout inside the repo copy is deleted with it.** `git worktree remove` removes the worktree without `--force`, including planning commits you haven't pushed.
+- **A Git submodule with no `openspec/` folder of its own fails.** OpenSpec treats it as a separate checkout nested in your project, and commands run inside it stop with `store_checkout_project_mismatch`.
+- **Reads fail too.** `openspec list` in a copy with no checkout fails the same way a write does, so an agent never reads another copy's planning files.
+
+#### When a command fails
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `store_checkout_unbound` | This copy has no checkout yet. | Your agent creates one and binds it. You can also [bind one yourself](#bind-a-checkout-yourself). |
+| `store_checkout_binding_invalid` | The bound checkout is missing, unhealthy, belongs to another store, is the registered checkout, or the binding was made for another folder. | Check the old checkout for unpushed work. Then run `openspec store unbind` and bind a checkout. |
+| `store_checkout_project_mismatch` | The command ran in a Git checkout nested inside the project, and that checkout has no `openspec/` folder. | Run the command from the project, or bring `openspec/config.yaml` into the nested checkout. |
+
+A copied or moved repo folder reports `store_checkout_binding_invalid`, because the binding records the folder it was made for.
+
+`openspec doctor` shows the bound checkout and the binding file.
 
 ### `defaultStore` on your machine
 

@@ -246,6 +246,8 @@ describe('command completion registry', () => {
       'setup',
       'register',
       'unregister',
+      'bind',
+      'unbind',
       'remove',
       'list',
       'ls',

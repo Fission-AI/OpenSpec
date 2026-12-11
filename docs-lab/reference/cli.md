@@ -1873,6 +1873,8 @@ Registrations live in a per-machine registry: `~/.local/share/openspec/stores/re
 | `setup [id]` | Create a store folder and register it. |
 | `register [path]` | Register an existing store folder. |
 | `unregister <id>` | Forget the registration. The folder stays on disk. |
+| `bind <path>` | Use a store checkout for this project directory. |
+| `unbind` | Forget this project directory's store checkout. The folder stays on disk. |
 | `remove <id>` | Forget the registration and delete the folder. |
 | `list` (alias `ls`) | List registered stores. |
 | `doctor [id]` | Check registration, metadata, and Git state for registered stores. |
@@ -1996,6 +1998,101 @@ openspec store unregister design-system
 Unregistered store: design-system
 Files kept at: /Users/you/stores/design-system
 ```
+
+### openspec store bind
+
+Records the store checkout this project directory uses.
+
+```bash
+openspec store bind openspec/.local/team-plans
+```
+
+The project's `openspec/config.yaml` must declare the store with [`checkout: dedicated`](configuration/config-yaml.md#store). Run it from the project root or any subfolder.
+
+**Arguments**
+
+| Argument | Meaning |
+|---|---|
+| `path` | A checkout of the declared store. A relative path resolves from the current directory. |
+
+**Options**
+
+| Flag | Effect |
+|---|---|
+| `--json` | Print the result as JSON. |
+
+**Creates**
+
+| Path | Content |
+|---|---|
+| `openspec/.local/store-checkout.yaml` | The store id, the checkout path, and the project directory. |
+| `openspec/.local/.gitignore` | `*`, so Git ignores the folder. Kept as is when it exists. |
+
+**Output**
+
+```
+Bound store 'team-plans' for /Users/you/work/web-app to /Users/you/work/web-app/openspec/.local/team-plans
+Binding file: /Users/you/work/web-app/openspec/.local/store-checkout.yaml
+```
+
+```json
+{
+  "store": "team-plans",
+  "project": "/Users/you/work/web-app",
+  "path": "/Users/you/work/web-app/openspec/.local/team-plans",
+  "binding": "/Users/you/work/web-app/openspec/.local/store-checkout.yaml",
+  "changed": true,
+  "status": []
+}
+```
+
+Binding the same path again exits 0 with `"changed": false`.
+
+**Failures**
+
+Each failure exits 1 and writes no binding.
+
+| Code | Cause |
+|---|---|
+| `store_bind_no_project` | No `openspec/` project above the current directory. |
+| `store_bind_not_dedicated` | The project doesn't declare a store with `checkout: dedicated`. |
+| `store_bind_not_a_pointer_project` | The project has its own `specs/` or `changes/` folders. |
+| `store_bind_path_missing` | `path` doesn't exist. |
+| `store_bind_not_a_checkout` | `path` isn't a healthy OpenSpec root whose `.openspec-store/store.yaml` names the declared store. |
+| `store_bind_registered_checkout` | `path` is the registered checkout of the store. |
+| `store_bind_already_bound` | The project directory is bound to another path. Run `openspec store unbind` first. |
+| `store_checkout_project_mismatch` | The command ran in a Git checkout nested inside the project. |
+
+### openspec store unbind
+
+Removes the binding of this project directory. The checkout stays on disk.
+
+```bash
+openspec store unbind
+```
+
+**Options**
+
+| Flag | Effect |
+|---|---|
+| `--json` | Print the result as JSON. |
+
+**Output**
+
+```
+Removed the store checkout binding for /Users/you/work/web-app. The checkout at /Users/you/work/web-app/openspec/.local/team-plans was not deleted.
+```
+
+```json
+{
+  "project": "/Users/you/work/web-app",
+  "path": "/Users/you/work/web-app/openspec/.local/team-plans",
+  "removed": true,
+  "status": []
+}
+```
+
+With no binding, it exits 0 and prints `No store checkout binding for <project>.`
 
 ### openspec store remove
 
@@ -2138,10 +2235,21 @@ References
 }
 ```
 
+In a project with a [dedicated store checkout](../multi-repo/stores.md#a-separate-store-checkout-for-each-copy-of-your-repo), the report adds the bound checkout and the binding file, and the JSON `root` gains `binding`:
+
+```
+Root
+  Location: /Users/you/work/web-app/openspec/.local/team-plans
+  OpenSpec root: ok
+  Store: team-plans (metadata ok)
+  Bound checkout: /Users/you/work/web-app/openspec/.local/team-plans
+  Binding file: /Users/you/work/web-app/openspec/.local/store-checkout.yaml
+```
+
 **Exit codes**
 
 - `0`: the report printed, including when it lists issues.
-- `1`: no root resolved (no `openspec/` above your cwd and no `--store`), or an unknown `--store` id.
+- `1`: no root resolved (no `openspec/` above your cwd and no `--store`), an unknown `--store` id, or a dedicated project with no usable binding.
 
 ## openspec context
 
