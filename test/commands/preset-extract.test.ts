@@ -266,6 +266,19 @@ describe('openspec preset extract', { timeout: 30_000 }, () => {
     });
   });
 
+  it.each([
+    ['rules', 'rules: {tasks: Run tests}', "Rules for 'tasks' must be an array of strings"],
+    ['operations', 'operations: [apply]', "Invalid 'operations' field"],
+  ])("changes nothing when the project's %s can't go in a preset", async (_, text, expected) => {
+    configure(`${text}\n`);
+    const before = snapshot();
+    const { exitCode, stderr } = await run(['preset', 'extract', 'strict-tdd', folder]);
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain(`Error: The project's settings aren't valid: ${expected}`);
+    expect(stderr).toContain(`Fix: Fix ${configPath()}.`);
+    expect(snapshot()).toEqual(before);
+  });
+
   describe('changes in progress', () => {
     it('that use the schema get the preset, in place of it', async () => {
       setUp();

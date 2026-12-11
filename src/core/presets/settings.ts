@@ -3,8 +3,6 @@
 import type { ProjectConfig } from '../project-config.js';
 import type { Preset } from './preset.js';
 
-const shownWarnings = new Set<string>();
-
 /**
  * A change's settings: its preset's, followed by the project's own. Without a
  * preset, they're the project's config as it is.
@@ -16,13 +14,6 @@ export function combineSettings(
   if (!preset) {
     return config;
   }
-  for (const warning of preset.warnings) {
-    if (!shownWarnings.has(warning)) {
-      console.warn(warning);
-      shownWarnings.add(warning);
-    }
-  }
-
   const { settings } = preset;
   const context = [settings.context, config?.context]
     .map((text) => text?.trim())

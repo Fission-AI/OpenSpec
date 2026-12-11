@@ -103,13 +103,18 @@ describe('preset settings', { timeout: 30_000 }, () => {
       }
     });
 
-    it("is left out of the preset's if it's too large", async () => {
+    it("stops the command if the preset's is too large", async () => {
       usePresets({ big: `context: "${'x'.repeat(51 * 1024)}"\n` }, 'context: From the project\n');
       addChange('with', 'big');
+      addChange('without');
       for (const what of ['proposal', 'apply', 'archive']) {
-        const result = await run(['instructions', what, '--change', 'with', '--json']);
-        expect(JSON.parse(result.stdout).context).toBe('From the project');
-        expect(result.stderr).toMatch(/Preset 'big': Context too large/);
+        for (const change of ['with', 'without']) {
+          const result = await run(['instructions', what, '--change', change, '--json']);
+          expect(result.exitCode).toBe(1);
+          const [{ code, message }] = JSON.parse(result.stdout).status;
+          expect(code).toBe('preset_invalid');
+          expect(message).toMatch(/^Preset 'big' from .* isn't valid: Context too large/);
+        }
       }
     });
   });

@@ -13,7 +13,7 @@ import {
   resolveSchemaDir,
 } from '../artifact-graph/resolver.js';
 import { readLifecycleConfig } from '../lifecycle.js';
-import { readProjectConfig } from '../project-config.js';
+import { parseConfigYaml, readProjectConfig } from '../project-config.js';
 import type { ResolvedOpenSpecRoot } from '../root-selection.js';
 import {
   assertPresetName,
@@ -28,7 +28,7 @@ import { changeSettings, replaceSetting, settingText } from './edit-yaml.js';
 import { PresetError } from './errors.js';
 import { repoUrlProblem } from './git.js';
 import { folderLinkPath, isRepoLink, readPresetLinks } from './links.js';
-import { readPreset } from './preset.js';
+import { parsePresetSettings, readPreset } from './preset.js';
 import { isDirectory } from './project.js';
 
 const MOVED_SETTINGS = ['rules', 'operations', 'lifecycle'];
@@ -81,6 +81,13 @@ export async function planExtract(
       moved.set(key, text);
     }
   }
+
+  const { rules, operations } = parseConfigYaml(config) ?? {};
+  parsePresetSettings({ rules, operations }, (problem) => {
+    throw new PresetError(`The project's settings aren't valid: ${problem}`, 'preset_invalid', {
+      fix: `Fix ${configPath}.`,
+    });
+  });
 
   const schema = findDefaultSchema(root.path);
   const newSchemaDir = path.join(folder, 'schemas', schema.name);
@@ -177,7 +184,7 @@ export function runExtract(plan: ExtractPlan): void {
       throw new PresetError(
         `Couldn't create the preset: ${reason} Then couldn't put everything back: ${sentence(undoError)}`,
         'preset_extract_incomplete',
-        { fix: `Check ${plan.folder} and the project's openspec folder, and restore the project from Git if you need to.` }
+        { fix: `Undo the rest by hand. Check ${plan.folder} and the project's openspec folder.` }
       );
     }
     throw new PresetError(

@@ -29,8 +29,6 @@ export interface Preset {
   collection: PresetCollection;
   schema: { name: string; dir: string };
   settings: Settings;
-  /** One message for each setting that's left out because it isn't valid. */
-  warnings: string[];
 }
 
 /**
@@ -109,15 +107,31 @@ export function readPreset(name: string, collection: PresetCollection): Preset {
     return invalid('must set schema.', `Add schema to ${fileToFix}.`);
   }
 
-  const warnings: string[] = [];
   return {
     name,
     filePath,
     collection,
     schema: { name: schemaName, dir: findSchemaDir(schemaName, collection, invalid) },
-    settings: parseSettings(fields, (message) => warnings.push(`Preset '${name}': ${message}`)),
-    warnings,
+    settings: parsePresetSettings(fields, (problem) =>
+      invalid(`isn't valid: ${problem}`, `Fix ${fileToFix}.`)
+    ),
   };
+}
+
+/**
+ * Parses a preset's settings. Stops at a value that config.yaml would leave
+ * out with a warning, because that would drop a team's rules from its changes.
+ *
+ * @param invalid - Called with the first problem
+ */
+export function parsePresetSettings(
+  fields: Record<string, unknown>,
+  invalid: (problem: string) => never
+): Settings {
+  // The messages are written for config.yaml, so they can say what's left out.
+  return parseSettings(fields, (message) =>
+    invalid(message.replace(/, ignoring [^.]*| in config\b/g, ''))
+  );
 }
 
 /**

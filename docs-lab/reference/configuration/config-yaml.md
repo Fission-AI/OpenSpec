@@ -206,7 +206,7 @@ If `XDG_DATA_HOME` is set, the folder is `$XDG_DATA_HOME/openspec/presets/` on e
 
 #### Errors
 
-A problem with any linked preset stops commands that use the project, until you fix it or remove the link. With `--json`, the error's `code` starts with `preset_`. `openspec init`, `openspec update`, and `openspec doctor` still run.
+A problem with any linked preset stops commands that use the project, until you fix it or remove the link. That includes a value in a preset that OpenSpec would ignore with a warning in `config.yaml`, such as `rules` that aren't a list. With `--json`, the error's `code` starts with `preset_`. `openspec init`, `openspec update`, and `openspec doctor` still run.
 
 #### Stores
 

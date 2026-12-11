@@ -65,7 +65,6 @@ lifecycle:
 `
     );
     const preset = read('full');
-    expect(preset.warnings).toEqual([]);
     expect(preset.settings).toEqual({
       schema: 'spec-driven',
       context: 'Use feature flags.',
@@ -147,11 +146,28 @@ lifecycle:
     expect(error.message).toBe("There's no preset named 'strict-tdd' in acme/presets.");
   });
 
-  it('names the preset in warnings, and leaves out context that is too large', () => {
-    writePreset(dir, 'big', `schema: spec-driven\ncontext: ${'x'.repeat(51 * 1024)}\n`);
-    const preset = read('big');
-    expect(preset.settings.context).toBeUndefined();
-    expect(preset.warnings[0]).toMatch(/^Preset 'big': Context too large/);
+  // config.yaml leaves these out with a warning.
+  it.each([
+    ['context that is too large', `context: ${'x'.repeat(51 * 1024)}`, 'Context too large (51.0KB, limit: 50KB)'],
+    ['context that is not text', 'context: [a]', "Invalid 'context' field (must be string)"],
+    ['rules that are not by artifact', 'rules: [a]', "Invalid 'rules' field (must be object)"],
+    ['rules that are empty', 'rules:', "Invalid 'rules' field (must be object)"],
+    ['rules that are not a list', 'rules: {tasks: Run tests}', "Rules for 'tasks' must be an array of strings. rules.tasks is a string"],
+    ['a rule that is not text', 'rules: {tasks: [a: b]}', "Rules for 'tasks' must be an array of strings. rules.tasks[0] is a mapping"],
+    ['an empty rule', 'rules: {tasks: [""]}', "Some rules for 'tasks' are empty strings"],
+    ['operations that are a list', 'operations: [apply]', "Invalid 'operations' field (must be object)"],
+    ['an unknown operation', 'operations: {deploy: {guidance: [a]}}', "Unknown operation ID 'deploy'. Supported operation IDs: apply, archive"],
+    ['an operation that is a list', 'operations: {apply: [a]}', "Invalid 'operations.apply' field (must be object)"],
+    ['an unknown field in an operation', 'operations: {apply: {guide: [a]}}', "Unknown field(s) in 'operations.apply': guide"],
+    ['guidance that is not a list', 'operations: {apply: {guidance: a}}', "Guidance for operation 'apply' must be an array of strings"],
+    ['empty guidance', 'operations: {apply: {guidance: [""]}}', "Some guidance for operation 'apply' are empty strings"],
+  ])('rejects a preset with %s', (_, text, expected) => {
+    writePreset(dir, 'bad', `schema: spec-driven\n${text}\n`);
+    const { message, diagnostic } = problem('bad');
+    expect(message).toContain(`Preset 'bad' from acme/presets isn't valid: ${expected}`);
+    expect(message).not.toMatch(/ignoring|in config/i);
+    expect(diagnostic.code).toBe('preset_invalid');
+    expect(diagnostic.fix).toBe(`Fix ${path.join(dir, 'presets', 'bad.yaml')}.`);
   });
 
   describe('schema', () => {

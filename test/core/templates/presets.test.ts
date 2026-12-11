@@ -103,6 +103,12 @@ describe('archiving a change whose preset can\'t be loaded', () => {
     expect(body.slice(keepGoing)).toMatch(/older CLI that does not support this command yet — continue/);
   });
 
+  it.each(bulkArchivers)('stops if changes cannot be listed, such as when a preset collection is missing (%s)', (_, body) => {
+    expect(body).toContain(
+      'Run `openspec list --json` to get all active changes. If it reports an error, report its `message` and `fix` and stop.'
+    );
+  });
+
   it.each(bulkArchivers)('never mixes the inputs of different changes (%s)', (_, body) => {
     expect(body).toContain('Once for each selected change, run');
     expect(body).toContain('Use each response only for its own change.');
