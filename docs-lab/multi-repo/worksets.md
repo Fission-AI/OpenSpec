@@ -1,10 +1,10 @@
-# Worksets (beta)
+# Worksets
 
 > Open the store and the repos that use it in one editor window, so your agent sees both.
 
 With a store, the context your agent needs is split across folders. The specs and changes live in the store, and the code lives in each repo. An agent started in one repo can read and grep that repo and nothing else, so it works from half the picture.
 
-Worksets are the utility OpenSpec provides for this. A workset is a saved, named list of folders you open together. This page assumes the store is already set up and registered on your machine. [Stores (beta)](stores.md) covers that.
+Worksets are the utility OpenSpec provides for this. A workset is a saved, named list of folders you open together. This page assumes the store is already set up and registered on your machine. [Stores](stores.md) covers that.
 
 ## How it works
 

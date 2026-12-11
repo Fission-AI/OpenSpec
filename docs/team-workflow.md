@@ -6,7 +6,7 @@ The short answer: a change is just files, and OpenSpec never touches git. So it 
 
 ## One rule: OpenSpec doesn't touch git
 
-OpenSpec reads and writes plain Markdown under `openspec/`. It never commits, branches, pushes, or pulls in your project — and it never clones or syncs a [store](stores-beta/user-guide.md) on its own. That means:
+OpenSpec reads and writes plain Markdown under `openspec/`. It never commits, branches, pushes, or pulls in your project — and it never clones or syncs a [store](stores/user-guide.md) on its own. That means:
 
 - **You commit `openspec/` like any source.** Specs, active changes, and the archive are part of your project's history. (Yes, commit the whole folder — see the [FAQ](faq.md#should-i-commit-the-openspec-folder-to-git).)
 - **A change is a folder you version like code.** `openspec/changes/add-dark-mode/` is just files on a branch.
@@ -65,10 +65,10 @@ Because changes are separate folders, they don't collide:
 
 ## When planning outgrows one repo
 
-Everything above assumes the plan lives in the code repo's own `openspec/` folder, which is the right default. When your planning genuinely spans several repos or teams — one feature touching three services, or requirements one team owns and others consume — that's what the beta **stores** feature is for: planning gets its own repo that any code repo can point at. Start with the [Stores User Guide](stores-beta/user-guide.md).
+Everything above assumes the plan lives in the code repo's own `openspec/` folder, which is the right default. When your planning genuinely spans several repos or teams — one feature touching three services, or requirements one team owns and others consume — that's what the **stores** feature is for: planning gets its own repo that any code repo can point at. Start with the [Stores User Guide](stores/user-guide.md).
 
 ## Where to go next
 
 - [Reviewing a Change](reviewing-changes.md) — the review pass, now inside your PR.
 - [Writing Good Specs](writing-specs.md) — including how to right-size a change so it fits one branch.
-- [Stores User Guide](stores-beta/user-guide.md) — planning that spans repos and teams.
+- [Stores User Guide](stores/user-guide.md) — planning that spans repos and teams.

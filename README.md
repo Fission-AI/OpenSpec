@@ -113,7 +113,7 @@ Solo, OpenSpec keeps you and your AI honest on a single repo. On a team, the har
 - **Shared requirements** — a platform team owns the specs; product teams reference them read-only, right where their coding agent can read them. No drifting wiki.
 - **Plan before code** — capture the plan in the store now; the code repos catch up later.
 
-> Stores are in **beta**. Start with the [Stores guide](https://openspec.dev/docs/stores).
+> Start with the [Stores guide](https://openspec.dev/docs/stores).
 
 ## Quick Start
 
@@ -163,7 +163,7 @@ Full documentation lives at **[openspec.dev/docs](https://openspec.dev/docs)**.
 → **[CLI](https://openspec.dev/docs/cli)**: terminal reference<br>
 → **[Supported Tools](https://openspec.dev/docs/supported-tools)**: tool integrations & install paths<br>
 → **[Customize](https://openspec.dev/docs/customize)**: profiles, project config, and schemas<br>
-→ **[Stores](https://openspec.dev/docs/stores)**: plan in a separate repo, shared across your team (beta)<br>
+→ **[Stores](https://openspec.dev/docs/stores)**: plan in a separate repo, shared across your team<br>
 → **[Community](https://openspec.dev/docs/community)**: custom schema examples and projects built with OpenSpec
 
 ## Why OpenSpec?

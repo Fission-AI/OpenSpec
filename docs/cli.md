@@ -268,7 +268,7 @@ elsewhere.
 
 ## Stores (standalone OpenSpec repos)
 
-> **Beta.** Stores and the features built on them (references, working context, worksets) are new; command names, flags, file formats, and JSON output may change shape between releases. For the problem-first walkthrough, see the [stores guide](stores-beta/user-guide.md).
+> For the problem-first walkthrough, see the [stores guide](stores/user-guide.md).
 
 A store is a standalone OpenSpec repo you've registered on this machine — for example a planning repo or a contracts repo. Registering a store lets normal commands (`list`, `show`, `status`, `validate`, `new change`, `archive`, ...) act in it from anywhere by passing `--store <id>`.
 
@@ -305,7 +305,7 @@ openspec store setup team-context --path ~/openspec/team-context --no-init-git -
 
 ### `openspec store register`
 
-Register an existing local store folder. During the stores beta, a root may be
+Register an existing local store folder. A root may be
 registered before any changes exist, specs have been applied, or changes have
 been archived; in that case `openspec/changes/`, `openspec/specs/`, and
 `openspec/changes/archive/` may be absent until normal commands create them.
@@ -438,7 +438,7 @@ The JSON brief is agent-consumable (each available referenced store carries its 
 
 ## Personal worksets
 
-> **Beta.** Worksets are part of the new beta surface; commands, flags, and file formats may change shape between releases. For the walkthrough, see the [stores guide](stores-beta/user-guide.md#worksets-reopen-the-folders-you-work-on-together).
+> For the walkthrough, see the [stores guide](stores/user-guide.md#worksets-reopen-the-folders-you-work-on-together).
 
 A workset is a personal, named view of the folders you work on together — a planning root plus whatever else you choose — kept on your machine and reopened by name in your tool. It is purely local: never committed, never shared, never derived from declarations, and removing one never touches a member folder.
 

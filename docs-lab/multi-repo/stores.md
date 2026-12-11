@@ -1,4 +1,4 @@
-# Stores (beta)
+# Stores
 
 > Plan changes that span repositories: one store, many repos.
 
@@ -344,7 +344,7 @@ References
 
 `openspec context` lists the root and stores your current directory works with, when you want the same picture without the checks.
 
-To open the store and a repo in one editor window, so your agent can read both, see [Worksets (beta)](worksets.md).
+To open the store and a repo in one editor window, so your agent can read both, see [Worksets](worksets.md).
 
 ## Read specs from another store
 
@@ -388,8 +388,7 @@ References
          openspec store register '/Users/you/openspec/design-system' --id design-system
 ```
 
-## Beta limits
+## Limits
 
-- **The shape may change**: command names, flags, and file formats can change between releases. Re-read this page after upgrading.
 - **No sync, by design**: OpenSpec never clones, pulls, or pushes. A stale checkout shows stale specs until you pull, and references are read from whatever is on disk.
 - **One checkout per store name**: registering a second folder under a name that's already registered fails, with a hint to run `openspec store unregister` first.

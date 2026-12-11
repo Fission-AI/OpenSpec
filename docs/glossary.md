@@ -72,9 +72,9 @@ Terms are grouped by topic, then alphabetized within each group.
 
 **Enablers, not gates.** The principle that artifact dependencies show what becomes *possible* next, not what's *required* next. You can revisit and edit any artifact at any time. See [Core Concepts at a Glance](overview.md#enablers-not-gates).
 
-## Coordination across repos (beta)
+## Coordination across repos
 
-These terms apply only if your planning spans more than one repo. They're in beta. Most users can ignore them. See the [Stores User Guide](stores-beta/user-guide.md).
+These terms apply only if your planning spans more than one repo. Most users can ignore them. See the [Stores User Guide](stores/user-guide.md).
 
 **Store.** A standalone repo whose whole job is planning. It has the same `openspec/` shape you already know (specs and changes) plus a small identity file. You register it on your machine once, by name, and then any OpenSpec command can work in it from anywhere.
 

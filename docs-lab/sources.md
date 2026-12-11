@@ -23,7 +23,7 @@ and the redirect list at cutover. The target structure is the page index in
 | community.md | `community/index.md` (open-source projects and submission guidance) |
 | customization.md | `customize/project-config.md` + `customize/schemas.md` + `customize/overview.md` (decision ladder) · schema.yaml fields to `reference/schemas/schema-yaml.md` · community catalog to `community/index.md` |
 | multi-language.md | `customize/project-config.md` §context, the "Another language" note |
-| stores-beta/user-guide.md | `multi-repo/stores.md` · worksets section to `multi-repo/worksets.md` |
+| stores/user-guide.md | `multi-repo/stores.md` · worksets section to `multi-repo/worksets.md` |
 | commands.md | `reference/skills.md` (legacy `/openspec:*` section removed) |
 | cli.md | `reference/cli.md` (minus install, which moves to `start/installation.md`) |
 | supported-tools.md | `reference/supported-tools.md` |

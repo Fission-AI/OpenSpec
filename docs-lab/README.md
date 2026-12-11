@@ -120,12 +120,12 @@ the page or rewriting the goal in both places, never letting them drift.
 | [Lifecycle actions](customize/lifecycle-actions.md) | Add reusable actions at key checkpoints in your OpenSpec workflow. |
 | [Schemas](customize/schemas.md) | Change what OpenSpec produces: the artifacts, their order, and their templates. |
 
-### Multi-repo (beta): plan across repository boundaries
+### Multi-repo: plan across repository boundaries
 
 | Page | Goal |
 |---|---|
-| [Stores (beta)](multi-repo/stores.md) | Plan changes that span repositories: one store, many repos. |
-| [Worksets (beta)](multi-repo/worksets.md) | Open the store and the repos that use it in one editor window, so your agent sees both. |
+| [Stores](multi-repo/stores.md) | Plan changes that span repositories: one store, many repos. |
+| [Worksets](multi-repo/worksets.md) | Open the store and the repos that use it in one editor window, so your agent sees both. |
 
 ### Reference: look it up, exact and complete
 
