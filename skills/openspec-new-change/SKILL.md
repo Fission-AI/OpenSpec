@@ -39,7 +39,7 @@ In both branches, never create the root as a side effect: do not run `openspec i
 
 2. **Choose a preset or schema**
 
-   Choose the change's preset first. Unless the user names a preset or schema, pass neither `--preset` nor `--schema`, so the change gets the project's default. If the user names a preset, pass `--preset "<preset-name>"` to both `openspec instructions create` and `openspec new change`. If the user names a schema, pass `--schema "<schema-name>"` to both instead. If either command reports an error whose `code` starts with `preset_`, such as for a preset that isn't linked, or doesn't recognize `--preset`, report the error and its `fix` and stop before creating any files.
+   Pass `--preset "<preset-name>"` or `--schema "<schema-name>"` only if the user names one, and pass it to both `openspec instructions create` and `openspec new change`. Otherwise pass neither, so the change gets the project's default. If either command reports an error whose `code` starts with `preset_`, or doesn't recognize `--preset`, report the error and its `fix` and stop before creating any files.
 
    If the user asks to "show workflows" or asks "what workflows" exist, run `openspec schemas --json` and let them choose a schema.
 
@@ -89,5 +89,4 @@ After completing the steps, summarize:
 - Do NOT advance beyond showing the first artifact template
 - If the name is invalid (not kebab-case), ask for a valid name
 - If a change with that name already exists, suggest continuing that change instead
-- Pass --preset or --schema only if the user named a preset or schema
 - Take lifecycle actions only from the step 3 read, never from `openspec lifecycle actions`. What an action does, including pausing for input, comes from its own `instructions`

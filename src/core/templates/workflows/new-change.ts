@@ -90,7 +90,6 @@ After completing the steps, summarize:
 - Do NOT advance beyond showing the first artifact template
 - If the name is invalid (not kebab-case), ask for a valid name
 - If a change with that name already exists, suggest continuing that change instead
-- Pass --preset or --schema only if the user named a preset or schema
 - Take lifecycle actions only from the step 3 read, never from \`openspec lifecycle actions\`. What an action does, including pausing for input, comes from its own \`instructions\``,
     license: 'MIT',
     compatibility: 'Requires openspec CLI.',
@@ -174,7 +173,6 @@ After completing the steps, summarize:
 - Do NOT advance beyond showing the first artifact template
 - If the name is invalid (not kebab-case), ask for a valid name
 - If a change with that name already exists, ${EXISTING_CHANGE_HINT}
-- Pass --preset or --schema only if the user named a preset or schema
 - Take lifecycle actions only from the step 3 read, never from \`openspec lifecycle actions\`. What an action does, including pausing for input, comes from its own \`instructions\``
   };
 }

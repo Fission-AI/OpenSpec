@@ -63,12 +63,16 @@ describe('choosing a preset', () => {
   });
 
   it.each([
-    ['uses the default', "pass neither `--preset` nor `--schema`, so the change gets the project's default"],
+    ['uses the default', "Otherwise pass neither, so the change gets the project's default"],
     [
-      'uses a preset the user names',
-      'pass `--preset "<preset-name>"` to both `openspec instructions create` and `openspec new change`',
+      'uses a preset or schema only if the user names one',
+      'Pass `--preset "<preset-name>"` or `--schema "<schema-name>"` only if the user names one',
     ],
-    ['uses a schema the user names', 'pass `--schema "<schema-name>"` to both instead'],
+    [
+      'passes it to both commands',
+      'pass it to both `openspec instructions create` and `openspec new change`',
+    ],
+    ['stops on an old CLI', "or doesn't recognize `--preset`, report the error"],
     ['stops on an error', 'whose `code` starts with `preset_`'],
   ])('%s', (_, expected) => {
     expect(CREATE_PRESET_CHOICE).toContain(expected);
