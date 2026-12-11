@@ -18,8 +18,10 @@ const hookUrl = pathToFileURL(
 
 // The module that implements each command, relative to dist/.
 const COMMAND_IMPLEMENTATIONS: Record<string, string[]> = {
+  version: ['core/version-check.js'],
   init: ['core/init.js'],
   update: ['core/update.js'],
+  install: ['commands/install-standalone.js'],
   list: ['core/list.js'],
   view: ['core/view.js'],
   archive: ['core/archive.js'],
@@ -37,6 +39,7 @@ const COMMAND_IMPLEMENTATIONS: Record<string, string[]> = {
   workset: ['commands/workset.js'],
   status: ['commands/workflow/status.js'],
   instructions: ['commands/workflow/instructions.js'],
+  lifecycle: ['commands/lifecycle.js'],
   templates: ['commands/workflow/templates.js'],
   schemas: ['commands/workflow/schemas.js'],
   new: ['commands/workflow/new-change.js'],
@@ -121,6 +124,32 @@ describe('CLI startup loads only what the command needs', () => {
       expect(implementationsLoaded(own)).toEqual([]);
     }
   );
+
+  // The checks in this file only see the commands listed in
+  // COMMAND_IMPLEMENTATIONS, so a command missing from it is never checked.
+  it('lists an implementation for every command in `openspec --help`', async () => {
+    await ensureCliBuilt();
+    const result = spawnSync(process.execPath, [binPath, '--help'], {
+      encoding: 'utf-8',
+      env: { ...process.env, OPENSPEC_TELEMETRY: '0' },
+      timeout: 30_000,
+      windowsHide: true,
+    });
+    expect(result.status).toBe(0);
+
+    const helpLines = result.stdout.split(/\r?\n/);
+    const commands = helpLines
+      .slice(helpLines.indexOf('Commands:') + 1)
+      .map((line) => /^ {2}([a-z][\w-]*)/.exec(line)?.[1])
+      .filter((name): name is string => name !== undefined && name !== 'help');
+
+    expect(commands.length).toBeGreaterThan(0);
+    const unlisted = commands.filter((name) => !(name in COMMAND_IMPLEMENTATIONS));
+    expect(
+      unlisted,
+      'Add each new command and its implementation module to COMMAND_IMPLEMENTATIONS'
+    ).toEqual([]);
+  });
 
   // Shell completion scripts run `__complete` on every Tab press. It needs no
   // package beyond commander, and never telemetry: tracking would hold each

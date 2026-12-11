@@ -243,13 +243,6 @@ The spec update confirmation SHALL provide clear visibility into changes before 
 - **THEN** default to "Yes", so pressing Enter proceeds (declining requires an explicit "n" or "no")
 - **AND** skip confirmation when `--yes` or `-y` flag is provided
 
-#### Scenario: User declines confirmation
-
-- **WHEN** user declines the confirmation
-- **THEN** abort the entire archive operation
-- **AND** display message: "Archive cancelled. No changes were made."
-- **AND** exit with non-zero status code
-
 ### Requirement: Error Conditions
 
 The command SHALL handle various error conditions gracefully.
