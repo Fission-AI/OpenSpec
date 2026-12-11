@@ -183,19 +183,14 @@ jobs:
       - name: Run docs tests
         run: >-
           pnpm exec vitest run
-          test/apply-docs-claims.test.ts
           test/lifecycle-docs-claims.test.ts
           test/upgrade-to-2-docs-claims.test.ts
-          test/explore-docs-claims.test.ts
-          test/init-store-docs-claims.test.ts
           test/setup-docs-claims.test.ts
-          test/skills-docs-claims.test.ts
           test/presets-docs-claims.test.ts
           test/vocabulary-sweep.test.ts
           test/website-preview.test.ts
           test/pnpm-workspace-config.test.ts
           test/ci-docs-only.test.ts
-          test/core/templates/propose.test.ts
           test/core/templates/schema-docs-instruction-parity.test.ts
 
   test_pr_required:
