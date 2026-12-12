@@ -218,8 +218,8 @@ jobs:
           test/vocabulary-sweep.test.ts
           test/website-preview.test.ts
           test/pnpm-workspace-config.test.ts
-          test/ci-docs-only.test.ts
           test/ci-classify-changes.test.ts
+          test/ci-docs-only.test.ts
           test/core/templates/propose.test.ts
           test/core/templates/schema-docs-instruction-parity.test.ts
 

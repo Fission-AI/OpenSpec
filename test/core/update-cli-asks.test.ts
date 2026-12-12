@@ -77,7 +77,6 @@ describe('openspec update: asks excludes the CLI upgrade prompt', () => {
 
     // A project with no prompts of its own.
     await new InitCommand({ tools: 'claude', scope: 'project', force: true }).execute(testDir);
-    await fs.appendFile(path.join(testDir, 'openspec', 'config.yaml'), 'skillsScope: project\n');
     stdout = [];
   });
 

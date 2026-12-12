@@ -62,14 +62,14 @@ function specDrivenTitles(): Record<string, string> {
 }
 
 const EXPECTED_FUNCTION_HASHES: Record<string, string> = {
-  getExploreSkillTemplate: '1ed4bb83ee2b7dcff0bbabe260615f4d8eca09f5c2d35362432d66baf3323ce1',
+  getExploreSkillTemplate: '9304a5a1f8cf06184d45e1869bb6902bcbf28e94e538d5498225d6341d3baad5',
   getNewChangeSkillTemplate: '3ece7afd31e99476f59bd47b3411126bb087ed6bc3b3bd306b45a0dd909c09f5',
   getContinueChangeSkillTemplate: 'b5e2b34a05ed78c3534a8e79fd5e322db93569e65d78c737778544f156bc9990',
   getApplyChangeSkillTemplate: '47cb4b09516d73ceec3f2580f96b0ec0f64cbb1abfeeebbdbd4f13bd31c8e1c7',
   getFfChangeSkillTemplate: '154803dc1d3e7ed9649d3a00fe84e8960b5706ee59b66831f3668adb3617ff0a',
   getSyncSpecsSkillTemplate: '14b6e7a115bcd0488bed7ffd53cd74c1fb64590dd73d7e005bf36198ac6c239f',
   getOnboardSkillTemplate: '02b2f8072e5cd164ce4126f36db7f74e5d8862d320616d281f13f0e195860369',
-  getOpsxExploreCommandTemplate: 'f096af7f7f5e5391f0ffc04ef15e05fb334bf4a6f0ca3e5d5636cf0add2df92b',
+  getOpsxExploreCommandTemplate: 'd20510d9fdc98acd1af7cb7adce6ae0145291f62a34766e01b9c39c77b3c2ede',
   getOpsxNewCommandTemplate: '36518dce998c4d66b5077b5482585dc9f10f3b459ee5c5c65683a5ef89414a78',
   getOpsxContinueCommandTemplate: '9e264ac87e2c787d3e0ac74d62b2769598138a796c180aee1cbba712bf3abcd3',
   getOpsxApplyCommandTemplate: '0ce9bb2c2f0fc865a335f97607b5b89745b7fcefee4dd23be6dc70834c5c1bd5',
@@ -90,7 +90,7 @@ const EXPECTED_FUNCTION_HASHES: Record<string, string> = {
 };
 
 const EXPECTED_GENERATED_SKILL_CONTENT_HASHES: Record<string, string> = {
-  'openspec-explore': '5bbef0827302b3fb0933e60ff0ce8904f9d679c7fe05b05e95bd46827751c4ef',
+  'openspec-explore': 'b13100509321e4c96b3ace7044ebe4a1d5a15b6411e752d79c3ec9c4be359b2f',
   'openspec-new-change': 'aa56a5aeddcd506d5610f3af00795bce36ec05b7afe2de30f3d371ac33f0a718',
   'openspec-continue-change': '2e4e8f43e38c2f28effd35546f5c23fb21c43a9ec005ae213191b6eeb1e83de2',
   'openspec-apply-change': 'd9f544e83e1ccfdafdb3e785195c08ab94c68b5ee5ef903b2e4a1909667c34b9',
@@ -102,7 +102,7 @@ const EXPECTED_GENERATED_SKILL_CONTENT_HASHES: Record<string, string> = {
   'openspec-onboard': '298ec8f33eb84d6efd987dbd82742a3daa99c570a3d08654690847a390515fbd',
   'openspec-propose': '4498e9d8a230e700d45f256ea6504fd13cb9da14b972b4a6376f3f7b2aa1e37f',
   'openspec-update-change': '60f4191a09e416feb1edf9be4ce3d6df9d2ec5c52aea3db4677ba830e02488b9',
-  'openspec': '41da466c7817ac0520dc8993c0b5d777fe2cb973ff3f158cb7a3e54bd7bf5cc4',
+  'openspec': '2d417f75ab63839df12fa89db2004ccd41ababba2a0f912e36e0edbc83f138e8',
 };
 
 // Intentionally excludes getFeedbackSkillTemplate: this list only models templates

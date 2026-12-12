@@ -276,7 +276,7 @@ program
   .option('--tools <tools>', 'Configure all, none, or a comma-separated list of tool IDs')
   .addHelpText('after', initToolsHelp)
   .option('--language <language>', 'Write new OpenSpec artifacts in this language')
-  .option('--force', 'Auto-cleanup legacy files without prompting')
+  .option('--force', 'Clean up legacy files and discard affected global skill edits without prompting')
   .option('--profile <profile>', 'Override global config profile (core or custom)')
   .option('--no-animation', 'Show a static welcome screen instead of the animated one')
   .option('--copilot-cloud', 'Set up GitHub Copilot cloud coding-agent files without prompting')
@@ -344,7 +344,7 @@ program
 program
   .command('update [path]')
   .description('Update OpenSpec instruction files')
-  .option('--force', 'Force update even when tools are up to date')
+  .option('--force', 'Rewrite current skills and discard affected global skill edits without prompting')
   .option('--dry-run', 'Report what the update would change without writing anything')
   .option('--json', 'With --dry-run, print the planned changes as JSON')
   .action(
