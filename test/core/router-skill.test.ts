@@ -10,7 +10,11 @@ import { cliProjectRoot, runCLI } from '../helpers/run-cli.js';
 // with its own throwaway home, as the other install tests do.
 
 const ROUTER = 'openspec';
-const REFERENCES = ['references/answers.md', 'references/where-things-stand.md'];
+const REFERENCES = [
+  'references/answers.md',
+  'references/project-config.md',
+  'references/where-things-stand.md',
+];
 const ROUTER_FILES = ['SKILL.md', ...REFERENCES];
 
 const published = (file: string) => readFileSync(path.join(cliProjectRoot, 'skills', ROUTER, file), 'utf8');
@@ -67,6 +71,7 @@ describe('the router skill and its references', { timeout: 60_000 }, () => {
    * release no longer ships, and SKILL.md recording their digest.
    */
   const makeStale = async (folder: string) => {
+    await fs.rm(path.join(folder, 'references', 'project-config.md'));
     await fs.writeFile(path.join(folder, 'references', 'answers.md'), 'An older reference.\n');
     await fs.writeFile(path.join(folder, 'references', 'without-skills.md'), 'A retired reference.\n');
     const skill = path.join(folder, 'SKILL.md');
@@ -74,7 +79,7 @@ describe('the router skill and its references', { timeout: 60_000 }, () => {
   };
   /** A reference deleted and another edited by hand, with SKILL.md left as published. */
   const damageReferences = async (folder: string) => {
-    await fs.rm(path.join(folder, 'references', 'answers.md'));
+    await fs.rm(path.join(folder, 'references', 'project-config.md'));
     await fs.appendFile(path.join(folder, 'references', 'where-things-stand.md'), 'A local edit.\n');
   };
   const expectPublished = (folder: string) => {
@@ -88,13 +93,6 @@ describe('the router skill and its references', { timeout: 60_000 }, () => {
     expect(filesIn(path.join(cliProjectRoot, 'skills', ROUTER))).toEqual(ROUTER_FILES);
     const skill = published('SKILL.md');
     for (const reference of REFERENCES) expect(skill).toContain(`\`${reference}\``);
-  });
-
-  it('routes config edits to the setup reference after the project check (#1966)', () => {
-    const skill = published('SKILL.md');
-    expect(skill).toMatch(/^description: .*openspec\/config\.yaml/m);
-    const afterCheck = skill.slice(skill.indexOf('**Project check:**'));
-    expect(afterCheck).toMatch(/openspec\/config\.yaml.*references\/answers\.md/);
   });
 
   describe('in a project', () => {

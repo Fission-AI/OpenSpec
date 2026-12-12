@@ -6,6 +6,7 @@
  * its `references/` files.
  */
 import type { SkillTemplate } from '../types.js';
+import { PROJECT_CONFIG_REFERENCE } from './project-config.js';
 import { ROUTER_PROJECT_ROOT_GUARD } from './project-root.js';
 
 export const ROUTER_SKILL_NAME = 'openspec';
@@ -49,25 +50,6 @@ Check an answer against the CLI's own help (\`openspec <command> --help\`) befor
 - See or change the artifact workflow: \`openspec schemas\` lists the schemas, \`openspec templates\` shows where each artifact's template comes from.
 - Use the same setup in several projects: share it as a preset.
 
-### Write project guidance in \`openspec/config.yaml\`
-
-Keep a line only if it changes how the agent writes artifacts or carries out a workflow. Leave out general project documentation and facts the agent can read from the code, such as the tech stack.
-
-- Put shared constraints in \`context\`. Every artifact gets them, as do create, apply, and archive.
-- Put instructions for one artifact under \`rules\`, keyed by the artifact ID.
-- For how to apply or archive a change, use \`operations.apply.guidance\` or \`operations.archive.guidance\`.
-
-\`\`\`yaml
-schema: spec-driven
-context: |
-  Write all artifacts in Spanish.
-rules:
-  proposal:
-    - State what is out of scope.
-\`\`\`
-
-Before editing, check for \`<root.path>/openspec/config.yaml\`, then \`config.yml\`. Read and update the existing file if present. Preserve unrelated settings and edit only after the user approves the wording.
-
 ### Set up checks and actions
 
 Configure \`lifecycle\` in the project's \`openspec/config.yaml\`, or in the selected store's config. Define each action under \`actions\` with \`instructions\` and an optional \`title\` and \`description\`. Under \`triggers\`, add \`on\`, \`action\` (the action ID), and \`mode\`.
@@ -89,10 +71,10 @@ A store is a separate OpenSpec repository registered on this machine, for specs 
 export function getRouterSkillTemplate(): SkillTemplate {
   return {
     name: ROUTER_SKILL_NAME,
-    description: 'The starting point for anything OpenSpec. Use when the user asks for OpenSpec work without naming a skill, wants to write or edit openspec/config.yaml, is unsure how to do something in OpenSpec, asks where a change stands or what to do next, or asks for several OpenSpec steps at once. Also use when the user says "openspec" and no more specific OpenSpec skill fits.',
+    description: 'The starting point for anything OpenSpec. Use when the user asks for OpenSpec work without naming a skill, is unsure how to do something in OpenSpec, asks where a change stands or what to do next, or asks for several OpenSpec steps at once. Also use when the user says "openspec" and no more specific OpenSpec skill fits.',
     instructions: `OpenSpec helps people and coding agents agree on what software should do, and keeps that agreement true as the code changes. Each change is planned as an update to the specs, reviewed before code is written, and merged into them once it is built.
 
-Work out what the user needs, then answer their question, configure OpenSpec, or run one or more workflow skills.
+Use the reference or workflow skill that matches the request.
 
 **How OpenSpec fits together**
 
@@ -102,13 +84,11 @@ Work out what the user needs, then answer their question, configure OpenSpec, or
 
 ${ROUTER_PROJECT_ROOT_GUARD}
 
-**Project configuration:** To write or edit \`openspec/config.yaml\` (or \`config.yml\`), read \`references/answers.md\` and follow its setup guidance.
+**Read the matching reference**
 
-**When the user is unsure**
-
-If they ask where things stand or what to do next, read \`references/where-things-stand.md\` and follow it.
-
-If they ask how OpenSpec works or how to set something up, read \`references/answers.md\` and answer from it.
+- Status or next steps → \`references/where-things-stand.md\`
+- Writing or editing project guidance in \`openspec/config.yaml\` or \`config.yml\` → \`references/project-config.md\`
+- General help, setup, lifecycle actions or troubleshooting → \`references/answers.md\`
 
 **Pick the skill**
 
@@ -137,6 +117,7 @@ When the user asks for work, find the row that matches, then use that skill and 
 For requests with several steps, such as "implement this change, then archive it", run them in order, one skill at a time. Follow each skill's instructions and finish it before starting the next. Stop if a skill needs user input or is unavailable, and explain what remains. If you know a later skill is unavailable, mention it before starting.`,
     references: {
       'answers.md': ANSWERS,
+      'project-config.md': PROJECT_CONFIG_REFERENCE,
       'where-things-stand.md': WHERE_THINGS_STAND,
     },
     license: 'MIT',

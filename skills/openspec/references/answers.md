@@ -25,25 +25,6 @@ Check an answer against the CLI's own help (`openspec <command> --help`) before 
 - See or change the artifact workflow: `openspec schemas` lists the schemas, `openspec templates` shows where each artifact's template comes from.
 - Use the same setup in several projects: share it as a preset.
 
-### Write project guidance in `openspec/config.yaml`
-
-Keep a line only if it changes how the agent writes artifacts or carries out a workflow. Leave out general project documentation and facts the agent can read from the code, such as the tech stack.
-
-- Put shared constraints in `context`. Every artifact gets them, as do create, apply, and archive.
-- Put instructions for one artifact under `rules`, keyed by the artifact ID.
-- For how to apply or archive a change, use `operations.apply.guidance` or `operations.archive.guidance`.
-
-```yaml
-schema: spec-driven
-context: |
-  Write all artifacts in Spanish.
-rules:
-  proposal:
-    - State what is out of scope.
-```
-
-Before editing, check for `<root.path>/openspec/config.yaml`, then `config.yml`. Read and update the existing file if present. Preserve unrelated settings and edit only after the user approves the wording.
-
 ### Set up checks and actions
 
 Configure `lifecycle` in the project's `openspec/config.yaml`, or in the selected store's config. Define each action under `actions` with `instructions` and an optional `title` and `description`. Under `triggers`, add `on`, `action` (the action ID), and `mode`.

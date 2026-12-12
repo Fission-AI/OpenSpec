@@ -1,18 +1,18 @@
 ---
 name: openspec
-description: The starting point for anything OpenSpec. Use when the user asks for OpenSpec work without naming a skill, wants to write or edit openspec/config.yaml, is unsure how to do something in OpenSpec, asks where a change stands or what to do next, or asks for several OpenSpec steps at once. Also use when the user says "openspec" and no more specific OpenSpec skill fits.
+description: The starting point for anything OpenSpec. Use when the user asks for OpenSpec work without naming a skill, is unsure how to do something in OpenSpec, asks where a change stands or what to do next, or asks for several OpenSpec steps at once. Also use when the user says "openspec" and no more specific OpenSpec skill fits.
 allowed-tools: Bash(openspec:*)
 license: MIT
 compatibility: Requires openspec CLI.
 metadata:
   author: openspec
   version: "1.0"
-  references: "2f12b181640c"
+  references: "74d2831f8cd9"
 ---
 
 OpenSpec helps people and coding agents agree on what software should do, and keeps that agreement true as the code changes. Each change is planned as an update to the specs, reviewed before code is written, and merged into them once it is built.
 
-Work out what the user needs, then answer their question, configure OpenSpec, or run one or more workflow skills.
+Use the reference or workflow skill that matches the request.
 
 **How OpenSpec fits together**
 
@@ -35,13 +35,11 @@ Otherwise, with no root, what happens next depends on how this workflow was reac
 
 In both branches, never create the root as a side effect: do not run `openspec init` until the user asks for it, do not hand-create `openspec/` files, and do not let a command create it.
 
-**Project configuration:** To write or edit `openspec/config.yaml` (or `config.yml`), read `references/answers.md` and follow its setup guidance.
+**Read the matching reference**
 
-**When the user is unsure**
-
-If they ask where things stand or what to do next, read `references/where-things-stand.md` and follow it.
-
-If they ask how OpenSpec works or how to set something up, read `references/answers.md` and answer from it.
+- Status or next steps → `references/where-things-stand.md`
+- Writing or editing project guidance in `openspec/config.yaml` or `config.yml` → `references/project-config.md`
+- General help, setup, lifecycle actions or troubleshooting → `references/answers.md`
 
 **Pick the skill**
 
