@@ -177,10 +177,11 @@ describe('the router skill and its references', { timeout: 60_000 }, () => {
       await cli(dir, 'init', '--scope', 'global', '--tools', 'claude');
       await damageReferences(globalRouter());
 
-      const edited = path.join(globalRouter(), REFERENCES[1]);
+      const editedReference = 'references/where-things-stand.md';
+      const edited = path.join(globalRouter(), editedReference);
       const refused = await runCLI(['update'], { cwd: dir, env });
       expect(refused.exitCode).toBe(1);
-      expect(refused.stderr).toContain(REFERENCES[1]);
+      expect(refused.stderr).toContain(editedReference);
       expect(readFileSync(edited, 'utf8')).toContain('A local edit.');
       await fs.rename(edited, path.join(home, 'saved.md'));
       await cli(dir, 'update');
