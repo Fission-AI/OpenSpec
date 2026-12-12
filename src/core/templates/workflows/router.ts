@@ -29,8 +29,8 @@ Check an answer against the CLI's own help (\`openspec <command> --help\`) befor
 
 ## Where things live
 
-- \`openspec/specs/<capability>/spec.md\`: how the system behaves today, as requirements with scenarios.
-- \`openspec/changes/<name>/\`: one planned change. Usually \`proposal.md\`, \`specs/\` (the spec updates), \`design.md\` (optional), and \`tasks.md\`.
+- \`openspec/specs/<capability>/spec.md\`: the intended behavior in this working copy, with examples.
+- \`openspec/changes/<name>/\`: one planned change. The proposal names affected specs. Older projects keep their proposed edits here as deltas.
 - \`openspec/changes/archive/\`: finished changes.
 - \`openspec/config.yaml\`: the project's schema, workflow guidance, and linked presets.
 
@@ -72,15 +72,15 @@ export function getRouterSkillTemplate(): SkillTemplate {
   return {
     name: ROUTER_SKILL_NAME,
     description: 'The starting point for anything OpenSpec. Use for any edit to openspec/config.yaml, even a single rule. Use when the user asks for OpenSpec work without naming a skill, is unsure how to do something in OpenSpec, asks where a change stands or what to do next, or asks for several OpenSpec steps at once. Also use when the user says "openspec" and no more specific OpenSpec skill fits.',
-    instructions: `OpenSpec helps people and coding agents agree on what software should do, and keeps that agreement true as the code changes. Each change is planned as an update to the specs, reviewed before code is written, and merged into them once it is built.
+    instructions: `OpenSpec helps people and coding agents agree on what software should do, and keeps that agreement true as the code changes. Review the proposed behavior before writing code.
 
 Use the reference or workflow skill that matches the request.
 
 **How OpenSpec fits together**
 
-- \`openspec/specs/\` says how the system behaves today.
+- \`openspec/specs/\` describes intended behavior in this working copy. It can contain drafts.
 - \`openspec/changes/<name>/\` holds one planned change: its proposal, spec updates, design and tasks.
-- A change usually goes: explore (optional), propose, apply, verify (optional), archive. Archiving updates the specs and moves the change to \`openspec/changes/archive/\`.
+- A change usually goes: explore (optional), propose, apply, verify (optional), archive. When the CLI returns \`workingSpecs\`, Propose edits the specs directly and Archive keeps the history. For projects using deltas, Archive can still merge them.
 
 ${ROUTER_PROJECT_ROOT_GUARD}
 

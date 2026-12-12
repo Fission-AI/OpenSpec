@@ -47,7 +47,7 @@ import { resolveTaskFilesForChange } from '../../utils/task-progress.js';
 import { findTaskNumberingIssues } from './task-numbering.js';
 import { findMissingTaskCheckboxIssues } from './task-checkboxes.js';
 import { findPurposePlaceholderIssue } from './purpose-placeholder.js';
-import { getPackageSchemasDir } from '../artifact-graph/index.js';
+import { CURRENT_SPEC_DRIVEN, isBuiltInSchema, readWorkingSpecs, workingSpecIssues } from '../working-specs.js';
 
 export class Validator {
   private strictMode: boolean;
@@ -150,6 +150,43 @@ export class Validator {
       });
     }
     
+    return this.createReport(issues);
+  }
+
+  /** Check the actual documents this change asks a reviewer to read. */
+  async validateChangeSpecs(
+    changeDir: string,
+    options: { mainSpecsDir: string; projectRoot: string }
+  ): Promise<ValidationReport> {
+    const { projectRoot } = options;
+    const specs = readWorkingSpecs(projectRoot, changeDir);
+    if (!specs) return this.validateChangeDeltaSpecs(changeDir, options);
+
+    const issues: ValidationIssue[] = [];
+    for (const message of await workingSpecIssues(projectRoot, changeDir, specs)) {
+      issues.push({ level: 'ERROR', path: 'proposal.md', message });
+    }
+    if (!issues.length) {
+      try {
+        const proposal = readFileSync(path.join(changeDir, 'proposal.md'), 'utf8');
+        // Check the explanation without deriving requirements from the prose.
+        new MarkdownParser(proposal).parseChange(path.basename(changeDir));
+      } catch (error) {
+        issues.push({ level: 'ERROR', path: 'proposal.md', message: error instanceof Error ? error.message : String(error) });
+      }
+    }
+    for (const file of specs.paths) {
+      const report = await this.validateSpec(file);
+      const relative = FileSystemUtils.toPosixPath(path.relative(projectRoot, file));
+      for (const issue of report.issues) {
+        issues.push({ ...issue, path: `${relative}: ${issue.path}` });
+      }
+    }
+    const unknown = readUnknownChangeMetadataKeys(changeDir);
+    if (unknown.length) {
+      issues.push({ level: 'WARNING', path: METADATA_FILENAME, message: formatUnknownChangeMetadataKeysMessage(unknown) });
+    }
+    issues.push(...await this.collectTaskFileIssues(changeDir, projectRoot));
     return this.createReport(issues);
   }
 
@@ -687,13 +724,8 @@ export class Validator {
    */
   private usesBuiltInSpecDrivenSchema(changeDir: string, projectRoot: string): boolean {
     try {
-      const { name, dir: schemaDir } = resolveChangeSchema(changeDir, undefined, projectRoot);
-      if (name.replace(/\.ya?ml$/, '') !== 'spec-driven') return false;
-      const builtInSchemaDir = path.join(getPackageSchemasDir(), 'spec-driven');
-      return (
-        FileSystemUtils.canonicalizeExistingPath(schemaDir) ===
-        FileSystemUtils.canonicalizeExistingPath(builtInSchemaDir)
-      );
+      const { dir } = resolveChangeSchema(changeDir, undefined, projectRoot);
+      return isBuiltInSchema(dir, 'spec-driven') || isBuiltInSchema(dir, CURRENT_SPEC_DRIVEN);
     } catch {
       return false;
     }

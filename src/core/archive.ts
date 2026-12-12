@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'crypto';
 import path from 'path';
 import { formatLocalDate } from '../utils/date.js';
 import { getTaskProgressForChange, formatTaskStatus } from '../utils/task-progress.js';
+import { findWorkingSpecConflict, readWorkingSpecs, workingSpecIssues } from './working-specs.js';
 import { Validator } from './validation/validator.js';
 import { VALIDATION_MESSAGES } from './validation/constants.js';
 import chalk from 'chalk';
@@ -1461,8 +1462,28 @@ export class ArchiveCommand {
 
     const skipValidation = options.validate === false || options.noValidate === true;
 
+    // Direct proposals never enter the spec writer, even with --no-validate.
+    // Do not file a stray delta that an older client might try to replay.
+    const workingSpecs = readWorkingSpecs(root.path, changeDir);
+    if (workingSpecs && skipValidation) {
+      const issues = await workingSpecIssues(root.path, changeDir, workingSpecs);
+      if (issues.length) throw new ArchiveBlockedError('archive_working_specs_conflict', issues.join('\n'));
+    }
+
     // Validate specs and change before archiving
-    if (!skipValidation) {
+    if (!skipValidation && workingSpecs) {
+      const report = await new Validator().validateChangeSpecs(changeDir, {
+        projectRoot: root.path, mainSpecsDir: workingSpecs.root,
+      });
+      if (!report.valid) {
+        throw new ArchiveBlockedError(
+          'archive_validation_failed',
+          report.issues.filter(issue => issue.level === 'ERROR')
+            .map(issue => `${issue.path}: ${issue.message}`).join('\n'),
+          `Run ${withStoreFlag(root, `openspec validate ${changeName}`)} and resolve the issues before archiving.`
+        );
+      }
+    } else if (!skipValidation) {
       const validator = new Validator();
       let hasValidationErrors = false;
 
@@ -1693,7 +1714,9 @@ export class ArchiveCommand {
       let totals: ArchiveResult['totals'];
       const specWarnings: string[] = [];
       let changeArchived = false;
-      if (options.skipSpecs) {
+      if (workingSpecs) {
+        if (!json) console.log('The specs were edited in place. Archive will leave them unchanged.');
+      } else if (options.skipSpecs) {
       if (!json) {
         console.log('Skipping spec updates (--skip-specs flag provided).');
       }
@@ -1702,6 +1725,8 @@ export class ArchiveCommand {
       const specUpdates = await findSpecUpdates(changeDir, mainSpecsDir);
 
       if (specUpdates.length > 0) {
+        const conflict = await findWorkingSpecConflict(root.path, changeDir, specUpdates);
+        if (conflict) throw new ArchiveBlockedError('archive_working_specs_conflict', conflict);
         if (!json) {
           console.log('\nSpecs to update:');
           for (const update of specUpdates) {

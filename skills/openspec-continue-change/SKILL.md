@@ -93,6 +93,7 @@ In both branches, never create the root as a side effect: do not run `openspec i
      - `skipped`/`warning`: present when the change declares skip_specs and this artifact must NOT be created - pick another artifact
    - **Create the artifact file**:
      - Read any completed dependency files for context - always re-read them from disk, even if you saw them earlier in the conversation (the user may have edited them)
+     - When creating the proposal with `workingSpecs`, edit the rules and examples in `workingSpecs.root` as instructed. Respect `workingSpecs.rules` and check `workingSpecs.pendingDeltas` before editing. Preserve unrelated edits and Git state. Later artifacts read these specs.
      - Choose the output path before creating anything. If the `resolvedOutputPath` specified in instructions is a glob pattern, choose a concrete path inside `changeRoot` using the schema instruction and the change's context, and verify it remains inside `changeRoot` after resolving symlinks, both in its parent directories and in the file itself if it already exists; if it does not, stop and tell the user. Otherwise the output path is `resolvedOutputPath`
      - If the `instruction` field delegates creation to a specific skill or command, invoke it only if it can write the artifact to that output path; otherwise stop and tell the user
      - Otherwise, write it yourself:

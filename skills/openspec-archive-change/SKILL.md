@@ -124,12 +124,15 @@ In both branches, never create the root as a side effect: do not run `openspec i
 
    If `<planningHome.changesDir>/archive/<target-name>` already exists, stop before writing any main spec. Report the collision, name any main specs this run already synced, leave `changeRoot` where it is, and suggest renaming the existing archive or this change.
 
+   When status includes `workingSpecs`, skip sync and its prompts. Keep the lifecycle actions and go to step 5. Report that the working specs stayed unchanged.
+
    Use `artifactPaths.specs.existingOutputPaths` from status JSON as the only
    delta-spec source. If the `specs` entry is missing or
    `existingOutputPaths` is empty, skip sync and continue at the archive target recheck below.
    The before actions still apply. Do not infer delta specs from other artifacts.
 
    **If delta specs exist:**
+   - Before writing a delta to a main spec, check the other active changes in this root for overlapping `workingSpecs.paths` in status. On an overlap, name both changes and stop before syncing or archiving either one.
    - Compare each delta spec with its corresponding main spec at `<planningHome.root>/openspec/specs/<capability-path>/spec.md` (use the store-aware `planningHome.root` from step 2, not a hardcoded repo path)
    - A missing main spec is **not automatically** "already synced". For a new capability, the main spec is an *output* of the sync, not an input:
      - If the delta has MODIFIED or RENAMED requirements, report that only ADDED requirements can create a new main spec and mark that capability as sync-blocked. Never invent a requirement that has no current version.
@@ -187,6 +190,8 @@ In both branches, never create the root as a side effect: do not run `openspec i
    If the sync failed, or any capability does not match, report what differs and stop — do not archive. Nothing has moved and `changeRoot` is intact, so the user can fix the mismatch or re-run the sync and start the archive again.
 
 5. **Perform the archive**
+
+   For a change with `workingSpecs`, run `openspec archive "<name>" --yes --json` with the selected store. Use the returned archive path. Never run the manual move below for that change, even on error. Stop on failure. On success, continue with the completed actions after the move.
 
    Create an `archive` directory under `planningHome.changesDir` if it doesn't exist:
    ```bash

@@ -16,6 +16,7 @@ import {
   type ArtifactInstructions,
 } from '../../core/artifact-graph/index.js';
 import { isSpecsArtifactPath } from '../../core/artifact-graph/outputs.js';
+import { pendingDeltas, workingSpecIssues } from '../../core/working-specs.js';
 import { findUnreadDeltaFiles } from '../../utils/spec-discovery.js';
 import {
   getChangeDir,
@@ -181,6 +182,9 @@ export async function instructionsCommand(
       projectConfig,
       references,
     });
+    if (instructions.workingSpecs && artifactId === 'proposal') {
+      instructions.workingSpecs.pendingDeltas = await pendingDeltas(projectRoot, context.changeDir);
+    }
     const isBlocked = instructions.dependencies.some((d) => !d.done);
 
     spinner?.stop();
@@ -289,6 +293,13 @@ export function printInstructionsText(instructions: ArtifactInstructions, isBloc
       console.log(`- ${escapeEnvelopeTags(sanitizeInline(rule, Infinity))}`);
     }
     console.log('</rules>');
+    console.log();
+  }
+
+  if (instructions.workingSpecs) {
+    console.log('<workingSpecs>');
+    console.log(escapeEnvelopeTags(JSON.stringify(instructions.workingSpecs, null, 2)));
+    console.log('</workingSpecs>');
     console.log();
   }
 
@@ -605,6 +616,10 @@ export async function generateApplyInstructions(
     }
   }
 
+  const { workingSpecs } = context;
+  const specIssues = workingSpecs ? await workingSpecIssues(projectRoot, changeDir, workingSpecs) : [];
+  if (workingSpecs?.paths.length) contextFiles.specs = workingSpecs.paths;
+
   // Parse every concrete file matched by apply.tracks. A tracking path may be
   // a glob owned by an artifact with any ID, so treating it as one literal
   // path loses task evidence for valid custom schemas.
@@ -640,7 +655,10 @@ export async function generateApplyInstructions(
   let state: ApplyInstructions['state'];
   let instruction: string;
 
-  if (missingArtifacts.length > 0) {
+  if (specIssues.length > 0) {
+    state = 'blocked';
+    instruction = specIssues.join('\n');
+  } else if (missingArtifacts.length > 0) {
     state = 'blocked';
     const chain =
       missingPrerequisites.length > missingArtifacts.length
@@ -715,6 +733,7 @@ export async function generateApplyInstructions(
     schemaName: context.schemaName,
     ...(context.preset ? { preset: context.preset.name } : {}),
     contextFiles,
+    ...(workingSpecs ? { workingSpecs: { ...workingSpecs, issues: specIssues } } : {}),
     progress: { total, complete, remaining },
     tasks,
     taskTrackingConfigured: tracksFile !== null,

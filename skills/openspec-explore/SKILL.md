@@ -191,7 +191,7 @@ If the user mentions a change or you detect one is relevant:
 
    `<capability-path>` is the spec directory relative to `specs/` (for example, `user-auth` or `identity/user-auth`). Preserve an existing capability's full path and follow the project's established organization for new capabilities.
 
-   The files below are the default spec-driven schema's. With another schema, capture each insight in whichever artifact from `artifactPaths` fits it, and name that artifact in your offer; never create an artifact the schema does not define.
+   The examples below use a change with delta specs. If status includes `workingSpecs`, keep ideas for later in the discussion or an issue. Only offer to edit a working spec when the user wants a concrete proposal. A request to capture an idea alone never authorizes editing the working spec. With another schema, capture each insight in whichever artifact from `artifactPaths` fits it, and name that artifact in your offer; never create an artifact the schema does not define.
 
     | Insight Type               | Where to Capture                    |
     |----------------------------|-------------------------------------|

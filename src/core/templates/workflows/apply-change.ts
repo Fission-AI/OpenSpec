@@ -94,6 +94,7 @@ ${PROJECT_ROOT_GUARD}
 4. **Read context files**
 
    Read every file path listed under \`contextFiles\` from the apply instructions output.
+   When \`workingSpecs\` is present, reread the current rules in \`contextFiles.specs\` and pause before coding if they materially disagree with the proposal. Use the reviewed wording even if an earlier conversation described a different version.
    The files depend on the schema being used:
    - **spec-driven**: proposal, specs, design, tasks
    - Other schemas: follow the contextFiles from CLI output

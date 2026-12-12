@@ -206,6 +206,8 @@ If `openspec new change` fails, report the error and stop. Otherwise, handle `li
 
 ---
 
+If status contains `workingSpecs`, replace phases 5 and 6 with one step. Get `openspec instructions proposal --change "<name>" --json` and follow its template and spec rules. Show the proposed rule and an example in the actual file, explain who can see this working edit, and let the user revise it there before continuing to phase 7. Leave code alone. Skip the delta example below.
+
 ## Phase 5: Proposal
 
 **EXPLAIN:**
@@ -436,7 +438,7 @@ Once Apply reports completion, summarize the work and introduce Archive.
 ```
 ## Archiving
 
-When a change is complete, we archive it. The archive workflow offers to merge its spec updates into your main specs, then moves the change to the archive folder.
+Archive keeps the proposal as history. If you edited specs in place, they are already up to date. If the project uses deltas, Archive offers to merge them first.
 
 Archived changes become your project's decision history—you can always find them later to understand why something was built a certain way.
 ```

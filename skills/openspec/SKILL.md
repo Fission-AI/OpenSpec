@@ -7,18 +7,18 @@ compatibility: Requires openspec CLI.
 metadata:
   author: openspec
   version: "1.0"
-  references: "0d38a532e6f8"
+  references: "a21f88f14ee8"
 ---
 
-OpenSpec helps people and coding agents agree on what software should do, and keeps that agreement true as the code changes. Each change is planned as an update to the specs, reviewed before code is written, and merged into them once it is built.
+OpenSpec helps people and coding agents agree on what software should do, and keeps that agreement true as the code changes. Review the proposed behavior before writing code.
 
 Use the reference or workflow skill that matches the request.
 
 **How OpenSpec fits together**
 
-- `openspec/specs/` says how the system behaves today.
+- `openspec/specs/` describes intended behavior in this working copy. It can contain drafts.
 - `openspec/changes/<name>/` holds one planned change: its proposal, spec updates, design and tasks.
-- A change usually goes: explore (optional), propose, apply, verify (optional), archive. Archiving updates the specs and moves the change to `openspec/changes/archive/`.
+- A change usually goes: explore (optional), propose, apply, verify (optional), archive. When the CLI returns `workingSpecs`, Propose edits the specs directly and Archive keeps the history. For projects using deltas, Archive can still merge them.
 
 **Project check:** General help, setup, and troubleshooting (`references/answers.md`) do not require a project root. For project-specific requests, check the root before answering, deciding whether OpenSpec applies, or choosing a workflow: run `openspec list --json` (with `--store <id>` when a store is selected). Read the JSON even if the command exits non-zero.
 

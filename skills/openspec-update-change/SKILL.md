@@ -64,6 +64,8 @@ Revise existing artifacts. If an artifact is missing, identify it and show the n
 
    The files to edit are `artifactPaths.<id>.existingOutputPaths` - the concrete files that exist on disk, already glob-expanded for glob artifacts (e.g. `specs/**/*.md`), plus any confirmed concrete path allowed under a partly populated glob artifact (step 4). Do NOT write to `resolvedOutputPath`: for a glob artifact it is still the glob pattern, not a real file.
 
+   If status includes `workingSpecs`, the files in `workingSpecs.paths` are also editable planning documents. Read them now. Get the proposal instructions for current spec rules and pending deltas. Include affected rules and examples in step 5, editing the same files after confirmation. Report missing references or overlapping deltas before writing. Removing a reference does not undo a spec edit.
+
 3. **Understand the request**
    - If the user asked for a specific revision ("the design now uses X"), that is the starting edit.
    - If they only said "update" / "make this coherent", treat it as a coherence review: read the existing artifacts and check them against each other for contradictions, gaps, and duplication.

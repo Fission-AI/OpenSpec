@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 import { SchemaYamlSchema, type SchemaYaml, type Artifact } from './types.js';
+import { isSpecsArtifactPath } from './outputs.js';
 
 export class SchemaValidationError extends Error {
   constructor(message: string) {
@@ -31,6 +32,14 @@ export function parseSchema(yamlContent: string): SchemaYaml {
   }
 
   const schema = result.data;
+  if (schema.workingSpecs) {
+    if (!schema.artifacts.some(a => a.id === 'proposal' && a.generates === 'proposal.md')) {
+      throw new SchemaValidationError('Working specs require a proposal artifact that generates proposal.md.');
+    }
+    if (schema.artifacts.some(a => a.id === 'specs' || isSpecsArtifactPath(a.generates))) {
+      throw new SchemaValidationError('Working specs cannot be combined with a specs artifact or a change-local specs/ output.');
+    }
+  }
 
   // Check for duplicate artifact IDs
   validateNoDuplicateIds(schema.artifacts);

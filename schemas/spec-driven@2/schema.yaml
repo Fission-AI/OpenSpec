@@ -1,0 +1,75 @@
+name: spec-driven@2
+version: 2
+description: Review the working spec before implementation
+workingSpecs: proposal
+artifacts:
+  - id: proposal
+    generates: proposal.md
+    description: Explain the change and edit the affected specs in this working copy
+    template: proposal.md
+    instruction: |
+      Propose the behavior before writing code. If the user only wants to explore
+      or save an idea for later, leave the specs alone and stay in Explore.
+
+      1. Find the affected capabilities with `openspec list --specs` in the selected
+         root. Keep the selected --store on CLI commands. Read the relevant specs
+         in full, including examples and exceptions. Reuse exact capability IDs.
+      2. Edit the actual spec at <workingSpecs.root>/<capability-id>/spec.md.
+         Use this working copy on any branch, on main, in a worktree or without
+         Git. Never prompt for a branch, switch, stage, commit or create a PR as
+         part of Propose. A separate store can be shared across code checkouts.
+         Identify it before editing. Referenced stores are read-only.
+      3. Check that the target stays under workingSpecs.root after resolving
+         symlinks. If workingSpecs.pendingDeltas lists the same capability,
+         stop before editing it and name the conflict. Preserve unrelated edits.
+         Read the old wording immediately before writing. Revise the smallest
+         passage and its examples. Follow workingSpecs.rules for the specs.
+         Leave implementation code untouched.
+      4. For a new capability choose a durable kebab-case ID following the
+         project's layout. Start with "# <name> Specification", a short
+         "## Purpose" (at least 50 characters), then "## Requirements".
+         Each "### Requirement: <name>" describes one observable rule using
+         SHALL or MUST and has at least one "#### Scenario: <name>" with WHEN
+         and THEN steps. Keep descriptions under 500 characters.
+      5. Write proposal.md. Explain why, scope and important trade-offs. Under
+         "## Specs" list each affected ID once, as in the template. Do not copy
+         requirements into the proposal or create change-local spec files.
+         For work with no change to behavior write "None." under "## Specs".
+         Leave the generated metadata as it is.
+      6. Reread the changed text and run `openspec validate <change-name>`.
+         Show the exact edits you made, including the impact on a concrete
+         example. Distinguish your own edits from pre-existing work. Never
+         infer approval or release status from the branch name.
+    requires: []
+
+  - id: design
+    generates: design.md
+    description: Explain technical decisions that a reviewer needs to understand
+    template: design.md
+    instruction: |
+      Create only if implementation involves a significant trade-off, coordination
+      across systems, a migration or another decision worth keeping. Read the
+      proposal and the files in workingSpecs.paths. Describe constraints,
+      alternatives, risks and how to reverse the decision. Keep behavior in the specs.
+    requires: [proposal]
+
+  - id: tasks
+    generates: tasks.md
+    description: Break the implementation into verifiable steps
+    template: tasks.md
+    instruction: |
+      Read the proposal, workingSpecs.paths and design if present. Resolve open
+      questions that affect behavior before writing tasks. Group work in dependency
+      order under numbered headings. Use one "- [ ] 1.1 ..." checkbox per task
+      and say how to verify it. Include tests and documentation with the work
+      they cover. Keep any follow-up after archive in plain bullets.
+    requires: [proposal, design]
+
+apply:
+  requires: [proposal, tasks]
+  tracks: tasks.md
+  instruction: |
+    Reread the proposal and the current specs in contextFiles.specs before coding.
+    If the plan and the current rules disagree materially, surface the conflict
+    before implementing. Build against the reviewed wording, check the examples,
+    and mark each task complete as you go. Archive leaves the specs untouched.

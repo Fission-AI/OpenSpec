@@ -34,7 +34,7 @@ version=$("$bin" --version)
 [ -f .claude/skills/openspec-propose/SKILL.md ] || fail "Claude cannot read the tagged propose skill"
 [ -f openspec/config.yaml ] || fail "init did not write openspec/config.yaml"
 "$bin" new change demo > /dev/null
-"$bin" status --change demo --json | grep -q '"schemaName": "spec-driven"' || fail "status did not resolve the schema"
+"$bin" status --change demo --json | grep -q '"schemaName": "spec-driven@2"' || fail "status did not resolve the schema"
 "$bin" instructions proposal --change demo | grep -q '<template>' || fail "instructions missing the proposal template"
 
 # A damaged copy of the extracted schemas is repaired, not trusted.

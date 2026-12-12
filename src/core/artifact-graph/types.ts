@@ -49,6 +49,8 @@ export const ApplyPhaseSchema = z.object({
 export const SchemaYamlSchema = z.object({
   name: z.string().min(1, { error: 'Schema name is required' }),
   version: z.number().int().positive({ error: 'Version must be a positive integer' }),
+  // The proposal names existing spec inputs independently of generated artifacts.
+  workingSpecs: z.literal('proposal').optional(),
   description: z.string().optional(),
   artifacts: z
     .array(ArtifactSchema)

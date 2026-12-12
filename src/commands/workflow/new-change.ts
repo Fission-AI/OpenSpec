@@ -10,6 +10,7 @@
 import chalk from 'chalk';
 import type { Ora } from 'ora';
 import path from 'path';
+import { newProjectSchema } from '../../core/working-specs.js';
 import { createChange, validateChangeName } from '../../utils/change-utils.js';
 import { formatChangeLocation } from '../../core/planning-home.js';
 import {
@@ -164,9 +165,10 @@ export async function newChangeCommand(name: string | undefined, options: NewCha
     // and hand it to createChange, so the progress line names the schema the
     // change gets and config warnings print only once. An empty --schema is
     // absent, matching createChange's `if (options.schema)`.
+    const defaultSchema = root.source === 'implicit' ? newProjectSchema(projectRoot) : root.defaultSchema;
     const resolvedSchema =
       preset?.schema.name ??
-      (options.schema || (readProjectConfig(projectRoot)?.schema ?? root.defaultSchema));
+      (options.schema || (readProjectConfig(projectRoot)?.schema ?? defaultSchema));
     if (spinner) {
       spinner.start(
         preset
@@ -178,7 +180,7 @@ export async function newChangeCommand(name: string | undefined, options: NewCha
     const result = await createChange(projectRoot, name, {
       schema: resolvedSchema,
       ...(preset ? { preset } : {}),
-      defaultSchema: root.defaultSchema,
+      defaultSchema,
       changesDir: root.changesDir,
       metadata: {
         ...(options.goal ? { goal: options.goal } : {}),

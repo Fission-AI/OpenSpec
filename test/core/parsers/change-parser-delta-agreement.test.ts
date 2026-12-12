@@ -269,7 +269,7 @@ async function projectWithDelta(delta: string) {
   };
   const cli = (args: string[]) => runCLI(args, { cwd: project, env, timeoutMs: 60_000 });
   const writeChange = async (name: string, spec: string) => {
-    expect((await cli(['new', 'change', name])).exitCode).toBe(0);
+    expect((await cli(['new', 'change', name, '--schema', 'spec-driven'])).exitCode).toBe(0);
     const dir = path.join(project, 'openspec', 'changes', name);
     await fs.mkdir(path.join(dir, 'specs', 'billing'), { recursive: true });
     await fs.writeFile(path.join(dir, 'proposal.md'), PROPOSAL);

@@ -5,6 +5,7 @@ import {
   findNestedChangesIn,
   NESTED_CHANGE_ISSUE_MARKER,
 } from '../utils/nested-change.js';
+import { readWorkingSpecs } from '../core/working-specs.js';
 import { Validator } from '../core/validation/validator.js';
 import type { ValidationIssue } from '../core/validation/types.js';
 import { VALIDATION_MESSAGES } from '../core/validation/constants.js';
@@ -363,7 +364,7 @@ export class ValidateCommand {
         return;
       }
       loadChangePreset(changeDir, root.path);
-      const report = await validator.validateChangeDeltaSpecs(changeDir, {
+      const report = await validator.validateChangeSpecs(changeDir, {
         mainSpecsDir: root.specsDir,
         projectRoot: root.path,
       });
@@ -419,6 +420,8 @@ export class ValidateCommand {
     if (type === 'change' && nestedIssue) {
       bullets.push('- Move each nested change directly under openspec/changes/, folding the namespace into its name');
       bullets.push('- Only specs may be nested by domain; change directories are always flat');
+    } else if (type === 'change' && readWorkingSpecs(root.path, path.join(root.changesDir, id))) {
+      bullets.push('- Check the IDs under ## Specs in proposal.md and fix the listed working specs.');
     } else if (type === 'change' && conflictIssue) {
       bullets.push('- This change declares skip_specs (no spec deltas): delete the files under specs/, or remove skip_specs from .openspec.yaml if requirements do change');
       bullets.push('- skip_specs is only honored when .openspec.yaml is valid change metadata (it needs a known schema or a linked preset)');
@@ -503,7 +506,7 @@ export class ValidateCommand {
           };
         }
         loadChangePreset(changeDir, root.path);
-        const report = await validator.validateChangeDeltaSpecs(changeDir, {
+        const report = await validator.validateChangeSpecs(changeDir, {
           mainSpecsDir: root.specsDir,
           projectRoot: root.path,
         });

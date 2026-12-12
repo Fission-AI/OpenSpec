@@ -2,6 +2,7 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import chalk from 'chalk';
 import { JsonConverter } from '../core/converters/json-converter.js';
+import { readWorkingSpecs } from '../core/working-specs.js';
 import { Validator } from '../core/validation/validator.js';
 import { VALIDATION_MESSAGES } from '../core/validation/constants.js';
 import { ChangeParser } from '../core/parsers/change-parser.js';
@@ -168,6 +169,32 @@ export class ChangeCommand {
       throw new Error(`Change "${changeName}" not found at ${proposalPath}`);
     }
     FileSystemUtils.assertPathWithin(path.dirname(proposalPath), proposalPath);
+
+    const root = this.rootPath ?? process.cwd();
+    const specs = readWorkingSpecs(root, changeDir);
+    if (specs && (options?.json || options?.diff)) {
+      if (options.diff && specs.issues.length) throw new Error(specs.issues.join('\n'));
+      const proposal = await fs.readFile(proposalPath, 'utf8');
+      const comparison = options.diff
+        ? await (await import('../core/working-spec-diff.js')).compareWorkingSpecs(root, specs.paths)
+        : undefined;
+      if (options.json) {
+        console.log(JSON.stringify({
+          id: changeName,
+          title: this.extractTitle(proposal, changeName),
+          deltaCount: 0, deltas: [],
+          workingSpecs: specs,
+          ...(comparison ? { comparison } : {}),
+          ...(options.rootOutput ? { root: options.rootOutput } : {}),
+        }, null, 2));
+      } else if (comparison) {
+        console.log(proposal);
+        console.log(comparison.note);
+        if (comparison.diff) console.log(comparison.diff);
+        else for (const file of specs.paths) console.log(`  ${file}`);
+      }
+      return;
+    }
 
     if (options?.json) {
       FileSystemUtils.assertPathWithin(changeDir, proposalPath);
@@ -560,7 +587,7 @@ export class ChangeCommand {
     loadChangePreset(changeDir, process.cwd());
 
     const validator = new Validator(options?.strict || false);
-    const report = await validator.validateChangeDeltaSpecs(changeDir, {
+    const report = await validator.validateChangeSpecs(changeDir, {
       // Derived from changesPath so the main specs come from the same root the
       // change itself was resolved against.
       mainSpecsDir: path.join(path.dirname(changesPath), 'specs'),
@@ -581,7 +608,7 @@ export class ChangeCommand {
       });
       if (!report.valid) {
         // Next steps footer to guide fixing issues
-        this.printNextSteps(report.issues);
+        if (!readWorkingSpecs(process.cwd(), changeDir)) this.printNextSteps(report.issues);
         if (!options?.json) {
           process.exitCode = 1;
         }
