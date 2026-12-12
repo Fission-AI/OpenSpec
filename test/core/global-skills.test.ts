@@ -336,6 +336,9 @@ describe('skills installed for this machine', { timeout: 60_000 }, () => {
         ] },
       });
 
+      const preview = await cli(home, 'update', '--dry-run');
+      expect(preview.stdout).not.toContain('No file in this folder would change');
+      expect(preview.stdout).toContain('~/.agents/skills/openspec-explore/SKILL.md');
       const result = await cli(await project('not-a-project'), 'update');
 
       expect(result.exitCode).toBe(0);
@@ -602,6 +605,23 @@ describe('skills installed for this machine', { timeout: 60_000 }, () => {
     );
   });
   describe('moving a project to the global skills', () => {
+    it('does not clear global skills for a switch that cannot install any replacements', async () => {
+      await cli(await project('first'), 'init', '--scope', 'global', '--tools', 'claude');
+      const team = await project('team');
+      await cli(team, 'init', '--scope', 'project', '--tools', 'claude');
+      await fs.writeFile(path.join(team, 'openspec/config.yaml'), 'schema: spec-driven\n');
+      await cli(team, 'config', 'set', 'workflows', '[]');
+      await cli(team, 'config', 'set', 'profile', 'custom');
+      const plan = JSON.parse((await cli(team, 'update', '--dry-run', '--json')).stdout);
+      expect(plan.globalSkills).toBeUndefined();
+
+      const result = await cli(team, 'init', '--scope', 'global');
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr).toContain('openspec config profile');
+      expect(await globalSkills()).toEqual(CORE_SKILLS);
+      expect(existsSync(path.join(team, '.agents/skills/openspec-propose/SKILL.md'))).toBe(true);
+    });
+
     it('previews an optional switch and refuses to overwrite edits in a script', async () => {
       await cli(await project('first'), 'init', '--scope', 'global', '--tools', 'claude');
       const team = await project('team');
@@ -619,6 +639,7 @@ describe('skills installed for this machine', { timeout: 60_000 }, () => {
       expect(plan.asks).toBe(true);
       expect(plan.globalSkills.write).toBe('possible');
       expect(plan.globalSkills.toolSelectionPending).toBeUndefined();
+      expect((await cli(team, 'update', '--dry-run')).stdout).toContain('If you switch to global skills');
       expect(plan.globalSkills.changes).toContainEqual({
         path: '~/.agents/skills/openspec-propose/SKILL.md', action: 'update', edit: 'edited',
       });
@@ -627,6 +648,7 @@ describe('skills installed for this machine', { timeout: 60_000 }, () => {
       const result = await cli(team, 'init', '--scope', 'global', '--tools', 'claude', '--force');
       expect(result.exitCode).toBe(1);
       expect(result.stderr).toContain('~/.agents/skills/openspec-propose/SKILL.md');
+      expect(result.stderr).toContain('This project kept its own skills');
       expect(snapshot()).toEqual(before);
       expect((await cli(team, 'update')).exitCode).toBe(0);
       expect(existsSync(path.join(team, '.agents/skills/openspec-verify-change/SKILL.md'))).toBe(true);

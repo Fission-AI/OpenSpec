@@ -535,10 +535,9 @@ function listFilesRecursively(dirPath: string): string[] {
 /** Human-readable rendering of a dry-run plan. */
 export function formatUpdatePlan(plan: UpdatePlan): string {
   const lines: string[] = [];
+  const globalNote = plan.notes.find(note => note.code === 'global-skills');
   if (plan.changes.length === 0) {
-    // The notes below say what else the update does, outside this project's files.
-    const elsewhere = plan.globalSkills || plan.notes.some((note) => note.code === 'global-skills');
-    lines.push(elsewhere ? 'No file in this folder would change.' : 'No changes: skills are up to date.');
+    if (!plan.globalSkills && !globalNote) lines.push('No changes: skills are up to date.');
   } else {
     lines.push(`${plan.changes.length} file(s) would change:`);
     const width = Math.max(...plan.changes.map((change) => change.action.length));
@@ -547,16 +546,22 @@ export function formatUpdatePlan(plan: UpdatePlan): string {
     }
   }
   if (plan.globalSkills) {
-    lines.push('', `Global skills (${plan.globalSkills.write}):`);
+    if (lines.length) lines.push('');
+    // Only a direct refresh has the global-skills note. A project preview
+    // describes an alternative to the local changes above.
     if (plan.globalSkills.toolSelectionPending) {
+      lines.push('If you set up global skills:');
       lines.push('Only shared files are shown. Setup checks tool folders for edits after you choose your tools.');
+    } else {
+      lines.push(globalNote?.message ?? 'If you switch to global skills:');
     }
     for (const { action, path, edit } of plan.globalSkills.changes) {
       lines.push(`  ${action.padEnd(6)}  ${path}${edit === 'clean' ? '' : ' (' + edit + ')'}`);
     }
   }
   for (const note of plan.notes) {
-    lines.push('');
+    if (plan.globalSkills && note === globalNote) continue;
+    if (lines.length) lines.push('');
     lines.push(`Note: ${note.message}`);
   }
   for (const failure of plan.failures) {

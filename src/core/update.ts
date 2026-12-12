@@ -364,6 +364,7 @@ export class UpdateCommand {
       const migration = toolIds?.length ? computeProfileMigration(planRoot, getAvailableTools(planRoot)) : null;
       const result = await installGlobalSkills({
         toolIds,
+        movesProject: preview === 'switch',
         workflows: migration?.workflows ?? this.globalWorkflows(),
         version: OPENSPEC_VERSION,
         force: this.force,
@@ -380,8 +381,8 @@ export class UpdateCommand {
         if (protectedFiles) this.shouldPrompt();
         if (write === 'blocked') recorder.addFailure('global-skills', 'Run without --force to review global skill edits.');
         recorder.addNote('global-skills', protectedFiles
-          ? 'Global skills may contain edits. Updating them requires confirmation in a terminal without --force.'
-          : 'Update will also refresh the OpenSpec skills installed for this machine in ~/.agents/skills.');
+          ? 'These global changes need your approval in a terminal:'
+          : 'Update will refresh these global skills:');
         const removed = describeRemovedSkills(result.removedSkills, false);
         if (removed && !protectedFiles) recorder.addNote('removed-skills', removed);
         return;

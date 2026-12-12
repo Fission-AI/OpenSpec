@@ -5,6 +5,7 @@ import { getSupportedAgents } from 'skills';
 import { AI_TOOLS, installerAgent, OPENSPEC_SKILL_NAMES } from './config.js';
 import { getGlobalDataDir } from './global-config.js';
 import { withRouter } from './profiles.js';
+import { getSkillTemplates } from './shared/skill-generation.js';
 import { getConfiguredTools } from './shared/tool-detection.js';
 import { expectedSkillFiles, installReleaseSkills, readGlobalSkillLock, removeManagedSkills, type SkillScope } from './skill-installer.js';
 import { globalSkillChanges, type GlobalSkillChange } from './global-skill-changes.js';
@@ -69,16 +70,17 @@ type GlobalInstallInput = {
   dryRun?: boolean;
   force?: boolean;
   interactive?: boolean;
+  movesProject?: boolean;
 };
 
-async function confirmGlobalChanges(changes: GlobalSkillChange[], interactive?: boolean) {
+async function confirmGlobalChanges(changes: GlobalSkillChange[], input: GlobalInstallInput) {
   const atRisk = changes.filter(change => change.edit !== 'clean');
   if (!atRisk.length) return;
   const warning = [
-    'These global skill files may contain your changes. This affects every project on this machine:',
+    'These files are shared across projects. They contain edits or could not be verified:',
     ...atRisk.map(file => `  ${file.action}  ${file.path} (${file.edit})`),
   ].join('\n');
-  const canAsk = isInteractive({ interactive });
+  const canAsk = !input.force && (input.interactive ?? isInteractive());
   if (canAsk) {
     console.log(warning);
     const { confirm } = await import('@inquirer/prompts');
@@ -90,8 +92,10 @@ async function confirmGlobalChanges(changes: GlobalSkillChange[], interactive?: 
   }
   throw new Error(
     (canAsk ? '' : warning + '\n') +
-    'Global skills were left unchanged. To keep your edits, move them to a separate skill before retrying.' +
-    (canAsk ? '' : ' To discard them, run again in a terminal without --force or --tools.')
+    'Global skills were left unchanged. ' +
+    (input.movesProject ? 'This project kept its own skills. ' : '') +
+    'Save your edits outside the listed skill folders before retrying.' +
+    (canAsk ? '' : ' To approve replacement, run again in a terminal without --force or --tools.')
   );
 }
 
@@ -99,9 +103,13 @@ export async function installGlobalSkills(input: GlobalInstallInput) {
   const refresh = async () => {
     const before = await readGlobalSkills();
     const agents = [...new Set(['universal', ...before.agents, ...(input.toolIds ?? []).map(id => installerAgent(id).id)])];
-    const expected = expectedSkillFiles(input.version, withRouter(input.workflows));
-    const skills = [...expected.keys()];
-    const removedSkills = before.skills.filter(name => !expected.has(name));
+    const skills = getSkillTemplates(withRouter(input.workflows)).map(skill => skill.dirName);
+    // Init can only move a project if there are global skills to replace its
+    // copies. An empty profile clears the machine only on a direct refresh.
+    if (input.movesProject && !skills.length) {
+      return { skills, removedSkills: [], unchanged: true, changes: [] };
+    }
+    const removedSkills = before.skills.filter(name => !skills.includes(name));
     const dirs = globalDirectories();
     const shared = dirs.get('universal')!;
     const targetsByDir = new Set(agents.map(agent => dirs.get(agent) ?? shared));
@@ -113,7 +121,7 @@ export async function installGlobalSkills(input: GlobalInstallInput) {
     const changes: GlobalSkillChange[] = [];
     const install: string[] = [];
     for (const name of [...skills, ...removedSkills]) {
-      const remove = !expected.has(name);
+      const remove = removedSkills.includes(name);
       const record = lock.skills[name];
       const files = globalSkillChanges({
         name, shared, remove, force: input.force,
@@ -126,7 +134,7 @@ export async function installGlobalSkills(input: GlobalInstallInput) {
     }
     const unchanged = !install.length && !removedSkills.length;
     if (!unchanged && !input.dryRun) {
-      await confirmGlobalChanges(changes, input.force ? false : input.interactive);
+      await confirmGlobalChanges(changes, input);
       const targets = { scope: 'global', agents } as const;
       const failures = await installReleaseSkills(targets, install, input.version);
       if (failures.size) throw new Error([...failures.values()].map(error => error.message).join('\n'));
