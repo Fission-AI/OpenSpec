@@ -167,7 +167,7 @@ Only enter this path when the user explicitly asks for a beta or prerelease.
 - For failed CI, inspect the failing check and logs before proposing a rerun or code change.
 - For a stale Version Packages PR, first confirm a successful `push` run of `release-prepare.yml` occurred after the latest changeset reached `main`.
 - For branch divergence, let the Changesets action update its branch. Do not force-push `changeset-release/main`.
-- For a queued PR, inspect merge-group checks and queue state. Do not re-enqueue, update the branch, or rerun unrelated checks while it is progressing normally.
+- For a queued PR, inspect merge-group checks and queue state. A run under a minute is normal when a pull request already passed the same checks on the same Git tree (see `.github/workflows/README.md`). Do not re-enqueue, update the branch, or rerun unrelated checks while it is progressing normally.
 - For a version that already exists on npm, stop and reconcile the tag/GitHub Release rather than incrementing or republishing implicitly.
 - For missing GitHub permissions or required review, report the exact gate and URL; preserve the detected state so the next invocation can resume by inspection.
 

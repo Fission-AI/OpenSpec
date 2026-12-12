@@ -29,28 +29,26 @@ env:
   REF: ${{ github.event.release.tag_name || inputs.tag || github.sha }}
 
 jobs:
-  # A pull request that changes documentation only skips the binaries.
-  # Keep this list identical to the one in ci.yml (test/ci-docs-only.test.ts checks).
+  # A pull request that changes only documentation, or only the release
+  # version and changelog, skips the binaries: its code already built and
+  # passed here on the pull request that changed it, and the release builds and
+  # verifies every binary again before upload.
   changes:
     name: Detect changes
     runs-on: ubuntu-latest
     outputs:
-      code: ${{ steps.code.outputs.code || 'true' }}
+      code: ${{ (steps.classify.outputs.kind == 'docs' || steps.classify.outputs.kind == 'version') && 'false' || 'true' }}
     steps:
-      - name: Check for changes outside documentation
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'pull_request'
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
-        id: code
         with:
-          predicate-quantifier: every
-          filters: |
-            code:
-              - '**'
-              - '!docs/**'
-              - '!docs-lab/**'
-              - '!website/**'
-              - '!assets/**'
-              - '!*.md'
+          # Checked out as the merge into main, so the parent is that main.
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Classify the changed files
+        id: classify
+        if: github.event_name == 'pull_request'
+        run: node scripts/ci/classify-changes.mjs "HEAD^1"
 
   # Built on Windows because only there can Bun label the executables as
   # OpenSpec (name, publisher, version). Unlabeled they still say "Bun", which
@@ -164,7 +162,7 @@ jobs:
           retention-days: 7
 
   verify:
-    name: Verify ${{ matrix.asset }}
+    name: Verify ${{ matrix.asset }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }}
     needs: build
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
@@ -177,7 +175,11 @@ jobs:
           # Oldest Alpine whose libstdc++ the musl build links against.
           - { asset: linux-x64-musl, os: ubuntu-latest, alpine: '3.17' }
           - { asset: linux-arm64-musl, os: ubuntu-24.04-arm, alpine: '3.17' }
-          - { asset: darwin-x64, os: macos-15-intel }
+          # The Intel runner takes about 2.5 times as long as any other on
+          # the CLI tests, so they are split across two. Every shard of the
+          # same total must be listed (test/ci-test-shards.test.ts checks).
+          - { asset: darwin-x64, os: macos-15-intel, shard: 1/2 }
+          - { asset: darwin-x64, os: macos-15-intel, shard: 2/2 }
           - { asset: darwin-arm64, os: macos-latest }
           - { asset: windows-x64, os: windows-latest }
           - { asset: windows-arm64, os: windows-11-arm }
@@ -187,6 +189,7 @@ jobs:
     env:
       ASSET: ${{ matrix.asset }}
       ALPINE: ${{ matrix.alpine }}
+      SHARD: ${{ matrix.shard }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -239,7 +242,7 @@ jobs:
       - name: Install script
         if: runner.os != 'Windows'
         run: |
-          python3 -m http.server 8765 --directory dist-bin >/dev/null 2>&1 &
+          node scripts/binary/serve.mjs dist-bin 8765 &
           for _ in $(seq 20); do curl -sf -o /dev/null http://127.0.0.1:8765/SHA256SUMS && break; sleep 0.5; done
           if [ -n "$ALPINE" ]; then
             docker run --rm --network host -v "$PWD/dist-bin:/dist:ro" "alpine:$ALPINE" sh -c \
@@ -328,6 +331,14 @@ jobs:
             Stop-Process $server
           }
 
+      # Windows keeps its temp folder on the runner's C: drive, which is slow.
+      # The CLI tests create thousands of files there, so use the work drive.
+      - name: Use the work drive for temp files
+        if: runner.os == 'Windows'
+        run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+
       # The repo's own CLI tests, run against this binary instead of Node.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: matrix.alpine == ''
@@ -339,9 +350,7 @@ jobs:
       - name: CLI test suite and `openspec install` against the binary
         run: |
           # `openspec install` (install-check.sh) downloads from this build, served locally.
-          # On Windows, python3 can be the Microsoft Store stub; python is the real one.
-          py=python3; [ "$RUNNER_OS" = Windows ] && py=python
-          $py -m http.server 8766 --directory dist-bin >/dev/null 2>&1 &
+          node scripts/binary/serve.mjs dist-bin 8766 &
           for _ in $(seq 20); do curl -sf -o /dev/null http://127.0.0.1:8766/SHA256SUMS && break; sleep 0.5; done
           if [ -n "$ALPINE" ]; then
             # Copied in: the container installs its own (musl) dependencies.
@@ -357,7 +366,7 @@ jobs:
             pnpm run build
             bin="dist-bin/openspec-$ASSET"
             [ "$RUNNER_OS" = Windows ] && bin="$bin.exe"
-            bash scripts/binary/e2e.sh "$bin"
+            bash scripts/binary/e2e.sh "$bin" ${SHARD:+"--shard=$SHARD"}
             OPENSPEC_DOWNLOAD_URL=http://127.0.0.1:8766 bash scripts/binary/install-check.sh "$bin"
           fi
 
