@@ -492,6 +492,8 @@ export class InitCommand {
       const result = await installGlobalSkills({
         toolIds: [...new Set([...supported.map(tool => tool.value), ...movedTools])],
         workflows: migration?.workflows ?? this.getActiveWorkflows(),
+        interactive: !this.force && this.canPromptInteractively(),
+        movesProject,
         version: OPENSPEC_VERSION,
       });
       globalSkills = { count: result.skills.length };
@@ -499,7 +501,9 @@ export class InitCommand {
       if (removed) console.log(chalk.dim(removed));
     }
     if (movesProject) {
-      if (!globalSkills?.count) throw new Error('No global skills were installed. This project keeps its skills.');
+      if (!globalSkills?.count) {
+        throw new Error('This project kept its skills. Choose a workflow with "openspec config profile" before switching to global skills.');
+      }
       if (migration) migrateIfNeeded(projectPath, context.detectedTools);
       if (this.copilotCloudOption === false) {
         await removeCopilotCloudFiles(projectPath, undefined, () => persistCopilotCloudOptIn(projectPath, false, true));

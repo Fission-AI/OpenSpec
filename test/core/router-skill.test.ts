@@ -3,6 +3,7 @@ import { promises as fs } from 'fs';
 import { existsSync, readFileSync, readdirSync } from 'fs';
 import os from 'os';
 import path from 'path';
+import { skillFolderHash } from '../../src/core/skill-installer.js';
 import { cliProjectRoot, runCLI } from '../helpers/run-cli.js';
 
 // The router skill and its references/ files, installed and refreshed by the
@@ -171,13 +172,18 @@ describe('the router skill and its references', { timeout: 60_000 }, () => {
       expect(existsSync(path.join(dir, '.agents'))).toBe(false);
     });
 
-    it('puts back a reference that was deleted or edited by hand', async () => {
+    it('keeps an edited global reference and repairs a missing one once the edit is saved elsewhere', async () => {
       const dir = await project();
       await cli(dir, 'init', '--scope', 'global', '--tools', 'claude');
       await damageReferences(globalRouter());
 
+      const edited = path.join(globalRouter(), REFERENCES[1]);
+      const refused = await runCLI(['update'], { cwd: dir, env });
+      expect(refused.exitCode).toBe(1);
+      expect(refused.stderr).toContain(REFERENCES[1]);
+      expect(readFileSync(edited, 'utf8')).toContain('A local edit.');
+      await fs.rename(edited, path.join(home, 'saved.md'));
       await cli(dir, 'update');
-
       expectPublished(globalRouter());
     });
 
@@ -185,6 +191,12 @@ describe('the router skill and its references', { timeout: 60_000 }, () => {
       const dir = await project();
       await cli(dir, 'init', '--scope', 'global', '--tools', 'claude');
       await makeStale(globalRouter());
+      // An untouched older install has a matching folder hash in the skills lock.
+      const lockFile = path.join(env.XDG_STATE_HOME!, 'skills', '.skill-lock.json');
+      const lock = JSON.parse(readFileSync(lockFile, 'utf8'));
+      const previous = filesIn(globalRouter()).map(file => [file, readFileSync(path.join(globalRouter(), file), 'utf8')] as const);
+      lock.skills[ROUTER].skillFolderHash = skillFolderHash(new Map(previous));
+      await fs.writeFile(lockFile, JSON.stringify(lock));
 
       await cli(dir, 'update');
       expectPublished(globalRouter());
