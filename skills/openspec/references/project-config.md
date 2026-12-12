@@ -2,6 +2,8 @@
 
 Save guidance only when the user explicitly asks for a lasting project rule. A clear request needs no further approval.
 
+If `root.store_id` is set, guidance applies to the whole store. Ask before writing unless the request covers that scope.
+
 Include only constraints that change how agents write artifacts or carry out a workflow. Leave out project documentation and facts agents can read from the code, such as the tech stack.
 
 - Put shared constraints in `context`. Every artifact gets them, as do create, apply, and archive.
