@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   generateSkillContent,
-  getCommandContents,
   getSkillTemplates,
 } from '../../../src/core/shared/skill-generation.js';
 import { ALL_WORKFLOWS, SKILL_WORKFLOWS } from '../../../src/core/profiles.js';
@@ -45,9 +44,6 @@ describe('one skill text for every workflow profile', () => {
     for (const [, workflows] of [...WORKFLOW_LISTS, ['unfiltered', undefined] as const]) {
       for (const { dirName, template } of getSkillTemplates(workflows)) {
         expect(generateSkillContent(template, 'TEST'), dirName).not.toContain('[[opsx:');
-      }
-      for (const { id, body } of getCommandContents(workflows)) {
-        expect(body, id).not.toContain('[[opsx:');
       }
     }
   });

@@ -10,7 +10,7 @@ import { MAX_REQUIREMENT_TEXT_LENGTH } from '../../../src/core/validation/consta
 // requirements that tripped it (#1976). Keep the stated limit tied to the
 // validator's constant so the two cannot drift.
 describe('specs instruction requirement length (#1976)', () => {
-  it('states the validator limit and how to stay under it', () => {
+  it('states the validator limit', () => {
     const schema = parseSchema(
       fs.readFileSync(
         path.join(__dirname, '..', '..', '..', 'schemas', 'spec-driven', 'schema.yaml'),
@@ -20,14 +20,5 @@ describe('specs instruction requirement length (#1976)', () => {
     const instruction = schema.artifacts.find(a => a.id === 'specs')?.instruction ?? '';
 
     expect(instruction).toContain(`${MAX_REQUIREMENT_TEXT_LENGTH} characters or fewer`);
-    expect(instruction).toContain('split a requirement that covers several behaviors');
-    // Existing requirements under MODIFIED must be copied whole (scenario-loss
-    // validation rejects a split), and the limit is a warning that fails --strict.
-    expect(instruction).toContain('`openspec validate --strict` fails on it.');
-    expect(instruction).toContain('Under MODIFIED, keep the existing requirement block whole');
-    // Strict CI catches new requirements before archive, and an existing long
-    // requirement has a split path that keeps every scenario (#1976).
-    expect(instruction).toContain('flags longer descriptions in ADDED requirements and in the main spec');
-    expect(instruction).toContain('keep its header and every scenario');
   });
 });

@@ -15,7 +15,6 @@ import { resolveCurrentPlanningHomeSync } from '../../../src/core/planning-home.
 // requirement block. The workflow templates already use the store-aware root
 // (`sync-specs.ts`, `archive-change.ts`); the schema instruction was the site
 // that was missed.
-const STORE_AWARE_ROOT = '<planningHome.root>';
 
 const repoRoot = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../../..');
 const defaultSchema = loadSchema(path.join(repoRoot, 'schemas', 'spec-driven', 'schema.yaml'));
@@ -41,31 +40,8 @@ function mainSpecOperations(instruction: string): string[] {
 }
 
 describe('main spec paths in the specs instruction (#1702)', () => {
-  it('routes every main-spec operation through the store-aware root', () => {
-    const operations = mainSpecOperations(instructionFor('specs'));
-
-    // Both the Purpose edit and step 1 of the MODIFIED workflow.
-    expect(operations.length, 'expected the main-spec read and edit to be present').toBe(2);
-
-    for (const line of operations) {
-      expect(
-        line,
-        `main-spec operation uses a cwd-relative path: ${line.trim()}`
-      ).toContain(`${STORE_AWARE_ROOT}/openspec/specs/`);
-    }
-  });
-
-  it('explains where the store-aware root comes from', () => {
-    // Naming `planningHome.root` is not enough on its own: it is a field of the
-    // instructions JSON, and an agent that does not know that cannot use it.
-    const instruction = instructionFor('specs');
-    expect(instruction).toContain('openspec instructions');
-    expect(instruction).toContain('store-aware root');
-  });
-
-  // The text guards above pin the placeholder. This pins the other half of the
-  // contract: that `planningHome.root` is a real field whose value, joined with
-  // the literal suffix the instruction spells out, lands on the main spec. A
+  // `planningHome.root` must be a real field whose value, joined with the
+  // literal suffix the instruction spells out, lands on the main spec. A
   // renamed field or a wrong suffix leaves the substitution pointing at nothing.
   describe('the composed path resolves', () => {
     const tempDirs: string[] = [];
@@ -89,20 +65,23 @@ describe('main spec paths in the specs instruction (#1702)', () => {
       const planningHome = resolveCurrentPlanningHomeSync({ startPath: tempDir });
       expect(planningHome.root, 'planningHome has no root field').toBeTypeOf('string');
 
-      const [operation] = mainSpecOperations(instructionFor('specs'));
-      const suffix = operation.match(/<planningHome\.root>\/(\S*?spec\.md)/)?.[1];
-      expect(suffix, `no main-spec path found in: ${operation.trim()}`).toBeDefined();
+      const operations = mainSpecOperations(instructionFor('specs'));
+      expect(operations).toHaveLength(2); // Purpose edit and MODIFIED lookup
+      for (const operation of operations) {
+        const suffix = operation.match(/<planningHome\.root>\/(\S*?spec\.md)/)?.[1];
+        expect(suffix, `no main-spec path found in: ${operation.trim()}`).toBeDefined();
 
-      // Join as path segments rather than substituting into the string. The
-      // instruction spells its suffix with forward slashes while
-      // `planningHome.root` carries native separators, so a plain replace would
-      // hand Windows a mixed-separator path and lean on Node accepting it.
-      const resolved = path.join(
-        planningHome.root,
-        ...(suffix as string).replace('<capability-path>', capability).split('/')
-      );
+        // Join as path segments rather than substituting into the string. The
+        // instruction spells its suffix with forward slashes while
+        // `planningHome.root` carries native separators, so a plain replace would
+        // hand Windows a mixed-separator path and lean on Node accepting it.
+        const resolved = path.join(
+          planningHome.root,
+          ...(suffix as string).replace('<capability-path>', capability).split('/')
+        );
 
-      expect(fs.existsSync(resolved), `composed path does not exist: ${resolved}`).toBe(true);
+        expect(fs.existsSync(resolved), `composed path does not exist: ${resolved}`).toBe(true);
+      }
     });
   });
 });

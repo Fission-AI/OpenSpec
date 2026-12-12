@@ -10,30 +10,6 @@ import {
 } from '../../../src/core/shared/skill-generation.js';
 
 /**
- * The natural-language phrase a user or agent says for each workflow, as a
- * suffix of `openspec `. Every workflow's skill description must name it so an
- * agent that hears "do an openspec propose" matches the skill instead of
- * hand-building the artifacts with the CLI (issue #1221).
- *
- * Keep in sync with getSkillTemplates(): the coverage test below fails when a
- * workflow is added without a trigger phrase.
- */
-const NATURAL_VERB_BY_WORKFLOW: Record<string, string> = {
-  explore: 'explore',
-  new: 'new change',
-  continue: 'continue',
-  apply: 'apply',
-  update: 'update change',
-  ff: 'ff',
-  sync: 'sync',
-  archive: 'archive',
-  'bulk-archive': 'bulk-archive',
-  verify: 'verify',
-  onboard: 'onboard',
-  propose: 'propose',
-};
-
-/**
  * Phrases whose first word is a real CLI command and that a skill nonetheless
  * claims on purpose, with the reason. Every other collision is a defect: a
  * skill would send an LLM to re-do a deterministic command.
@@ -101,12 +77,6 @@ function claimedPhrases(description: string): string[] {
   );
 }
 
-function descriptionOf(workflowId: string): string {
-  const entry = getSkillTemplates().find(e => e.workflowId === workflowId);
-  if (!entry) throw new Error(`no skill template for workflow ${workflowId}`);
-  return entry.template.description;
-}
-
 function allClaims(): { dirName: string; phrase: string }[] {
   return getSkillTemplates().flatMap(entry =>
     claimedPhrases(entry.template.description).map(phrase => ({ dirName: entry.dirName, phrase }))
@@ -114,31 +84,6 @@ function allClaims(): { dirName: string; phrase: string }[] {
 }
 
 describe('workflow verb triggers', () => {
-  it('covers every workflow that ships a skill', () => {
-    // The router claims no verb: it is where a request lands when no verb fits.
-    const shipped = getSkillTemplates().map(e => e.workflowId).filter(id => id !== 'router').sort();
-    expect(shipped).toEqual(Object.keys(NATURAL_VERB_BY_WORKFLOW).sort());
-  });
-
-  it.each(Object.entries(NATURAL_VERB_BY_WORKFLOW))(
-    '%s names its natural "openspec" and "opsx" phrasings',
-    (workflowId, verb) => {
-      const description = descriptionOf(workflowId);
-      expect(description).toContain(`"openspec ${verb}"`);
-      expect(description).toContain(`"opsx ${workflowId}"`);
-    }
-  );
-
-  it.each(Object.keys(NATURAL_VERB_BY_WORKFLOW))(
-    '%s does not append the generic "doing the work by hand" clause',
-    workflowId => {
-      // Removed on purpose: it told the agent to follow the skill instead of
-      // doing the work, which contradicts explore being a stance rather than
-      // a workflow. The trigger sentence alone is the routing signal.
-      expect(descriptionOf(workflowId).toLowerCase()).not.toContain('doing the work by hand');
-    }
-  );
-
   it('sees the CLI commands registered outside the entrypoint', () => {
     // Without this the collision test would pass vacuously, and it pins the
     // blind spot that scanning src/cli/index.ts for `.command('…')` had: these

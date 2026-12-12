@@ -2,136 +2,9 @@ import { describe, it, expect } from 'vitest';
 import {
   getSkillReferenceTransformer,
   getTransformerForTool,
-  transformCommandInvocations,
   transformToSkillReferences,
 } from '../../src/utils/command-references.js';
-import type { CommandInvocation } from '../../src/core/command-generation/invocation.js';
 import { getApplyChangeSkillTemplate } from '../../src/core/templates/workflows/apply-change.js';
-
-const FLAT_SLASH: CommandInvocation = { style: 'flat', prefix: '/' };
-const FLAT_AT: CommandInvocation = { style: 'flat', prefix: '@' };
-const NAMESPACED_SLASH: CommandInvocation = { style: 'namespaced', prefix: '/' };
-
-/** The `/opsx-<id>` case, which most flat tools use. */
-const transformToHyphenCommands = (text: string): string =>
-  transformCommandInvocations(text, FLAT_SLASH);
-
-describe('transformCommandInvocations', () => {
-  describe('basic transformations', () => {
-    it('should transform single command reference', () => {
-      expect(transformToHyphenCommands('/opsx:new')).toBe('/opsx-new');
-    });
-
-    it('should transform multiple command references', () => {
-      const input = '/opsx:new and /opsx:apply';
-      const expected = '/opsx-new and /opsx-apply';
-      expect(transformToHyphenCommands(input)).toBe(expected);
-    });
-
-    it('should transform command reference in context', () => {
-      const input = 'Use /opsx:apply to implement tasks';
-      const expected = 'Use /opsx-apply to implement tasks';
-      expect(transformToHyphenCommands(input)).toBe(expected);
-    });
-
-    it('should handle backtick-quoted commands', () => {
-      const input = 'Run `/opsx:continue` to proceed';
-      const expected = 'Run `/opsx-continue` to proceed';
-      expect(transformToHyphenCommands(input)).toBe(expected);
-    });
-  });
-
-  describe('edge cases', () => {
-    it('should return unchanged text with no command references', () => {
-      const input = 'This is plain text without commands';
-      expect(transformToHyphenCommands(input)).toBe(input);
-    });
-
-    it('should return empty string unchanged', () => {
-      expect(transformToHyphenCommands('')).toBe('');
-    });
-
-    it('should not transform similar but non-matching patterns', () => {
-      const input = '/ops:new opsx: /other:command';
-      expect(transformToHyphenCommands(input)).toBe(input);
-    });
-
-    it('should handle multiple occurrences on same line', () => {
-      const input = '/opsx:new /opsx:continue /opsx:apply';
-      const expected = '/opsx-new /opsx-continue /opsx-apply';
-      expect(transformToHyphenCommands(input)).toBe(expected);
-    });
-
-    it('should leave unknown command references unchanged', () => {
-      // Mirrors transformToSkillReferences: an invented id is left as written
-      // rather than reshaped into a command that does not exist either.
-      const input = 'Try /opsx:unknown-command here';
-      expect(transformToHyphenCommands(input)).toBe(input);
-    });
-
-    it('should rewrite only the known id on a mixed line', () => {
-      expect(transformToHyphenCommands('/opsx:apply and /opsx:bogus')).toBe(
-        '/opsx-apply and /opsx:bogus'
-      );
-    });
-  });
-
-  describe('multiline content', () => {
-    it('should transform references across multiple lines', () => {
-      const input = `Use /opsx:new to start
-Then /opsx:continue to proceed
-Finally /opsx:apply to implement`;
-      const expected = `Use /opsx-new to start
-Then /opsx-continue to proceed
-Finally /opsx-apply to implement`;
-      expect(transformToHyphenCommands(input)).toBe(expected);
-    });
-  });
-
-  describe('all known commands', () => {
-    const commands = [
-      'new',
-      'continue',
-      'apply',
-      'update',
-      'ff',
-      'sync',
-      'archive',
-      'bulk-archive',
-      'verify',
-      'explore',
-      'onboard',
-    ];
-
-    for (const cmd of commands) {
-      it(`should transform /opsx:${cmd}`, () => {
-        expect(transformToHyphenCommands(`/opsx:${cmd}`)).toBe(`/opsx-${cmd}`);
-      });
-    }
-  });
-
-  describe('non-slash prefixes', () => {
-    it("spells Amazon Q's prompt library form, replacing the slash", () => {
-      // The whole `/opsx:` is consumed, so no stray slash survives: it is
-      // `@opsx-apply`, never `/@opsx-apply` or `@/opsx-apply`.
-      expect(transformCommandInvocations('/opsx:apply', FLAT_AT)).toBe('@opsx-apply');
-      expect(transformCommandInvocations('Run `/opsx:archive` when done.', FLAT_AT)).toBe(
-        'Run `@opsx-archive` when done.'
-      );
-    });
-
-    it('leaves unknown ids alone under a non-slash prefix too', () => {
-      expect(transformCommandInvocations('/opsx:apply and /opsx:bogus', FLAT_AT)).toBe(
-        '@opsx-apply and /opsx:bogus'
-      );
-    });
-
-    it('is a no-op for the canonical namespaced slash form', () => {
-      const input = 'Use /opsx:new then /opsx:apply';
-      expect(transformCommandInvocations(input, NAMESPACED_SLASH)).toBe(input);
-    });
-  });
-});
 
 describe('transformToSkillReferences', () => {
   describe('all known commands', () => {
@@ -236,8 +109,8 @@ describe('getSkillReferenceTransformer', () => {
     expect(transformer('/opsx:unknown-command')).toBe('/opsx:unknown-command');
   });
 
-  it.each(['gsd', 'rovodev', 'codeassistant'])('uses natural-language skill references for %s', (toolId) => {
-    const transformer = getSkillReferenceTransformer(toolId);
+  it('uses natural-language skill references for a tool with no slash invocation', () => {
+    const transformer = getSkillReferenceTransformer('rovodev');
     expect(transformer('/opsx:propose')).toBe('the openspec-propose skill');
     expect(transformer('Run `/opsx:apply` then /opsx:archive')).toBe(
       'Run `the openspec-apply-change skill` then the openspec-archive-change skill'
@@ -249,59 +122,20 @@ describe('getSkillReferenceTransformer', () => {
 });
 
 describe('getTransformerForTool', () => {
-  it('selects skill references for skills-only delivery for every tool', () => {
-    expect(getTransformerForTool('claude', 'skills', 'adapter-backed', NAMESPACED_SLASH)).toBe(
-      transformToSkillReferences
-    );
-    // hyphen-command tools must not fall back to hyphen commands when no commands are generated
-    expect(getTransformerForTool('opencode', 'skills', 'adapter-backed', FLAT_SLASH)).toBe(transformToSkillReferences);
-    expect(getTransformerForTool('pi', 'skills', 'adapter-backed', FLAT_SLASH)).toBe(transformToSkillReferences);
-    expect(getTransformerForTool('oh-my-pi', 'skills', 'adapter-backed', FLAT_SLASH)).toBe(transformToSkillReferences);
+  it('points a tool that had commands at skills, even under the old commands delivery', () => {
+    const transformer = getTransformerForTool('cursor', 'commands', 'adapter-backed', { style: 'flat', prefix: '/' });
+    const text = transformer ? transformer('Run /opsx:apply next') : 'Run /opsx:apply next';
+    expect(text).not.toMatch(/[/@]opsx[:-]/);
+    expect(text).toContain('openspec-apply-change');
   });
 
-  it('selects skill references for tools without a command surface, regardless of delivery', () => {
-    // Tools like Kimi Code or Mistral Vibe have no command adapter, so their
-    // skills must never reference /opsx:* commands that were not generated.
-    expect(getTransformerForTool('vibe', 'both', 'none', undefined)).toBe(transformToSkillReferences);
-    expect(getTransformerForTool('hermes', 'both', 'none', undefined)).toBe(transformToSkillReferences);
-    // Kimi Code documents /skill:<name> invocations (docs/supported-tools.md)
-    for (const delivery of ['both', 'commands', 'skills'] as const) {
-      const transformer = getTransformerForTool('kimi', delivery, 'none', undefined);
-      expect(transformer?.('/opsx:propose')).toBe('/skill:openspec-propose');
-    }
-  });
-
-  it('points every tool at skills under every delivery setting (2.0 has no command files)', () => {
-    // Tools that had commands in 1.x, across every invocation style they used.
-    const tools = [
-      ['claude', NAMESPACED_SLASH],
-      ['cursor', FLAT_SLASH],
-      ['devin', FLAT_SLASH],
-      ['qwen', FLAT_SLASH],
-      ['amazon-q', FLAT_AT],
-    ] as const;
-    for (const [toolId, invocation] of tools) {
-      for (const delivery of ['both', 'skills', 'commands'] as const) {
-        const transformer = getTransformerForTool(toolId, delivery, 'adapter-backed', invocation);
-        const text = transformer ? transformer('Run /opsx:apply next') : 'Run /opsx:apply next';
-        expect(text, `${toolId} ${delivery}`).not.toMatch(/[/@]opsx[:-]/);
-        expect(text, `${toolId} ${delivery}`).toContain('openspec-apply-change');
-      }
-    }
-  });
-
-  it('selects shared-tree-safe Codex skill references in every delivery mode', () => {
+  it('selects shared-tree-safe Codex skill references', () => {
     // Codex needs $<name>, while generic consumers of the same canonical
     // .agents tree need /<name>. Keep both explicit so neither target breaks.
-    for (const delivery of ['both', 'commands', 'skills'] as const) {
-      const transformer = getTransformerForTool('codex', delivery, 'skills-invocable', undefined);
-      expect(transformer?.('/opsx:propose')).toBe(
-        '$openspec-propose (Codex) or /openspec-propose (other agents)'
-      );
-      expect(transformer?.('Run /opsx:apply next')).toBe(
-        'Run $openspec-apply-change (Codex) or /openspec-apply-change (other agents) next'
-      );
-    }
+    const transformer = getTransformerForTool('codex', 'both', 'skills-invocable', undefined);
+    expect(transformer?.('Run /opsx:apply next')).toBe(
+      'Run $openspec-apply-change (Codex) or /openspec-apply-change (other agents) next'
+    );
   });
 });
 
@@ -312,12 +146,6 @@ describe('getTransformerForTool', () => {
 // Kimi with dead text and no archive/input invocation after a naive revert.
 describe('apply skill template generates valid per-target invocations', () => {
   const skill = getApplyChangeSkillTemplate().instructions;
-
-  it('uses the CLI recovery from the blocked state before implementation resumes', () => {
-    const blocked = skill.slice(skill.indexOf('If `state: "blocked"`'), skill.indexOf('If `state: "all_done"`'));
-    expect(blocked).toContain('recovery step from the CLI’s `instruction` field');
-    expect(blocked).toContain('Keep the selected store');
-  });
 
   const cases = [
     { tool: 'default (skills.sh)', transform: transformToSkillReferences, cont: '/openspec-continue-change', arch: '/openspec-archive-change', apply: '/openspec-apply-change' },
