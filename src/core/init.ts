@@ -11,7 +11,7 @@ import ora from 'ora';
 import * as fs from 'fs';
 import { createRequire } from 'module';
 import { FileSystemUtils } from '../utils/file-system.js';
-import { forgetProjectSkills } from './project-skills-scope.js';
+import { forgetProjectSkills, keepsProjectSkills, rememberProjectSkillsAndReport } from './project-skills-scope.js';
 import {
   classifyOpenSpecDir,
   MAX_CONTEXT_SIZE,
@@ -246,7 +246,6 @@ export class InitCommand {
 
     const detectedTools = getAvailableTools(projectPath);
     this.resolveProfileOverride();
-    const canPrompt = this.canPromptInteractively();
     if ((await this.resolveSkillScope(projectPath, detectedTools)) === 'global') {
       const done = await this.setUpWithGlobalSkills(projectPath, openspecPath, {
         extendMode, integrationsOnly, toolStates: getToolStates(projectPath), detectedTools,
@@ -260,7 +259,7 @@ export class InitCommand {
     const deferredLegacyCleanup = integrationsOnly ? null : await this.handleLegacyCleanup(projectPath, extendMode);
     migrateLegacyToolDirs(projectPath);
     if (extendMode) migrateIfNeeded(projectPath, getAvailableTools(projectPath));
-    if (canPrompt) {
+    if (!extendMode && this.canPromptInteractively()) {
       const { showWelcomeScreen } = await import('../ui/welcome-screen.js');
       await showWelcomeScreen(this.getActiveWorkflows(), { animate: this.animation });
     }
@@ -368,6 +367,15 @@ export class InitCommand {
         `OpenSpec setup failed for: ${results.failedTools.map((tool) => tool.name).join(', ')}`
       );
     }
+
+    // Machine defaults and --tools none don't choose a scope for the team.
+    if (this.scopeOption === 'project' && validatedTools.length > 0) {
+      if (integrationsOnly) {
+        console.log('Skipped saving the skills choice because this config points to an external store. Update may ask again.');
+        return;
+      }
+      await rememberProjectSkillsAndReport(projectPath);
+    }
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -380,7 +388,7 @@ export class InitCommand {
   ): Promise<SkillScope> {
     if (this.toolsArg?.trim().toLowerCase() === 'none') return 'project';
     if (this.scopeOption) return this.scopeOption;
-    if (projectHasOwnSkills(projectPath)) return 'project';
+    if (projectHasOwnSkills(projectPath) || keepsProjectSkills(projectPath)) return 'project';
     const fromEnv = process.env.OPENSPEC_SKILLS_SCOPE?.trim();
     if (fromEnv) {
       if (!(SKILL_SCOPES as readonly string[]).includes(fromEnv)) {
@@ -427,9 +435,11 @@ export class InitCommand {
     } catch (error) {
       throw new Error(`Could not read the skills installed for this machine: ${describeSkillsError(error)}`);
     }
-    const movesProject = projectHasOwnSkills(projectPath);
-    const configured = movesProject ? getConfiguredTools(projectPath) : [];
-    const selected = this.toolsArg !== undefined || (!installed.skills.length && !movesProject)
+    // A checkout can carry the team's choice without any tools to bring along.
+    const hasProjectSkills = projectHasOwnSkills(projectPath);
+    const movesProject = hasProjectSkills || (!context.integrationsOnly && keepsProjectSkills(projectPath));
+    const configured = hasProjectSkills ? getConfiguredTools(projectPath) : [];
+    const selected = this.toolsArg !== undefined || (!installed.skills.length && !hasProjectSkills)
       ? await this.getSelectedTools(context.toolStates, context.extendMode, context.detectedTools, projectPath)
       : configured;
     const tools = this.validateTools(selected, context.toolStates);
@@ -480,7 +490,7 @@ export class InitCommand {
             'so it keeps its own skills. Nothing was changed. To move it anyway and turn the cloud files off, add --no-copilot-cloud.'
         );
       }
-      await this.removeProjectSkills(projectPath, { checkOnly: true });
+      if (hasProjectSkills) await this.removeProjectSkills(projectPath, { checkOnly: true });
     }
     // A project that moves brings its tools along, so each keeps its skills.
     const movedTools = movesProject
@@ -504,9 +514,11 @@ export class InitCommand {
       if (this.copilotCloudOption === false) {
         await removeCopilotCloudFiles(projectPath, undefined, () => persistCopilotCloudOptIn(projectPath, false, true));
       }
-      await this.removeProjectSkills(projectPath);
+      if (hasProjectSkills) await this.removeProjectSkills(projectPath);
+      else await forgetProjectSkills(projectPath);
       console.log(
-        'Commit the removed files. After pulling that commit, each teammate runs openspec update in a terminal and ' +
+        (hasProjectSkills ? 'Commit the removed files and any config changes. ' : 'Commit the updated OpenSpec config. ') +
+          'After pulling that commit, each teammate runs openspec update in a terminal and ' +
           'answers Yes to set up their tools, or runs openspec init --tools <ids> in a script.'
       );
     }
@@ -557,6 +569,9 @@ export class InitCommand {
       );
     }
     if (options.checkOnly) return;
+    // A locked config can fail at rename even if it passed a permission check.
+    // Clear the preference before removing any project skills or commands.
+    await forgetProjectSkills(projectPath);
     const paths = new Set(commands.flatMap(files => files.generated.map(file => file.cmdPath)));
     for (const file of paths) {
       await realFileOps.removeFile(FileSystemUtils.resolveProjectArtifactPath(projectPath, file), 'openspec');
@@ -564,8 +579,6 @@ export class InitCommand {
     await pruneEmptyParents(projectPath, [...paths].map(FileSystemUtils.toPosixPath));
     const cleanup = await installSharedSkills({ ...input, ops: realFileOps, writesToDisk: true });
     for (const error of cleanup.toolFailures.values()) throw error;
-    // The skills are gone from the repo, so a saved "keep them here" no longer holds.
-    await forgetProjectSkills(projectPath).catch(() => {});
     console.log(chalk.dim("Removed this project's own OpenSpec skills"));
   }
 

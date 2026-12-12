@@ -418,10 +418,11 @@ describe('InitCommand', () => {
         process.platform === 'win32' ? 'junction' : 'dir'
       );
 
-      const initCommand = new InitCommand({ tools: 'claude', force: true });
+      const initCommand = new InitCommand({ scope: 'project', tools: 'claude', force: true });
       await expect(initCommand.execute(testDir)).rejects.toThrow(
         'OpenSpec setup failed for: Claude Code'
       );
+      expect(readProjectConfig(testDir)?.skillsScope).toBeUndefined();
 
       expect(await fs.readdir(outsideDir)).toEqual([]);
       expect((await fs.lstat(path.join(testDir, '.claude'))).isSymbolicLink()).toBe(true);
@@ -1446,13 +1447,14 @@ describe('InitCommand', () => {
     }, 30_000);
 
     it('should skip tool configuration with --tools none option', async () => {
-      const initCommand = new InitCommand({ tools: 'none', force: true });
+      const initCommand = new InitCommand({ scope: 'project', tools: 'none', force: true });
 
       await initCommand.execute(testDir);
 
       // Should create OpenSpec structure but no skills
       const openspecPath = path.join(testDir, 'openspec');
       expect(await directoryExists(openspecPath)).toBe(true);
+      expect(readProjectConfig(testDir)?.skillsScope).toBeUndefined();
 
       // No tool-specific directories should be created
       const claudeSkillsDir = path.join(testDir, '.claude', 'skills');
@@ -2153,6 +2155,73 @@ describe('InitCommand - profile and detection features', () => {
     expect(config).toContain('cloudAgent: false');
   });
 
+  it('skips the welcome screen but keeps the tool picker when switching to project skills', async () => {
+    delete process.env.OPENSPEC_SKILLS_SCOPE;
+    const config = path.join(testDir, 'openspec', 'config.yml');
+    const before = '# Team settings\nschema: spec-driven\ncontext: Existing project\n';
+    await fs.mkdir(path.dirname(config));
+    await fs.writeFile(config, before);
+    await new InitCommand({ scope: 'global', tools: 'claude' }).execute(testDir);
+
+    searchableMultiSelectMock.mockResolvedValue(['claude']);
+    const init = new InitCommand({ scope: 'project' });
+    vi.spyOn(init as any, 'canPromptInteractively').mockReturnValue(true);
+    await init.execute(testDir);
+
+    expect(showWelcomeScreenMock).not.toHaveBeenCalled();
+    expect(searchableMultiSelectMock).toHaveBeenCalledTimes(1);
+    expect(await fs.readFile(config, 'utf8')).toBe(`${before}skillsScope: project\n`);
+    expect(getConsoleOutput()).toContain('Commit openspec/config.yml');
+  });
+
+  it('uses the team choice on a fresh checkout and still asks which tools to install', async () => {
+    delete process.env.OPENSPEC_SKILLS_SCOPE;
+    saveGlobalConfig({ featureFlags: {}, skillsScope: 'global' });
+    const config = path.join(testDir, 'openspec', 'config.yml');
+    const before = 'schema: spec-driven\nskillsScope:    project # shared\n';
+    await fs.mkdir(path.dirname(config));
+    await fs.writeFile(config, before);
+    searchableMultiSelectMock.mockResolvedValue(['claude']);
+    const init = new InitCommand();
+    vi.spyOn(init as any, 'canPromptInteractively').mockReturnValue(true);
+
+    await init.execute(testDir);
+
+    expect(showWelcomeScreenMock).not.toHaveBeenCalled();
+    expect(selectMock).not.toHaveBeenCalled();
+    expect(searchableMultiSelectMock).toHaveBeenCalledTimes(1);
+    expect(installGlobalSkillsMock).not.toHaveBeenCalled();
+    expect(await fileExists(path.join(testDir, '.agents', 'skills', 'openspec-propose', 'SKILL.md'))).toBe(true);
+    expect(await fs.readFile(config, 'utf8')).toBe(before);
+    expect(getConsoleOutput()).not.toContain('Commit openspec/');
+  });
+
+  it('keeps the previous scope when the tool picker is cancelled', async () => {
+    const config = path.join(testDir, 'openspec', 'config.yaml');
+    const before = 'schema: spec-driven\nskillsScope: global\n';
+    await fs.mkdir(path.dirname(config));
+    await fs.writeFile(config, before);
+    searchableMultiSelectMock.mockRejectedValue(new Error('cancelled'));
+    const init = new InitCommand({ scope: 'project' });
+    vi.spyOn(init as any, 'canPromptInteractively').mockReturnValue(true);
+
+    await expect(init.execute(testDir)).rejects.toThrow('cancelled');
+    expect(await fs.readFile(config, 'utf8')).toBe(before);
+  });
+
+  it('explains how to save project scope when the config cannot be safely edited', async () => {
+    const config = path.join(testDir, 'openspec', 'config.yml');
+    await fs.mkdir(path.dirname(config));
+    await fs.writeFile(config, '- not a mapping\n');
+
+    await new InitCommand({ scope: 'project', tools: 'claude' }).execute(testDir);
+
+    expect(await fs.readFile(config, 'utf8')).toBe('- not a mapping\n');
+    expect(getConsoleOutput()).toContain('Could not save the skills location in openspec/config.yml');
+    expect(getConsoleOutput()).toContain('YAML mapping');
+    expect(getConsoleOutput()).toContain('skillsScope: project');
+  });
+
   it('interactive init installs for the machine when that is the answer, and writes no project skills', async () => {
     // The suite pins project installs; this test is about the question itself.
     delete process.env.OPENSPEC_SKILLS_SCOPE;
@@ -2204,6 +2273,30 @@ describe('InitCommand - profile and detection features', () => {
       'disk is full'
     );
     expect(await fileExists(path.join(testDir, '.agents'))).toBe(false);
+  });
+
+  it('keeps project skills if clearing the saved choice fails and lets the user retry', async () => {
+    await new InitCommand({ scope: 'project', tools: 'claude' }).execute(testDir);
+    const config = path.join(testDir, 'openspec', 'config.yaml');
+    const skill = path.join(testDir, '.agents', 'skills', 'openspec-propose', 'SKILL.md');
+    const before = await fs.readFile(config, 'utf8');
+    const contents = await fs.readFile(skill, 'utf8');
+    const move = () => new InitCommand({ scope: 'global', tools: 'claude' }).execute(testDir);
+    const rename = fs.rename;
+    const lock = vi.spyOn(fs, 'rename').mockImplementation(async (from, to) => {
+      if (path.basename(String(to)) === 'config.yaml') throw new Error('EBUSY: file is locked');
+      return rename(from, to);
+    });
+
+    await expect(move()).rejects.toThrow(/skillsScope.*openspec\/config\.yaml.*EBUSY.*\nProject skills were kept.*retry/i);
+    expect(await fs.readFile(config, 'utf8')).toBe(before);
+    expect(await fs.readFile(skill, 'utf8')).toBe(contents);
+    expect(getConsoleOutput()).not.toContain('Commit the removed files');
+
+    lock.mockRestore();
+    await move();
+    expect(readProjectConfig(testDir)?.skillsScope).toBeUndefined();
+    expect(await fileExists(skill)).toBe(false);
   });
 
   it('never asks a scripted init, or a project that already has its own skills', async () => {

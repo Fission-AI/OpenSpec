@@ -242,6 +242,45 @@ describe('skills installed for this machine', { timeout: 60_000 }, () => {
     expect(existsSync(path.join(second, '.agents', 'skills', 'openspec-propose', 'SKILL.md'))).toBe(true);
   });
 
+  it('uses the project config before machine defaults even without installed project skills', async () => {
+    const dir = await project('checkout');
+    const config = path.join(dir, 'openspec', 'config.yaml');
+    const before = 'schema: spec-driven\nskillsScope: project # team\n';
+    await fs.mkdir(path.dirname(config));
+    await fs.writeFile(config, before);
+    env.OPENSPEC_SKILLS_SCOPE = 'global';
+
+    const result = await cli(dir, 'init', '--tools', 'claude');
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(existsSync(path.join(dir, '.agents', 'skills', 'openspec-propose', 'SKILL.md'))).toBe(true);
+    expect(await globalSkills()).toEqual([]);
+    expect(readFileSync(config, 'utf8')).toBe(before);
+  });
+
+  it('clears a fresh checkout’s project choice only after an explicit global install succeeds', async () => {
+    const dir = await project('checkout');
+    const config = path.join(dir, 'openspec', 'config.yaml');
+    const before = 'schema: spec-driven\ncontext: Team\nskillsScope: project\n';
+    await fs.mkdir(path.dirname(config));
+    await fs.writeFile(config, before);
+    const move = () => cli(dir, 'init', '--scope', 'global', '--tools', 'claude');
+    await fs.mkdir(path.join(home, '.agents'));
+    const blocked = path.join(home, '.agents', 'skills');
+    await fs.writeFile(blocked, 'not a folder');
+    expect((await move()).exitCode).toBe(1);
+    expect(readFileSync(config, 'utf8')).toBe(before);
+    await fs.unlink(blocked);
+
+    const result = await move();
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(await globalSkills()).toEqual(CORE_SKILLS);
+    expect(readFileSync(config, 'utf8')).toBe('schema: spec-driven\ncontext: Team\n');
+    expect(result.stdout).not.toContain('Commit the removed files');
+    expect(await entries(dir)).toEqual(['openspec']);
+  });
+
   it('puts the skills in the project when asked to, even with a global install', async () => {
     await cli(await project('first'), 'init', '--scope', 'global', '--tools', 'claude');
     const second = await project('second');

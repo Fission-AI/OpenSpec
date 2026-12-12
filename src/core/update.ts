@@ -22,7 +22,7 @@ import {
   formatIdeRestart,
 } from './shared/index.js';
 import { reconcileCommandFiles, formatKeptCommandFiles } from './shared/command-reconcile.js';
-import { keepsProjectSkills, rememberProjectSkills } from './project-skills-scope.js';
+import { keepsProjectSkills, rememberProjectSkillsAndReport } from './project-skills-scope.js';
 import { expectedSkillFiles, projectSkillText } from './skill-installer.js';
 import {
   detectLegacyArtifacts,
@@ -257,13 +257,7 @@ export class UpdateCommand {
         default: 'project',
       });
       if (scope === 'project') {
-        // A config that can't be written must not stop the update: the choice is asked again next time.
-        const saved = await rememberProjectSkills(resolvedProjectPath).catch(() => undefined);
-        console.log(
-          saved
-            ? `Commit ${FileSystemUtils.toPosixPath(path.relative(resolvedProjectPath, saved))} to keep this choice for the team.`
-            : 'Could not save this choice in openspec/config.yaml. Add "skillsScope: project" to it by hand to stop being asked.'
-        );
+        await rememberProjectSkillsAndReport(resolvedProjectPath);
       } else {
         const cloud = await isCopilotCloudEnabled(resolvedProjectPath);
         if (!cloud || await confirm({ message: 'Turn off hosted Copilot for this repo to switch to global skills?', default: false })) {

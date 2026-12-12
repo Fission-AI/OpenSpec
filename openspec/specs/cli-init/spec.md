@@ -42,8 +42,9 @@ The command SHALL configure AI coding assistants with skills and slash commands 
 
 #### Scenario: Prompting for AI tool selection
 
-- **WHEN** run interactively
-- **THEN** display animated welcome screen with OpenSpec logo
+- **WHEN** interactive setup requires tool selection
+- **THEN** show the welcome screen only for a new project using project skills
+- **AND** skip the welcome screen when `openspec/` already exists
 - **AND** present a searchable multi-select that shows all available tools
 - **AND** mark already configured tools with "(configured ✓)" indicator
 - **AND** pre-select configured tools for easy refresh
@@ -268,16 +269,46 @@ The command SHALL create an OpenSpec config file with schema settings.
 #### Scenario: Creating config.yaml
 
 - **WHEN** initialization completes
-- **AND** config.yaml does not exist
+- **AND** neither `openspec/config.yaml` nor `openspec/config.yml` exists
 - **THEN** create `openspec/config.yaml` with default schema setting
 - **AND** display config location in output
 
 #### Scenario: Preserving existing config.yaml
 
 - **WHEN** initialization runs in extend mode
-- **AND** `openspec/config.yaml` already exists
-- **THEN** preserve the existing config file
+- **AND** `openspec/config.yaml` or `openspec/config.yml` already exists
+- **THEN** preserve existing settings and comments except for settings the user explicitly changes
 - **AND** display "(exists)" indicator in output
+
+### Requirement: Remember the project's skill location
+
+Init SHALL honor the team's saved skill location unless the user explicitly overrides it.
+
+#### Scenario: Fresh checkout with project skills enabled
+
+- **GIVEN** the config contains `skillsScope: project` and no project skills are installed
+- **WHEN** the user runs `openspec init` without a scope flag
+- **THEN** use project scope ahead of machine defaults, keep normal tool selection, and leave the saved choice unchanged
+- **AND** do not ask where to install skills
+
+#### Scenario: Explicit project installation
+
+- **WHEN** `openspec init --scope project` successfully sets up at least one tool in a project with local planning
+- **THEN** save `skillsScope: project` so subsequent updates skip the scope question
+- **AND** tell the user which config to commit only when the choice changes
+- **AND** if saving fails, preserve the original config and explain how to record the choice manually
+
+#### Scenario: No team decision
+
+- **WHEN** setup is cancelled, fails, infers project scope, or runs with `--tools none`
+- **THEN** leave the existing scope preference unchanged
+
+#### Scenario: Explicit switch to global skills
+
+- **WHEN** the user runs `openspec init --scope global` in a project that keeps its own skills
+- **THEN** finish the global installation before clearing the saved project choice, even if this checkout has no skill files
+- **AND** if clearing the choice fails, report the error and keep the project skills for a retry
+- **AND** remove project copies only after the choice has been cleared
 
 ### Requirement: Artifact Language Configuration
 
