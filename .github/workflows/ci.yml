@@ -35,7 +35,7 @@ jobs:
       run: ${{ steps.passed.outputs.run || steps.classify.outputs.kind == 'code' && 'full' || steps.classify.outputs.kind || 'full' }}
       # Scheduled and manual runs always validate the Nix build.
       nix: ${{ steps.classify.outputs.nix || 'true' }}
-      tree: ${{ steps.tree.outputs.tree }}
+      record: ${{ steps.classify.outputs.record }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -58,23 +58,14 @@ jobs:
           fi
           node scripts/ci/classify-changes.mjs "$base"
 
-      # The files as they will be on main, whatever commit holds them.
-      - name: Read the tree
-        id: tree
-        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
-
-      # A merge queue entry whose files are identical to what a pull request
-      # run already passed has nothing left to test. That is the usual case:
-      # one pull request, up to date with main. A group of several pull
-      # requests, or one tested against an older main, is a new tree and runs
-      # everything.
+      # Match both the tree and the checks selected against the queue base.
       - name: Check whether this tree already passed
         id: passed
         if: github.event_name == 'merge_group'
         env:
           GH_TOKEN: ${{ github.token }}
-          TREE: ${{ steps.tree.outputs.tree }}
-        run: bash scripts/ci/tree-already-passed.sh "$TREE"
+          RECORD: ${{ steps.classify.outputs.record }}
+        run: node scripts/ci/tree-already-passed.mjs "$RECORD"
 
   test_matrix:
     name: Test (${{ matrix.label }})
@@ -523,12 +514,11 @@ jobs:
           printf '%s\n' "$CHANGESET_FILES"
           pnpm exec changeset status --since=origin/main
 
-  # The one result branch protection needs. It passes only when every job this
-  # run was meant to do has passed.
+  # Require every CI job selected for this event before recording a pass.
   required-checks:
     name: All checks passed
     runs-on: ubuntu-latest
-    needs: [changes, test_matrix, lint, nix-flake-validate, docs, version]
+    needs: [changes, test_matrix, lint, nix-flake-validate, docs, version, release-upgrades, validate-changesets]
     if: always()
     steps:
       - name: Verify all checks passed
@@ -537,6 +527,9 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           TESTS: ${{ needs.test_matrix.result }}
           LINT: ${{ needs.lint.result }}
+          UPGRADES: ${{ needs.release-upgrades.result }}
+          TRACKING: ${{ needs.validate-changesets.result }}
+          NIX_REQUIRED: ${{ needs.changes.outputs.nix }}
           NIX: ${{ needs.nix-flake-validate.result }}
           DOCS: ${{ needs.docs.result }}
           VERSION: ${{ needs.version.result }}
@@ -548,8 +541,12 @@ jobs:
             fi
           }
           require "Detect changes" "$CHANGES"
-          # Skipped when no file the Nix build depends on changed.
-          [[ "$NIX" == "skipped" ]] || require "Nix Flake Validation" "$NIX"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_EVENT_NAME" == merge_group ]]; then
+            require "Validate Release Tracking" "$TRACKING"
+          fi
+          if [[ "$RUN" != none && "$NIX_REQUIRED" == true ]]; then
+            require "Nix Flake Validation" "$NIX"
+          fi
           case "$RUN" in
             none) echo "This tree already passed CI on its pull request." ;;
             docs) require "Docs checks" "$DOCS" ;;
@@ -557,6 +554,7 @@ jobs:
             full)
               require "Test" "$TESTS"
               require "Lint & Type Check" "$LINT"
+              require "Upgrade from releases" "$UPGRADES"
               ;;
             *)
               echo "::error::Unknown run kind '$RUN'"
@@ -570,15 +568,16 @@ jobs:
       - name: Record that this tree passed
         if: github.event_name == 'pull_request'
         env:
-          TREE: ${{ needs.changes.outputs.tree }}
-        run: echo "$TREE" > ci-passed.txt
+          RECORD: ${{ needs.changes.outputs.record }}
+        run: echo "$RECORD" > ci-passed.txt
 
       - name: Upload the record
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ci-passed-${{ needs.changes.outputs.tree }}
+          name: ${{ needs.changes.outputs.record }}
           path: ci-passed.txt
+          if-no-files-found: error
           overwrite: true
           retention-days: 7
 

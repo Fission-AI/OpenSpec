@@ -7,10 +7,10 @@
 | Pull request | `ci.yml` | Tests on Linux, macOS and Windows, lint, upgrade tests, Nix build |
 | Pull request | `binaries.yml` | Builds the 8 standalone binaries and tests each on its own OS and CPU |
 | Pull request | `security.yml` | Dependency review and audit |
-| Merge queue | `ci.yml` | The same checks, unless a pull request run already passed on the same files |
+| Merge queue | `ci.yml` | Checks for the combined changes, with reuse as described below |
 | Push to `main` | `release-prepare.yml` | Updates the Version Packages pull request, or publishes when that pull request merges |
 | Release published | `binaries.yml` | Builds, tests and attaches the binaries to the release |
-| Daily | `ci.yml` | Everything, on `main` |
+| Daily | `ci.yml` | Full suite and Nix on `main` |
 | Weekly | `security.yml` | Audit |
 
 ## How much of CI a change runs
@@ -20,22 +20,21 @@
 | Kind | Changed files | `ci.yml` runs | `binaries.yml` runs |
 | --- | --- | --- | --- |
 | docs | Only `docs/`, `docs-lab/`, `website/`, `assets/` or root `*.md` | The tests that read the docs | Nothing |
-| version | Only what `changeset version` writes: the version in `package.json`, `CHANGELOG.md`, deleted changesets | The whole test suite once, on Linux | Nothing |
-| code | Anything else | Everything | Everything |
+| version | A stable version increase in `package.json`, a modified `CHANGELOG.md` and one or more deleted changesets | The whole test suite once on Linux and a Nix build | Nothing |
+| code | Anything else | Full suite, lint, upgrades and Nix when its inputs change | Everything |
 
 ## The merge queue
 
-A merge queue entry runs everything, with one exception. When its files are identical to the files a pull request run already passed, it passes at once. That is the usual case: one pull request, up to date with `main`.
+The queue classifies the combined diff against its base. It can skip repeated checks only when a successful pull request run tested the same Git tree with the same check category and Nix requirement. A code revert can recreate a tree previously tested only for docs, so the tree alone is insufficient.
 
-1. The `All checks passed` job of a pull request run uploads an artifact named `ci-passed-<tree>`, where `<tree>` is the Git tree it tested.
-2. In the merge queue, `scripts/ci/tree-already-passed.sh` looks for that artifact. It accepts one only from a finished, successful pull request run of `ci.yml` on a branch of this repository.
-
-A group of several pull requests, a pull request tested against an older `main`, and a pull request from a fork all run everything.
+1. The pull request uploads `ci-passed-<tree>-<kind>-nix-<true|false>` after the required CI jobs pass.
+2. The queue looks up that exact name. It accepts only completed, successful `pull_request` runs of `ci.yml` from branches in this repository.
+3. On a miss or API error, the queue runs the checks selected for the combined diff. For example, a docs-only change from a fork still runs the docs checks. Release tracking runs on every pull request and merge group, including when other checks are reused.
 
 ## A release
 
 1. Merge the Version Packages pull request.
-2. `release-prepare.yml` publishes to npm, creates the GitHub Release and renames its tag to `vX.Y.Z`.
+2. `release-prepare.yml` uses Changesets to publish to npm and create the `vX.Y.Z` tag and GitHub Release.
 3. `binaries.yml` builds and tests the binaries, then attaches them to the release. Until `SHA256SUMS` is attached, the install scripts keep installing the previous release.
 
 ## Testing workflows locally

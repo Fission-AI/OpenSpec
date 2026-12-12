@@ -43,11 +43,22 @@ function isConsumedChangeset({ status, path }) {
   return status === 'D' && /^\.changeset\/[^/]+\.md$/.test(path) && path !== '.changeset/README.md';
 }
 
+// Stable releases only. The classifier runs before dependency installation.
+function stableVersion(value) {
+  if (typeof value !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(value)) return;
+  const parts = value.split('.').map(Number);
+  if (parts.every(Number.isSafeInteger)) return parts;
+}
+
 function onlyVersionDiffers(basePackageJson, headPackageJson) {
   try {
     const { version: baseVersion, ...base } = JSON.parse(basePackageJson);
     const { version: headVersion, ...head } = JSON.parse(headPackageJson);
-    return baseVersion !== headVersion && JSON.stringify(base) === JSON.stringify(head);
+    const before = stableVersion(baseVersion);
+    const after = stableVersion(headVersion);
+    if (!before || !after || JSON.stringify(base) !== JSON.stringify(head)) return false;
+    const firstChange = after.findIndex((part, i) => part !== before[i]);
+    return firstChange !== -1 && after[firstChange] > before[firstChange];
   } catch {
     return false;
   }
@@ -71,6 +82,8 @@ export function classifyChanges(files, basePackageJson, headPackageJson) {
   // changelog, and the changesets it consumed.
   const isVersionOnly =
     files.some(({ path }) => path === 'package.json') &&
+    files.some(({ path }) => path === 'CHANGELOG.md') &&
+    files.some(isConsumedChangeset) &&
     files.every(
       (file) =>
         (file.status === 'M' && (file.path === 'package.json' || file.path === 'CHANGELOG.md')) ||
@@ -78,6 +91,12 @@ export function classifyChanges(files, basePackageJson, headPackageJson) {
     ) &&
     onlyVersionDiffers(basePackageJson ?? '', headPackageJson ?? '');
   return { kind: isVersionOnly ? 'version' : 'code', nix };
+}
+
+// A revert can produce a tree previously tested only as a docs change.
+// Reuse results only for the exact same checks, including optional Nix validation.
+export function recordName(tree, { kind, nix }) {
+  return `ci-passed-${tree}-${kind}-nix-${nix}`;
 }
 
 function git(...args) {
@@ -106,7 +125,8 @@ function main() {
     }
   };
   const { kind, nix } = classifyChanges(files, show(base), show('HEAD'));
-  const output = `kind=${kind}\nnix=${nix}\n`;
+  const record = recordName(git('rev-parse', 'HEAD^{tree}').trim(), { kind, nix });
+  const output = `kind=${kind}\nnix=${nix}\nrecord=${record}\n`;
   console.log(`${files.length} changed files\n${output}`);
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, output);
 }

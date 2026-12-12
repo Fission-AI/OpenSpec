@@ -39,6 +39,13 @@ describe('classifyChanges', () => {
       expect(classifyChanges(versionFiles, pkg(), pkg({ version: '2.4.0' })).kind).toBe('version');
     });
 
+    it.each([undefined, null, 4, 'invalid', '2.04.0', '2.4', '2.4.0-beta.1', '2.2.9'])(
+      'requires a stable version increase, rejecting %j',
+      (version) => {
+        expect(classifyChanges(versionFiles, pkg(), pkg({ version })).kind).toBe('code');
+      }
+    );
+
     it('runs everything when package.json changes anything besides the version', () => {
       const head = pkg({ version: '2.4.0', dependencies: { yaml: '^3.0.0' } });
       expect(classifyChanges(versionFiles, pkg(), head).kind).toBe('code');
@@ -47,6 +54,9 @@ describe('classifyChanges', () => {
     });
 
     it.each([
+      ['only package.json changes', [M('package.json')]],
+      ['the changelog is missing', [M('package.json'), D('.changeset/update.md')]],
+      ['no changeset is consumed', [M('package.json'), M('CHANGELOG.md')]],
       ['another file changes too', [...versionFiles, M('src/cli/index.ts')]],
       ['a changeset is added, not consumed', [...versionFiles, A('.changeset/new.md')]],
       ['a changeset is edited', [...versionFiles, M('.changeset/other.md')]],

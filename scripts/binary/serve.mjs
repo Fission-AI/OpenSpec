@@ -17,10 +17,10 @@ if (!folder || !port) {
 const root = path.resolve(folder);
 
 createServer((request, response) => {
-  const pathname = decodeURIComponent(new URL(request.url, 'http://127.0.0.1').pathname);
-  const file = path.join(root, pathname);
-  let size;
+  let file, size;
   try {
+    const pathname = decodeURIComponent(new URL(request.url, 'http://127.0.0.1').pathname);
+    file = path.join(root, pathname);
     if (file !== root && !file.startsWith(root + path.sep)) throw new Error('outside the folder');
     const stats = statSync(file);
     if (!stats.isFile()) throw new Error('not a file');
@@ -31,5 +31,5 @@ createServer((request, response) => {
   }
   response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': size });
   if (request.method === 'HEAD') response.end();
-  else createReadStream(file).pipe(response);
+  else createReadStream(file).on('error', () => response.destroy()).pipe(response);
 }).listen(Number(port), '127.0.0.1');
