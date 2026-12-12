@@ -30,6 +30,20 @@ describe('project root guard', () => {
     }
   });
 
+  it('checks the project root before routing to references or picking a skill (#2363)', () => {
+    const { template } = getSkillTemplates().find(({ workflowId }) => workflowId === 'router')!;
+    const { instructions, references } = template;
+    const guardStart = instructions.indexOf(ROUTER_PROJECT_ROOT_GUARD);
+    const guardEnd = guardStart + ROUTER_PROJECT_ROOT_GUARD.length;
+    const pickSkillStart = instructions.indexOf('**Pick the skill**');
+    expect(guardStart).toBeGreaterThanOrEqual(0);
+    expect(guardEnd).toBeLessThan(pickSkillStart);
+    const routes = instructions.slice(guardEnd, pickSkillStart);
+    for (const file of Object.keys(references ?? {})) {
+      expect(routes).toContain(`references/${file}`);
+    }
+  });
+
   // A guard printed after the workflow has already scaffolded a change is no
   // guard at all, so nothing that runs a command or writes an artifact may
   // appear before it. Asserting on the text *preceding* the guard catches a

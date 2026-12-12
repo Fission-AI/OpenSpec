@@ -65,20 +65,23 @@ describe('main spec paths in the specs instruction (#1702)', () => {
       const planningHome = resolveCurrentPlanningHomeSync({ startPath: tempDir });
       expect(planningHome.root, 'planningHome has no root field').toBeTypeOf('string');
 
-      const [operation] = mainSpecOperations(instructionFor('specs'));
-      const suffix = operation.match(/<planningHome\.root>\/(\S*?spec\.md)/)?.[1];
-      expect(suffix, `no main-spec path found in: ${operation.trim()}`).toBeDefined();
+      const operations = mainSpecOperations(instructionFor('specs'));
+      expect(operations).toHaveLength(2); // Purpose edit and MODIFIED lookup
+      for (const operation of operations) {
+        const suffix = operation.match(/<planningHome\.root>\/(\S*?spec\.md)/)?.[1];
+        expect(suffix, `no main-spec path found in: ${operation.trim()}`).toBeDefined();
 
-      // Join as path segments rather than substituting into the string. The
-      // instruction spells its suffix with forward slashes while
-      // `planningHome.root` carries native separators, so a plain replace would
-      // hand Windows a mixed-separator path and lean on Node accepting it.
-      const resolved = path.join(
-        planningHome.root,
-        ...(suffix as string).replace('<capability-path>', capability).split('/')
-      );
+        // Join as path segments rather than substituting into the string. The
+        // instruction spells its suffix with forward slashes while
+        // `planningHome.root` carries native separators, so a plain replace would
+        // hand Windows a mixed-separator path and lean on Node accepting it.
+        const resolved = path.join(
+          planningHome.root,
+          ...(suffix as string).replace('<capability-path>', capability).split('/')
+        );
 
-      expect(fs.existsSync(resolved), `composed path does not exist: ${resolved}`).toBe(true);
+        expect(fs.existsSync(resolved), `composed path does not exist: ${resolved}`).toBe(true);
+      }
     });
   });
 });

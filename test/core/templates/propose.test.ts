@@ -16,7 +16,10 @@ describe('default task guidance', () => {
     const examples = [...tasks!.instruction.matchAll(/```\s*([\s\S]*?)```/g)];
     expect(examples).toHaveLength(2);
     const implementation = examples[0][1];
+    const heading = /^## Workflow follow-up\s*$/m;
+    expect(implementation).not.toMatch(heading);
     const followUp = examples[1][1];
+    expect(followUp).toMatch(heading);
     expect(parseTaskLines(followUp)).toEqual([]);
     expect(parseTaskLines(`${implementation}\n${followUp}`)).toEqual(
       parseTaskLines(implementation)

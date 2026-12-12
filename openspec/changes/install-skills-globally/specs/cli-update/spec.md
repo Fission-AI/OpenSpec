@@ -39,11 +39,12 @@ OpenSpec SHALL finish and verify the requested global installation before applyi
 
 ### Requirement: Keep installed workflows synchronized with the running CLI
 
-Update SHALL install the selected workflows, replace changes to built-in skills and remove excluded built-ins. It SHALL preserve separately named skills, project configuration and specifications.
+Update SHALL install the selected workflows, replace changes to built-in skills and remove excluded built-ins. Replacing or deleting edited or unverifiable global skill files SHALL require explicit approval. Update SHALL preserve separately named skills, project configuration and specifications.
 
 #### Scenario: Downgrade or upgrade
 
 - **WHEN** the user runs an older or newer CLI on an existing managed installation
+- **AND** any required approval has been granted
 - **THEN** its selected tools SHALL see the same skill names and instructions as a fresh install of that CLI
 - **AND** the next update SHALL leave current skills untouched
 

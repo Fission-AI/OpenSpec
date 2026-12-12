@@ -3,6 +3,7 @@ import { promises as fs } from 'fs';
 import { existsSync, readFileSync, readdirSync } from 'fs';
 import os from 'os';
 import path from 'path';
+import { skillFolderHash } from '../../src/core/skill-installer.js';
 import { cliProjectRoot, runCLI } from '../helpers/run-cli.js';
 
 // The router skill and its references/ files, installed and refreshed by the
@@ -10,7 +11,11 @@ import { cliProjectRoot, runCLI } from '../helpers/run-cli.js';
 // with its own throwaway home, as the other install tests do.
 
 const ROUTER = 'openspec';
-const REFERENCES = ['references/answers.md', 'references/where-things-stand.md'];
+const REFERENCES = [
+  'references/answers.md',
+  'references/project-config.md',
+  'references/where-things-stand.md',
+];
 const ROUTER_FILES = ['SKILL.md', ...REFERENCES];
 
 const published = (file: string) => readFileSync(path.join(cliProjectRoot, 'skills', ROUTER, file), 'utf8');
@@ -67,6 +72,7 @@ describe('the router skill and its references', { timeout: 60_000 }, () => {
    * release no longer ships, and SKILL.md recording their digest.
    */
   const makeStale = async (folder: string) => {
+    await fs.rm(path.join(folder, 'references', 'project-config.md'));
     await fs.writeFile(path.join(folder, 'references', 'answers.md'), 'An older reference.\n');
     await fs.writeFile(path.join(folder, 'references', 'without-skills.md'), 'A retired reference.\n');
     const skill = path.join(folder, 'SKILL.md');
@@ -74,7 +80,7 @@ describe('the router skill and its references', { timeout: 60_000 }, () => {
   };
   /** A reference deleted and another edited by hand, with SKILL.md left as published. */
   const damageReferences = async (folder: string) => {
-    await fs.rm(path.join(folder, 'references', 'answers.md'));
+    await fs.rm(path.join(folder, 'references', 'project-config.md'));
     await fs.appendFile(path.join(folder, 'references', 'where-things-stand.md'), 'A local edit.\n');
   };
   const expectPublished = (folder: string) => {
@@ -171,13 +177,19 @@ describe('the router skill and its references', { timeout: 60_000 }, () => {
       expect(existsSync(path.join(dir, '.agents'))).toBe(false);
     });
 
-    it('puts back a reference that was deleted or edited by hand', async () => {
+    it('keeps an edited global reference and repairs a missing one once the edit is saved elsewhere', async () => {
       const dir = await project();
       await cli(dir, 'init', '--scope', 'global', '--tools', 'claude');
       await damageReferences(globalRouter());
 
+      const editedReference = 'references/where-things-stand.md';
+      const edited = path.join(globalRouter(), editedReference);
+      const refused = await runCLI(['update'], { cwd: dir, env });
+      expect(refused.exitCode).toBe(1);
+      expect(refused.stderr).toContain(editedReference);
+      expect(readFileSync(edited, 'utf8')).toContain('A local edit.');
+      await fs.rename(edited, path.join(home, 'saved.md'));
       await cli(dir, 'update');
-
       expectPublished(globalRouter());
     });
 
@@ -185,6 +197,12 @@ describe('the router skill and its references', { timeout: 60_000 }, () => {
       const dir = await project();
       await cli(dir, 'init', '--scope', 'global', '--tools', 'claude');
       await makeStale(globalRouter());
+      // An untouched older install has a matching folder hash in the skills lock.
+      const lockFile = path.join(env.XDG_STATE_HOME!, 'skills', '.skill-lock.json');
+      const lock = JSON.parse(readFileSync(lockFile, 'utf8'));
+      const previous = filesIn(globalRouter()).map(file => [file, readFileSync(path.join(globalRouter(), file), 'utf8')] as const);
+      lock.skills[ROUTER].skillFolderHash = skillFolderHash(new Map(previous));
+      await fs.writeFile(lockFile, JSON.stringify(lock));
 
       await cli(dir, 'update');
       expectPublished(globalRouter());

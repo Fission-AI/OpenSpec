@@ -22,7 +22,7 @@ describe('pnpm workspace configuration', () => {
       .filter((key) => key.startsWith('esbuild@'))
       .map((key) => key.slice('esbuild@'.length));
 
-    expect(workspace.packages).toEqual(['.']);
+    expect(workspace.packages).toBeUndefined();
     expect(esbuildVersions).toHaveLength(1);
     expect(workspace.allowBuilds).toEqual({
       [`esbuild@${esbuildVersions[0]}`]: true,

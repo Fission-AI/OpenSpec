@@ -23,7 +23,7 @@ export function registerConfigCommand(program: Command): void {
     .command('path')
     .description('Show config file location')
     .action(async () => {
-      const { configPathCommand } = await import('../../commands/config.js');
+      const { configPathCommand } = await import('../../commands/config-read.js');
       configPathCommand();
     });
 
@@ -33,7 +33,7 @@ export function registerConfigCommand(program: Command): void {
     .description('Show all current settings')
     .option('--json', 'Output as JSON')
     .action(async (options: { json?: boolean }) => {
-      const { configListCommand } = await import('../../commands/config.js');
+      const { configListCommand } = await import('../../commands/config-read.js');
       configListCommand(options);
     });
 
@@ -42,7 +42,7 @@ export function registerConfigCommand(program: Command): void {
     .command('get <key>')
     .description('Get a specific value (raw, scriptable)')
     .action(async (key: string) => {
-      const { configGetCommand } = await import('../../commands/config.js');
+      const { configGetCommand } = await import('../../commands/config-read.js');
       configGetCommand(key);
     });
 

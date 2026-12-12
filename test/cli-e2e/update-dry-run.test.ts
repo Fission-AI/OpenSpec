@@ -59,7 +59,7 @@ describe('openspec update --dry-run --json over a pipe', () => {
     await fs.mkdir(project);
     const env = { HOME: tempRoot, USERPROFILE: tempRoot, XDG_CONFIG_HOME: path.join(tempRoot, 'xdg') };
     // Skills in the project with no recorded choice: update prompts for where to keep them.
-    const init = await runCLI(['init', '--tools', 'claude', '--scope', 'project'], { cwd: project, env });
+    const init = await runCLI(['init', '--tools', 'claude'], { cwd: project, env });
     expect(init.exitCode).toBe(0);
 
     const plain = await runCLI(['update', '--dry-run', '--json'], { cwd: project, env });
@@ -69,6 +69,13 @@ describe('openspec update --dry-run --json over a pipe', () => {
     expect(JSON.parse(plain.stdout).asks).toBe(true);
     expect(forced.exitCode).toBe(0);
     expect(JSON.parse(forced.stdout).asks).toBe(false);
+
+    const explicit = await runCLI(['init', '--tools', 'claude', '--scope', 'project'], { cwd: project, env });
+    expect(explicit.exitCode).toBe(0);
+    expect(explicit.stdout).toContain('Commit openspec/config.yaml');
+    const saved = await runCLI(['update', '--dry-run', '--json'], { cwd: project, env });
+    expect(saved.exitCode).toBe(0);
+    expect(JSON.parse(saved.stdout).asks).toBe(false);
   });
 
   it('refuses --json without --dry-run with exit 1 and nothing on stdout', async () => {
