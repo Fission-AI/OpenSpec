@@ -65,6 +65,18 @@ describe('apply lifecycle checkpoints', () => {
     }
   });
 
+  it('checks edits locally and refreshes tracked state before reporting', () => {
+    for (const [label, body] of applyBodies) {
+      const loop = step(body, 6);
+      expect(loop, label).toContain('unchecked task with the same description');
+      expect(loop, label).toContain('Confirm the edit in the diff or file');
+      expect(loop, label).toContain("Don't rerun apply instructions after each task");
+      expect(loop, label).toContain('if the location is stale, the edit is uncertain');
+      expect(loop, label).toContain("rerun the command once if you've edited checkboxes since the last read");
+      expect(loop, label).toContain('If `ready` with pending tasks, continue unless paused');
+    }
+  });
+
   it('ignores lifecycle on task-loop reruns', () => {
     for (const [label, body] of applyBodies) {
       expect(step(body, 6), label).toContain(

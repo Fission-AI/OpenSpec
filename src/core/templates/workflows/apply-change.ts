@@ -119,10 +119,12 @@ ${PROJECT_ROOT_GUARD}
    - Show which task is being worked on
    - Make the code changes required
    - Keep changes minimal and focused
-   - Before editing, confirm the checkbox at the returned \`sourcePath\` and \`line\` still matches the task description; if it does not, rerun the apply instructions and use the refreshed location
-   - Mark the task complete at its returned \`sourcePath\` and \`line\`: \`- [ ]\` → \`- [x]\`
-   - Rerun the apply instructions and confirm that task is now done and progress changed
-   - Continue to next task
+   - Confirm the returned \`sourcePath\` and \`line\` still contain an unchecked task with the same description
+   - Change only that checkbox to \`- [x]\`. Confirm the edit in the diff or file and update progress locally from the latest CLI counts. Don't rerun apply instructions after each task.
+
+   Rerun the Step 3 command if the location is stale, the edit is uncertain, or you notice unexpected task changes. Use the refreshed tasks and progress. Recheck the location before editing and pause if you can't identify the exact task.
+
+   Before reporting completion or a pause on a tracked schema, rerun the command once if you've edited checkboxes since the last read. Use the returned progress and state. If \`ready\` with pending tasks, continue unless paused. If blocked or still \`ready\` with no actionable tasks, pause and report why.
 
    Ignore \`lifecycle\` and \`lifecycleError\` on these reruns. Lifecycle actions come only from the Step 3 read.
 
