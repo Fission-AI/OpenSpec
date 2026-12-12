@@ -54,14 +54,16 @@ describe('openspec update --dry-run: asks', () => {
     process.env.HOME = path.join(testDir, 'home');
     process.env.USERPROFILE = path.join(testDir, 'home');
     process.env.XDG_CONFIG_HOME = path.join(testDir, 'xdg-config');
-    delete process.env.OPENSPEC_SKILLS_SCOPE;
     const configPath = getGlobalConfigPath();
     await fs.mkdir(path.dirname(configPath), { recursive: true });
     await fs.writeFile(configPath, JSON.stringify({ profile: 'core', delivery: 'both' }));
     terminal.interactive = false;
     vi.spyOn(console, 'log').mockImplementation(() => {});
 
-    await new InitCommand({ tools: 'claude', scope: 'project', force: true }).execute(testDir);
+    // A machine preference installs project skills without making a choice for the team.
+    process.env.OPENSPEC_SKILLS_SCOPE = 'project';
+    await new InitCommand({ tools: 'claude', force: true }).execute(testDir);
+    delete process.env.OPENSPEC_SKILLS_SCOPE;
   });
 
   afterEach(async () => {

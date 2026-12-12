@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { promises as fs } from 'fs';
 import os from 'os';
 import path from 'path';
-import { forgetProjectSkills, keepsProjectSkills, rememberProjectSkills } from '../../src/core/project-skills-scope.js';
+import {
+  forgetProjectSkills,
+  keepsProjectSkills,
+  rememberProjectSkills,
+  rememberProjectSkillsAndReport,
+} from '../../src/core/project-skills-scope.js';
+import { FileSystemUtils } from '../../src/utils/file-system.js';
 
 describe("a project's choice to keep its skills in the repository", () => {
   let dir: string;
@@ -37,10 +43,24 @@ describe("a project's choice to keep its skills in the repository", () => {
 
   it('is recorded once, however often it is made', async () => {
     await fs.writeFile(config(), 'schema: spec-driven\n');
+    const write = vi.spyOn(FileSystemUtils, 'writeFile');
     await rememberProjectSkills(dir);
     await rememberProjectSkills(dir);
 
+    expect(write).toHaveBeenCalledTimes(1);
     expect(await fs.readFile(config(), 'utf8')).toBe('schema: spec-driven\nskillsScope: project\n');
+  });
+
+  it('reports a write failure and the manual fix without failing setup', async () => {
+    const before = 'schema: spec-driven\nskillsScope: global\n';
+    await fs.writeFile(config(), before);
+    vi.spyOn(FileSystemUtils, 'writeFile').mockRejectedValue(new Error('permission denied'));
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    await rememberProjectSkillsAndReport(dir);
+
+    expect(await fs.readFile(config(), 'utf8')).toBe(before);
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/permission denied[\s\S]*skillsScope: project/));
   });
 
   it('creates the config when the project has none', async () => {

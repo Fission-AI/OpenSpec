@@ -5,6 +5,7 @@
  * who pulls it is not asked again.
  */
 
+import path from 'node:path';
 import { Document, isMap, parseDocument } from 'yaml';
 import { FileSystemUtils } from '../utils/file-system.js';
 import { readProjectConfig, resolveConfigFilePath } from './project-config.js';
@@ -32,10 +33,29 @@ export async function rememberProjectSkills(projectPath: string): Promise<string
   FileSystemUtils.assertProjectArtifactPath(projectPath, configPath);
   const parsed = parseDocument(await FileSystemUtils.readFile(configPath));
   if (parsed.errors.length > 0 || (parsed.contents !== null && !isMap(parsed.contents))) return undefined;
+  if (parsed.get(KEY) === 'project') return configPath;
   const doc: Document = parsed;
   doc.set(KEY, 'project');
   await FileSystemUtils.writeFile(configPath, doc.toString());
   return configPath;
+}
+
+/** A failed config edit should not undo a successful install or stop an update. */
+export async function rememberProjectSkillsAndReport(projectPath: string): Promise<void> {
+  let saved: string | undefined;
+  let reason = 'The config must be a valid YAML mapping.';
+  try {
+    saved = await rememberProjectSkills(projectPath);
+  } catch (error) {
+    reason = error instanceof Error ? error.message : String(error);
+  }
+  const config = saved ?? resolveConfigFilePath(projectPath);
+  const file = config ? FileSystemUtils.toPosixPath(path.relative(projectPath, config)) : 'openspec/config.yaml';
+  console.log(
+    saved
+      ? `Commit ${file} to keep this choice for the team.`
+      : `Could not save this choice in ${file}. ${reason}\nSet "skillsScope: project" by hand to stop being asked.`
+  );
 }
 
 /**

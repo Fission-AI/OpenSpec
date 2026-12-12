@@ -11,7 +11,7 @@ import ora from 'ora';
 import * as fs from 'fs';
 import { createRequire } from 'module';
 import { FileSystemUtils } from '../utils/file-system.js';
-import { forgetProjectSkills } from './project-skills-scope.js';
+import { forgetProjectSkills, rememberProjectSkillsAndReport } from './project-skills-scope.js';
 import {
   classifyOpenSpecDir,
   MAX_CONTEXT_SIZE,
@@ -246,7 +246,6 @@ export class InitCommand {
 
     const detectedTools = getAvailableTools(projectPath);
     this.resolveProfileOverride();
-    const canPrompt = this.canPromptInteractively();
     if ((await this.resolveSkillScope(projectPath, detectedTools)) === 'global') {
       const done = await this.setUpWithGlobalSkills(projectPath, openspecPath, {
         extendMode, integrationsOnly, toolStates: getToolStates(projectPath), detectedTools,
@@ -260,7 +259,7 @@ export class InitCommand {
     const deferredLegacyCleanup = integrationsOnly ? null : await this.handleLegacyCleanup(projectPath, extendMode);
     migrateLegacyToolDirs(projectPath);
     if (extendMode) migrateIfNeeded(projectPath, getAvailableTools(projectPath));
-    if (canPrompt) {
+    if (!extendMode && this.canPromptInteractively()) {
       const { showWelcomeScreen } = await import('../ui/welcome-screen.js');
       await showWelcomeScreen(this.getActiveWorkflows(), { animate: this.animation });
     }
@@ -367,6 +366,15 @@ export class InitCommand {
       throw new Error(
         `OpenSpec setup failed for: ${results.failedTools.map((tool) => tool.name).join(', ')}`
       );
+    }
+
+    // Machine defaults and --tools none don't choose a scope for the team.
+    if (this.scopeOption === 'project' && validatedTools.length > 0) {
+      if (integrationsOnly) {
+        console.log('Skipped saving the skills choice because this config points to an external store. Update may ask again.');
+        return;
+      }
+      await rememberProjectSkillsAndReport(projectPath);
     }
   }
 

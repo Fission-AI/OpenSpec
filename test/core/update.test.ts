@@ -176,8 +176,19 @@ describe('UpdateCommand', () => {
     await fs.rm(testDir, { recursive: true, force: true });
   });
 
+  it('does not ask again after an explicit project install', async () => {
+    delete process.env.OPENSPEC_SKILLS_SCOPE;
+    await new InitCommand({ scope: 'project', tools: 'claude' }).execute(testDir);
+    interactiveState.value = true;
+
+    await updateCommand.execute(testDir);
+
+    expect(selectMock).not.toHaveBeenCalled();
+    expect(confirmMock).not.toHaveBeenCalled();
+  });
+
   it('remembers Keep across checkouts and still allows an explicit switch', async () => {
-    await new InitCommand({ scope: 'project', tools: 'claude,cursor' }).execute(testDir);
+    await new InitCommand({ tools: 'claude,cursor' }).execute(testDir);
     interactiveState.value = true;
     const install = vi.spyOn(globalSkills, 'installGlobalSkills').mockResolvedValue({
       skills: ['openspec-propose'], removedSkills: [], unchanged: false,
@@ -216,7 +227,7 @@ describe('UpdateCommand', () => {
   });
 
   it('switches to global when the developer chooses it during update', async () => {
-    await new InitCommand({ scope: 'project', tools: 'claude' }).execute(testDir);
+    await new InitCommand({ tools: 'claude' }).execute(testDir);
     interactiveState.value = true;
     selectMock.mockResolvedValue('global');
     const install = vi.spyOn(globalSkills, 'installGlobalSkills').mockResolvedValue({
