@@ -84,11 +84,14 @@ describe('project root guard', () => {
     );
 
     const guardStart = instructions.indexOf(ROUTER_PROJECT_ROOT_GUARD);
-    const unsureStart = instructions.indexOf('**When the user is unsure**');
+    const guardEnd = guardStart + ROUTER_PROJECT_ROOT_GUARD.length;
     const pickSkillStart = instructions.indexOf('**Pick the skill**');
     expect(guardStart).toBeGreaterThanOrEqual(0);
-    expect(guardStart).toBeLessThan(unsureStart);
-    expect(guardStart).toBeLessThan(pickSkillStart);
+    const routes = instructions.slice(guardEnd, pickSkillStart);
+    expect(guardEnd).toBeLessThan(pickSkillStart);
+    for (const file of Object.keys(router.template.references ?? {})) {
+      expect(routes).toContain(`references/${file}`);
+    }
   });
 
   it('warns about an uninitialized project in every deployed opsx command', () => {

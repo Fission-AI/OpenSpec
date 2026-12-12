@@ -161,7 +161,7 @@ Add \`--json\` for ids and requirement counts, and append \`--store "<id>"\` onl
 The filtered read is only an overview. Before deciding what is already covered or what should change, read each relevant spec in full, including scenarios, with \`openspec show "<spec-id>" --type spec\` (same \`--store\` rule).
 
 Then read the project's own context from the resolved root - \`<root.path>/openspec/config.yaml\` (or \`config.yml\`). Use the \`root.path\` returned above, and skip this if neither file exists:
-- \`context\`: project background - tech stack, conventions, constraints
+- \`context\`: project-wide constraints and guidance for OpenSpec workflows
 - \`rules\`: keyed by artifact id - the entries for an artifact apply only when you write that artifact
 
 Ground your thinking in these. They are constraints for you to follow, not content to reproduce: do NOT copy them into the conversation or into any artifact you create.
@@ -502,7 +502,7 @@ Add \`--json\` for ids and requirement counts, and append \`--store "<id>"\` onl
 The filtered read is only an overview. Before deciding what is already covered or what should change, read each relevant spec in full, including scenarios, with \`openspec show "<spec-id>" --type spec\` (same \`--store\` rule).
 
 Then read the project's own context from the resolved root - \`<root.path>/openspec/config.yaml\` (or \`config.yml\`). Use the \`root.path\` returned above, and skip this if neither file exists:
-- \`context\`: project background - tech stack, conventions, constraints
+- \`context\`: project-wide constraints and guidance for OpenSpec workflows
 - \`rules\`: keyed by artifact id - the entries for an artifact apply only when you write that artifact
 
 Ground your thinking in these. They are constraints for you to follow, not content to reproduce: do NOT copy them into the conversation or into any artifact you create.
