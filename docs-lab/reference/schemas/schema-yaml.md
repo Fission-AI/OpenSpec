@@ -38,8 +38,13 @@ The directory name is the lookup key used by `--schema`, `config.yaml`, and [`.o
 | `name` | **Required.** A non-empty string stored as the schema name. Lookup still uses the directory name. |
 | `version` | **Required.** A positive integer stored as the schema revision. The value doesn't change OpenSpec's behavior. |
 | `description` | An optional string printed by `openspec schemas`. With no value, the schema has no description. |
+| `workingSpecs` | Optional. Set to `proposal` to read the affected spec IDs from [the proposal](spec-driven/index.md#listing-affected-specs). |
 | `artifacts` | **Required.** A non-empty list of [artifact entries](#artifact-fields). |
 | `apply` | Optional [apply settings](#apply-fields). With no block, OpenSpec uses the [apply defaults](#apply-defaults). |
+
+### `workingSpecs`
+
+With `workingSpecs: proposal`, define an artifact named `proposal` that generates `proposal.md`. Reserve the `specs` ID for the working specs. An artifact that generates files under the change folder's `specs/` directory conflicts with this setting.
 
 ## Artifact fields
 
@@ -88,11 +93,11 @@ OpenSpec rejects absolute paths, paths containing a `..` segment, and globs that
 
 #### Completion
 
-OpenSpec checks whether the output exists. It doesn't read the file to decide whether the artifact is complete.
+OpenSpec checks whether the output exists. With `workingSpecs: proposal`, it also reads the proposal. A malformed spec list or a missing spec leaves the proposal ready for revision.
 
 | `generates` value | Complete when |
 |---|---|
-| `proposal.md` | That file exists. |
+| `proposal.md` | That file exists and any required working spec references resolve. |
 | `specs/**/*.md` | The glob matches at least one file. |
 
 ### `template`

@@ -81,6 +81,8 @@ describe('edit specs in the working copy', () => {
     expect(init.exitCode, init.stderr).toBe(0);
     const skill = path.join(project, '.agents', 'skills', 'openspec-propose', 'SKILL.md');
     expect(await fs.readFile(skill, 'utf8')).toContain('workingSpecs');
+    expect(Object.keys(await json('templates'))).toEqual(['proposal', 'design', 'tasks']);
+    expect((await json('templates', '--schema', 'spec-driven')).specs).toBeDefined();
     await fs.appendFile(path.join(project, 'openspec', 'config.yaml'), '\nrules:\n  specs:\n    - Keep the exception\n');
     await write(login, policy(15));
     await json('new', 'change', id);
@@ -214,8 +216,35 @@ describe('edit specs in the working copy', () => {
     expect((await json('validate', id, '--strict')).items[0].valid).toBe(true);
   }, 60_000);
 
-  it('requires an explicit no-behavior proposal and never follows a path outside specs', async () => {
+  it('reads and archives only in the selected store when the code checkout has its own spec', async () => {
+    const store = path.join(temp, 'team plans');
+    const selected = ['--store', 'team-plans'];
     await json('new', 'change', id);
+    await write(login, policy(15));
+    await plan();
+    await json('store', 'setup', 'team-plans', '--path', store, '--no-init-git');
+    await fs.writeFile(path.join(store, 'openspec', 'config.yaml'), 'schema: spec-driven@2\n');
+    await json('new', 'change', id, ...selected);
+    const instructions = await json('instructions', 'proposal', '--change', id, ...selected);
+    expect(instructions.workingSpecs.root).toBe(path.join(store, 'openspec', 'specs'));
+    await fs.mkdir(path.dirname(path.join(store, login)), { recursive: true });
+    await fs.writeFile(path.join(store, login), policy(8));
+    await fs.writeFile(path.join(store, change, 'proposal.md'), proposal());
+    await fs.writeFile(path.join(store, change, 'tasks.md'), '- [x] 1.1 Test expiry\n');
+    expect((await json('show', id, '--diff', ...selected)).workingSpecs.paths).toEqual([path.join(store, login)]);
+    const apply = await json('instructions', 'apply', '--change', id, ...selected);
+    expect(apply.contextFiles.specs).toEqual([path.join(store, login)]);
+    expect((await json('validate', id, '--strict', ...selected)).items[0].valid).toBe(true);
+    const archived = await json('archive', id, '--yes', ...selected);
+    expect(archived.archive.specsUpdated).toBe(false);
+    expect(await fs.readFile(path.join(store, login), 'utf8')).toBe(policy(8));
+    expect(await fs.readFile(path.join(project, login), 'utf8')).toBe(policy(15));
+    expect(await fs.readFile(path.join(project, change, 'proposal.md'), 'utf8')).toBe(proposal());
+  }, 60_000);
+
+  it('requires an explicit no-behavior proposal and never follows a path outside specs', async () => {
+    expect((await json('new', 'change', id)).change.schema).toBe('spec-driven@2');
+    expect((await json('new', 'change', 'next')).change.schema).toBe('spec-driven@2');
     await plan('None.');
     expect((await json('validate', id, '--strict')).items[0].valid).toBe(true);
     await write(path.join(change, 'proposal.md'), '## Specs\n\nNone.\n');

@@ -100,10 +100,9 @@ export class ChangeCommand {
   /**
    * Show a change proposal.
    * - Text mode: raw markdown passthrough (no filters)
-   * - JSON mode: minimal object with deltas; --deltas-only returns same object with filtered deltas
-   *   Note: --requirements-only is deprecated alias for --deltas-only
-   * - --diff: per-requirement diffs of the delta specs against the main specs,
-   *   appended in text mode and attached to MODIFIED deltas in JSON mode
+   * - JSON mode: change ID, title and either working spec paths or deltas.
+   * - --diff: compare listed specs with HEAD for a direct proposal. For
+   *   delta workflows, compare MODIFIED requirements with their main specs.
    */
   async show(changeName?: string, options?: { json?: boolean; requirementsOnly?: boolean; deltasOnly?: boolean; diff?: boolean; noInteractive?: boolean; rootOutput?: RootOutput }): Promise<void> {
     await this.preparePresets(options?.json);

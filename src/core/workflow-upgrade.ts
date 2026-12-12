@@ -39,11 +39,11 @@ export async function planWorkflowUpgrade(root: string): Promise<Upgrade | undef
       count++;
     }
     const message = [
-      'Propose can now edit the actual spec in your working copy before you write code.',
-      'Archive will leave that spec alone. Everyone sharing this folder sees the draft immediately.',
-      count ? `Open changes keep their current workflow (${count}).` : '',
-      `If you accept, OpenSpec changes only the schema line in ${FileSystemUtils.toPosixPath(path.relative(root, file))} to ${CURRENT_SPEC_DRIVEN}.`,
-    ].filter(Boolean).join(' ');
+      'Propose can edit openspec/specs/ directly. Archive leaves those edits in place.',
+      'Everyone sharing this folder sees the draft immediately.',
+      count ? `${count} open change${count === 1 ? ' keeps' : 's keep'} the original workflow.` : '',
+      `If you accept, OpenSpec sets schema to ${CURRENT_SPEC_DRIVEN} in ${FileSystemUtils.toPosixPath(path.relative(root, file))}.`,
+    ].filter(Boolean).join('\n');
     return { file, before, after, message };
   } catch {
     // Unreadable work, an ambiguous config or an older unpinned change must

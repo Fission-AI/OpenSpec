@@ -9,4 +9,4 @@
 
 - [x] 2.1 Compare only listed specs on request. Check main, a branch, a worktree and a folder without Git.
 - [x] 2.2 Validate the referenced files and prove Archive preserves them, including when an old change targets the same spec.
-- [ ] 2.3 Explain the change to existing users, exercise the installed instructions and run the cross-platform suite including Windows CI.
+- [x] 2.3 Explain the change to existing users, exercise the installed instructions and run the cross-platform suite including Windows CI.

@@ -499,7 +499,7 @@ The complete [schema.yaml](https://github.com/Fission-AI/OpenSpec/blob/main/sche
 ```yaml
 name: spec-driven
 version: 1
-description: Default OpenSpec workflow - proposal → specs → design → tasks
+description: Review a separate spec delta and merge it at archive
 artifacts:
   - id: proposal
     generates: proposal.md

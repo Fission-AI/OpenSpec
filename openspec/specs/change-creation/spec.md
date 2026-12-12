@@ -82,6 +82,12 @@ The system SHALL record the `created` value in metadata for a newly created chan
 
 New local projects SHALL use direct spec editing by default. Existing projects SHALL keep their workflow until a maintainer chooses to upgrade. Changes SHALL retain the workflow they started with.
 
+#### Scenario: The first change creates a local project
+
+- **WHEN** a developer runs `openspec new change` outside an existing OpenSpec root with no overrides
+- **THEN** the first and subsequent proposals use the same workflow as a fresh local installation
+- **AND** `openspec templates` shows the project templates without a change-local spec template
+
 #### Scenario: Existing project
 
 - **WHEN** a maintainer accepts the upgrade in an interactive update

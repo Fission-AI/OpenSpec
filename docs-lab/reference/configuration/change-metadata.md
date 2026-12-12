@@ -43,7 +43,9 @@ Keys other than `store` and `id` are rejected. No command reads the link today.
 
 ### skip_specs
 
-Declares the change intentionally makes no spec deltas: a pure refactor, tooling, or docs change. With it set, validation accepts zero deltas, and artifacts that would generate spec files count as complete. Setting it while spec files exist under specs/ is a validation error.
+Declares that the change has no local deltas. In [direct proposals](../schemas/spec-driven/index.md#direct-spec-editing), OpenSpec sets this automatically and still validates the working specs listed in `proposal.md`.
+
+In the older workflow, set this for work with no effect on specified behavior. Validation accepts zero deltas and counts skipped spec artifacts as complete. Files under the change folder's `specs/` directory conflict with this marker.
 
 ### retire_capabilities
 
