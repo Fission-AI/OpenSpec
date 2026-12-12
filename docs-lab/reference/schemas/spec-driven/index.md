@@ -168,22 +168,15 @@ The instruction sent to the agent when it drafts this artifact (from [schema.yam
 ````md
 Create specification files that define WHAT the system should do.
 
-A spec is a behavior contract, not an implementation plan.
+Describe what users or downstream systems rely on, including inputs,
+outputs, errors and constraints such as security, privacy, reliability
+and compatibility. Leave implementation choices to design.md and tasks.md.
 
-Good spec content:
-- Observable behavior users or downstream systems rely on
-- Inputs, outputs, and error conditions
-- External constraints (security, privacy, reliability, compatibility)
-- Scenarios that can be tested or explicitly validated
+Name one behavior in the heading. State the rule briefly in plain
+language. A reviewer should be able to tell when it applies and what
+to expect. Use scenarios for concrete examples, including failures.
 
-Avoid in specs:
-- Internal class/function names
-- Library or framework choices
-- Step-by-step implementation details
-- Detailed execution plans (those belong in design.md or tasks.md)
-
-Quick test: if the implementation can change without changing externally
-visible behavior, it likely does not belong in the spec.
+If two behaviors can change independently, give each its own requirement.
 
 Create one spec file per capability listed in the proposal's Capabilities section.
 `<capability-path>` is the spec directory relative to `specs/` (for example,
@@ -208,7 +201,7 @@ rejects a zero-delta change without that marker. If the proposal lists no
 capabilities and `skip_specs` is not set, revisit the proposal first.
 
 Delta operations (use ## headers):
-- **ADDED Requirements**: New capabilities
+- **ADDED Requirements**: New behavior, even in an existing capability
 - **MODIFIED Requirements**: Changed behavior - MUST include full updated content
 - **REMOVED Requirements**: Deprecated features - MUST include **Reason** and **Migration**
 - **RENAMED Requirements**: Name changes only - use FROM:/TO: format
@@ -216,11 +209,7 @@ Delta operations (use ## headers):
 Format requirements:
 - Each requirement: `### Requirement: <name>` followed by description
 - Use SHALL/MUST for normative requirements (avoid should/may)
-- Each scenario: `#### Scenario: <name>` with WHEN/THEN format
-- **CRITICAL**: Scenarios MUST use exactly 4 hashtags (`####`). Using 3 hashtags or bullets will fail silently.
-- Every requirement MUST have at least one scenario.
-- Every scenario MUST have a WHEN/GIVEN step (its trigger) and a THEN step (its outcome). A scenario with only AND lines or plain prose still counts as a scenario, but `openspec validate` flags it as a warning: normal validation still passes, but `openspec validate --strict` fails on it.
-- Keep each requirement's description (the text between `### Requirement:` and its first scenario) to 500 characters or fewer. `openspec validate` flags longer descriptions in ADDED requirements and in the main spec. This is a warning: normal validation still passes, but `openspec validate --strict` fails on it. When writing a new requirement, state one behavior per requirement: move examples and edge cases into scenarios, and split a requirement that covers several behaviors into separate `### Requirement:` blocks, each with its own scenarios. Under MODIFIED, keep the existing requirement block whole; never split, trim or rewrite existing text just to meet the length. Split an existing long requirement only when the user asks for it, in a change made for that purpose: under MODIFIED, keep its header and every scenario and cut its description down to one behavior without changing its meaning, then add each behavior you removed as its own ADDED requirement with its own scenarios.
+- Give each requirement at least one `#### Scenario: <name>` with a WHEN or GIVEN step for the condition and a THEN step for the expected result.
 
 New capabilities only: the delta spec's first section is `## Purpose` -
 one or two sentences (50+ characters, or `openspec validate --strict`
@@ -242,36 +231,39 @@ MODIFIED requirements workflow:
 1. Locate the existing requirement in `<planningHome.root>/openspec/specs/<capability-path>/spec.md` (the same store-aware root as above)
 2. Copy the ENTIRE requirement block (from `### Requirement:` through all scenarios)
 3. Paste under `## MODIFIED Requirements` and edit to reflect new behavior
-4. Ensure header text matches exactly (whitespace-insensitive)
+4. Keep the original heading and all scenarios
 
-Common pitfall: Using MODIFIED with partial content loses detail at archive time.
-If adding new concerns without changing existing behavior, use ADDED instead.
+Only split an existing requirement if the user asks. Put each behavior
+you move under ADDED with its own scenarios.
 
-Example (a new capability, so its first section is `## Purpose`):
+Example (new capability):
 ```
 # Spec Delta
 
 ## Purpose
 
-Lets users take their data out of the product in a portable format.
+Helps staff find the orders they need to process next.
 
 ## ADDED Requirements
 
-### Requirement: User can export data
-The system SHALL allow users to export their data in CSV format.
+### Requirement: Filter orders by status
+When a user selects a status, the order list SHALL show only orders with that status.
 
-#### Scenario: Successful export
-- **WHEN** user clicks "Export" button
-- **THEN** system downloads a CSV file with all user data
+#### Scenario: Mixed statuses
+- **WHEN** a user selects "Paid" with one paid and one unpaid order
+- **THEN** only the paid order appears
 
-## REMOVED Requirements
+#### Scenario: No matches
+- **WHEN** a user selects "Paid" and all orders are unpaid
+- **THEN** the list is empty
 
-### Requirement: Legacy export
-**Reason**: Replaced by new export system
-**Migration**: Use new export endpoint at /api/v2/export
+### Requirement: Show newest orders first
+The order list SHALL show the most recently placed orders first.
+
+#### Scenario: Orders placed on the same day
+- **WHEN** a user views orders placed at 09:00 and 11:00 today
+- **THEN** the 11:00 order appears first
 ```
-
-Specs should be testable - each scenario is a potential test case.
 ````
 
 ## design.md
