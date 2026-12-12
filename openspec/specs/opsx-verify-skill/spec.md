@@ -260,7 +260,7 @@ The agent SHALL gracefully handle changes with varying artifact completeness.
 - **AND** continue checks supported by the remaining evidence without treating partial coverage as a fully verified check
 
 #### Scenario: Intentional artifact omissions
-- **WHEN** a check has no supporting artifacts because the schema omits task tracking or optional artifacts, or the change declares `skip_specs: true`
+- **WHEN** a check has no supporting artifacts because the schema omits task tracking or optional artifacts, or the change skips deltas and has no working specs
 - **THEN** report the corresponding checks as not applicable and explain why
 - **AND** exclude not-applicable checks from skipped-check counts and readiness assessment
 - **AND** do not require or create optional or intentionally skipped artifacts to obtain a passing report

@@ -77,6 +77,12 @@ For a change that edits specs directly, Propose SHALL update the affected rules 
 - **THEN** Propose uses the selected OpenSpec root without prompting for a branch or changing Git state
 - **AND** it identifies a separate shared spec location before editing there
 
+#### Scenario: A working copy with other edits
+
+- **WHEN** a developer proposes a change with an unrelated edit already in the spec
+- **THEN** the author describes the edits made during Propose separately from the earlier edit
+- **AND** the author leaves the earlier edit and any staged changes intact
+
 #### Scenario: An idea for later
 
 - **WHEN** the user only wants to explore or save an idea
