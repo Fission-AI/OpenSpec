@@ -236,6 +236,8 @@ The plan includes `globalSkills` when an update could change skills on this mach
 - `possible` means the write depends on a choice in the terminal, such as switching to global skills or approving a replacement.
 - `blocked` means `--force` skips a required confirmation. Run without it in a terminal.
 
+When `globalSkills.toolSelectionPending` is `true`, the preview covers only the shared folder. Setup checks each tool's folder after you choose your tools. It asks before replacing or deleting files that may contain edits.
+
 Each entry in `globalSkills.changes` gives the `path`, `action` and `edit` status. A `clean` file is new or matches a known installation. An `edited` file differs from the recorded release. When OpenSpec can't verify the original, it reports `unknown` and protects the file like an edit.
 
 **Errors**

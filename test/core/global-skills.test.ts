@@ -437,6 +437,28 @@ describe('skills installed for this machine', { timeout: 60_000 }, () => {
       expect(existsSync(path.join(link, 'SKILL.md'))).toBe(true);
     });
 
+    it('marks setup previews as incomplete until tool selection and checks the chosen folder', async () => {
+      const dir = await project('team');
+      await fs.mkdir(path.join(dir, 'openspec'));
+      const note = path.join(home, '.claude/skills/openspec-propose/notes.md');
+      await fs.mkdir(path.dirname(note), { recursive: true });
+      await fs.writeFile(note, 'personal notes');
+
+      const plan = JSON.parse((await cli(dir, 'update', '--dry-run', '--json')).stdout);
+      expect(plan).toMatchObject({
+        asks: true, failures: [], globalSkills: { write: 'possible', toolSelectionPending: true },
+      });
+      expect((await cli(dir, 'update', '--dry-run')).stdout).toContain('Only shared files are shown');
+      expect(await globalSkills()).toEqual([]);
+
+      const refused = await cli(dir, 'init', '--scope', 'global', '--tools', 'claude');
+      expect(refused.exitCode).toBe(1);
+      expect(refused.stderr).toContain('~/.claude/skills/openspec-propose/notes.md (unknown)');
+      expect(await globalSkills()).toEqual([]);
+      expect((await cli(dir, 'init', '--scope', 'global', '--tools', 'codex')).exitCode).toBe(0);
+      expect(readFileSync(note, 'utf8')).toBe('personal notes');
+    });
+
     it('changes nothing for a machine without the global skills', async () => {
       const dir = await project('app');
       await cli(dir, 'init', '--scope', 'project', '--tools', 'claude');
@@ -596,6 +618,7 @@ describe('skills installed for this machine', { timeout: 60_000 }, () => {
       const plan = JSON.parse((await cli(team, 'update', '--dry-run', '--json')).stdout);
       expect(plan.asks).toBe(true);
       expect(plan.globalSkills.write).toBe('possible');
+      expect(plan.globalSkills.toolSelectionPending).toBeUndefined();
       expect(plan.globalSkills.changes).toContainEqual({
         path: '~/.agents/skills/openspec-propose/SKILL.md', action: 'update', edit: 'edited',
       });

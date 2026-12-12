@@ -289,7 +289,7 @@ export class UpdateCommand {
     if (keepsOwnSkills || !this.hasGlobalSkills) {
       await this.updateProject(projectPath);
       if (this.dryRun && !this.force && (offersSwitch || offersSetup)) {
-        await this.refreshGlobalSkills(resolvedProjectPath, true);
+        await this.refreshGlobalSkills(resolvedProjectPath, offersSetup ? 'setup' : 'switch');
       }
       // Skills in one tool's home folder alone can be what a release before 2.2 left there, not an install to point at.
       if (keepsOwnSkills && globalSkills.agents.includes('universal') && !this.dryRun) await this.mentionStaleGlobalSkills();
@@ -352,11 +352,13 @@ export class UpdateCommand {
   }
 
   /** A scope choice can lead to init instead of the default project update. */
-  private async refreshGlobalSkills(planRoot: string, optional = false): Promise<void> {
+  private async refreshGlobalSkills(planRoot: string, preview?: 'switch' | 'setup'): Promise<void> {
     const { describeRemovedSkills, describeSkillsError, installGlobalSkills, supportsGlobalSkills } =
       await import('./global-skills.js');
     try {
-      const toolIds = optional ? getConfiguredToolsForProfileSync(planRoot) : undefined;
+      // A switch carries the project's tools over. First-time setup lets
+      // the user choose tools later, so only the shared folder is known.
+      const toolIds = preview === 'switch' ? getConfiguredToolsForProfileSync(planRoot) : undefined;
       if (toolIds?.some(id => !supportsGlobalSkills(id))) return;
       // A switch uses the original project, before any planned local updates.
       const migration = toolIds?.length ? computeProfileMigration(planRoot, getAvailableTools(planRoot)) : null;
@@ -370,9 +372,10 @@ export class UpdateCommand {
       if (this.dryRun) {
         if (result.unchanged) return;
         const protectedFiles = result.changes.some(file => file.edit !== 'clean');
-        const write = protectedFiles && this.force ? 'blocked' : optional || protectedFiles ? 'possible' : 'definite';
+        const write = protectedFiles && this.force ? 'blocked' : preview || protectedFiles ? 'possible' : 'definite';
         this.globalPlan = { write, changes: result.changes };
-        if (optional) return;
+        if (preview === 'setup') this.globalPlan.toolSelectionPending = true;
+        if (preview) return;
         const recorder = this.recorder ??= new UpdatePlanRecorder(planRoot);
         if (protectedFiles) this.shouldPrompt();
         if (write === 'blocked') recorder.addFailure('global-skills', 'Run without --force to review global skill edits.');

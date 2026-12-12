@@ -57,6 +57,8 @@ export interface UpdatePlan {
   /** Machine-wide writes are separate from the non-interactive project plan. */
   globalSkills?: {
     write: 'definite' | 'possible' | 'blocked';
+    /** Setup hasn't selected tools yet, so changes cover only the shared folder. */
+    toolSelectionPending?: true;
     changes: GlobalSkillChange[];
   };
   /**
@@ -546,6 +548,9 @@ export function formatUpdatePlan(plan: UpdatePlan): string {
   }
   if (plan.globalSkills) {
     lines.push('', `Global skills (${plan.globalSkills.write}):`);
+    if (plan.globalSkills.toolSelectionPending) {
+      lines.push('Only shared files are shown. Setup checks tool folders for edits after you choose your tools.');
+    }
     for (const { action, path, edit } of plan.globalSkills.changes) {
       lines.push(`  ${action.padEnd(6)}  ${path}${edit === 'clean' ? '' : ' (' + edit + ')'}`);
     }
