@@ -1,5 +1,17 @@
 # @fission-ai/openspec
 
+## 2.4.1
+
+### Patch Changes
+
+- [#2414](https://github.com/Fission-AI/OpenSpec/pull/2414) [`d9dd5d3`](https://github.com/Fission-AI/OpenSpec/commit/d9dd5d399f8876c758abdd1a28fa9564e87e05ce) Thanks [@TabishB](https://github.com/TabishB)! - The OpenSpec skill now guides agents editing `openspec/config.yaml` to separate shared constraints from rules for one artifact and guidance for apply or archive.
+
+- [#2418](https://github.com/Fission-AI/OpenSpec/pull/2418) [`2f2ca62`](https://github.com/Fission-AI/OpenSpec/commit/2f2ca621dcf4dbfe90fe1009ec69d213df99d4a0) Thanks [@TabishB](https://github.com/TabishB)! - Ask before `init` or `update` discards global skill edits unless you pass `--force`. Dry runs now report potential global skill changes separately.
+
+- [#2413](https://github.com/Fission-AI/OpenSpec/pull/2413) [`f3909b9`](https://github.com/Fission-AI/OpenSpec/commit/f3909b98bcf33c2c67ea7eb8d99287119ed89c43) Thanks [@TabishB](https://github.com/TabishB)! - `openspec init --scope project` now saves the choice in the project config so `openspec update` won't ask again. Existing projects skip the welcome screen and go straight to tool selection.
+
+- [#2417](https://github.com/Fission-AI/OpenSpec/pull/2417) [`01ceb8f`](https://github.com/Fission-AI/OpenSpec/commit/01ceb8fe3a7455f9acd951c14f7b4e75f3b61ca4) Thanks [@TabishB](https://github.com/TabishB)! - `openspec config path`, `config list`, and `config get` now start faster.
+
 ## 2.4.0
 
 ### Minor Changes
