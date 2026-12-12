@@ -4,17 +4,13 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
 // #2234: a pull request that changes documentation only skips the CLI tests
-// and binaries, and the `docs` job in ci.yml runs just the tests that read
-// the docs. These checks keep that shortcut honest.
+// and binaries (scripts/ci/classify-changes.mjs decides), and the `docs` job
+// in ci.yml runs just the tests that read the docs. These checks keep that
+// shortcut honest.
 const projectRoot = process.cwd();
 
 function readWorkflow(name: string): Record<string, any> {
   return parse(fs.readFileSync(path.join(projectRoot, '.github/workflows', name), 'utf8'));
-}
-
-function docsOnlyPatterns(workflow: Record<string, any>): string[] {
-  const step = workflow.jobs.changes.steps.find((s: any) => s.id === 'code');
-  return parse(step.with.filters).code;
 }
 
 function listTestFiles(dir: string): string[] {
@@ -27,10 +23,12 @@ function listTestFiles(dir: string): string[] {
 
 describe('documentation-only CI', () => {
   const ci = readWorkflow('ci.yml');
-  const binaries = readWorkflow('binaries.yml');
 
-  it('uses the same documentation paths for the CLI tests and the binaries', () => {
-    expect(docsOnlyPatterns(binaries)).toEqual(docsOnlyPatterns(ci));
+  it('asks the same script in the CLI tests and the binaries', () => {
+    for (const workflow of [ci, readWorkflow('binaries.yml')]) {
+      const step = workflow.jobs.changes.steps.find((s: any) => s.id === 'classify');
+      expect(step.run).toContain('node scripts/ci/classify-changes.mjs');
+    }
   });
 
   it('runs every test that reads the documentation in the docs job', () => {
