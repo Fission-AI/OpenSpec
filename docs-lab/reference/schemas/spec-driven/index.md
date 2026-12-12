@@ -2,7 +2,42 @@
 
 > The default workflow's artifacts: their order, their formats, and the change folder they produce.
 
-`spec-driven` is OpenSpec's built-in default schema. [schema.yaml](../schema-yaml.md) defines the fields it sets.
+Check `schemaName` in `openspec status --change <name> --json` for the workflow of an existing change.
+
+- **`spec-driven@2`** edits the working specs directly. New local projects use this revision.
+- **`spec-driven`** writes [delta specs](#delta-specs-specmd) in the change folder. Existing projects keep this revision until they [switch](../../../start/setup.md#switch-an-existing-project-to-direct-spec-editing).
+
+## Direct spec editing
+
+The [schema](https://github.com/Fission-AI/OpenSpec/blob/main/schemas/spec-driven@2/schema.yaml) declares `workingSpecs: proposal`. This tells the CLI to read the list of affected specs from `proposal.md`.
+
+1. **`proposal.md`** explains the reason under `## Why` and the outcome under `## What Changes`. Propose edits the rules and scenarios in `openspec/specs/<capability-path>/spec.md`. It lists the affected capabilities under `## Specs` and the rollout effects under `## Impact`.
+2. **`design.md`** records technical decisions and risks when the change needs a design.
+3. **`tasks.md`** lists numbered checkboxes with a way to verify each task.
+
+### Listing affected specs
+
+Use one bullet per capability. Put the exact ID from `openspec list --specs` in backticks. Include every path segment.
+
+```md
+## Specs
+
+- `identity/login` Update the expiry rule and deadline example.
+```
+
+For work that leaves behavior unchanged, write `None.` on its own line under `## Specs`.
+
+### Reading working specs
+
+- **`openspec status --change <name> --json`** returns `workingSpecs.root`, `workingSpecs.paths` and `workingSpecs.issues`. Generated files in the change folder remain under `artifactPaths`.
+- **`openspec instructions proposal --change <name> --json`** adds any configured `rules.specs` as `workingSpecs.rules` and lists open deltas in `workingSpecs.pendingDeltas`.
+- **`openspec instructions apply --change <name> --json`** requires the proposal and tasks. It includes the current spec files in `contextFiles.specs` when listed. A missing spec or overlapping delta blocks Apply.
+- **`openspec validate <name>`** checks each listed spec in full. Existing warnings anywhere in those files also count under `--strict`.
+- **`openspec archive <name>`** moves the change folder without writing to the specs. The CLI generates `skip_specs: true` for this workflow because the change has no local deltas. Leave the marker in place.
+
+## Delta workflow
+
+The remaining sections describe the earlier `spec-driven` revision. [schema.yaml](../schema-yaml.md) defines the fields it sets.
 
 ## Artifacts
 

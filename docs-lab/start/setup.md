@@ -27,7 +27,7 @@ OpenSpec Setup Complete
 
 Created: Claude Code
 7 skills in ~/.agents/skills/ for every project on this machine
-Config: openspec/config.yaml (schema: spec-driven)
+Config: openspec/config.yaml (schema: spec-driven@2)
 ```
 
 To keep skills in the repo, run `openspec init --scope project` instead. Here’s an example with Claude Code.
@@ -37,7 +37,7 @@ OpenSpec Setup Complete
 
 Created: Claude Code
 7 skills in .agents/skills/ (also in .claude/skills/)
-Config: openspec/config.yaml (schema: spec-driven)
+Config: openspec/config.yaml (schema: spec-driven@2)
 ```
 
 If your tool runs in an IDE, restart it so it picks up the new skills.
@@ -47,6 +47,17 @@ Re-running init is safe:
 - With skills in the project, tools you already set up print `Refreshed` instead of `Created`.
 - Running init again with a new tool selected adds that tool.
 - The `--tools` flag skips the picker ([CLI reference](../reference/cli.md)).
+
+### Switch an existing project to direct spec editing
+
+New local projects already edit specs during Propose. Existing projects keep their workflow when you upgrade the CLI.
+
+1. **Update the CLI and skills** for everyone who works on the project. Update the CLI in CI too.
+2. **Preview the change** in the project directory with `openspec update --dry-run`.
+3. **Run `openspec update`** in a terminal. Answer yes to “Edit specs during Propose for future changes?” to switch the project. Answer no to keep using deltas.
+4. **Share the updated config** with your team. OpenSpec records `schema: spec-driven@2` in the project config. Open change proposals keep their original workflow.
+
+**No prompt?** OpenSpec offers the switch for projects using the built-in `spec-driven` workflow. It leaves custom workflows, presets and store pointers alone. Finish any older changes without recorded workflows first. Automated updates and `--force` leave the workflow unchanged.
 
 ### Migrate an existing `project.md`
 

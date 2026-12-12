@@ -57,7 +57,7 @@ Invoking a skill by name is always the second case. A project whose `openspec/co
 | [openspec-propose](#openspec-propose) | Create a change proposal with all its planning artifacts in one step | Core |
 | [openspec-apply-change](#openspec-apply-change) | Implement a change proposal's tasks | Core |
 | [openspec-update-change](#openspec-update-change) | Revise a change proposal's plan | Core |
-| [openspec-sync-specs](#openspec-sync-specs) | Merge a change proposal's spec updates into `specs/` | Core |
+| [openspec-sync-specs](#openspec-sync-specs) | Merge an older change proposal's deltas into `specs/` | Core |
 | [openspec-archive-change](#openspec-archive-change) | Move a finished change proposal to the archive | Core |
 | [openspec-new-change](#openspec-new-change) | Start a change proposal as an empty scaffold | Optional |
 | [openspec-continue-change](#openspec-continue-change) | Create the next planning artifact, one at a time | Optional |
@@ -85,7 +85,7 @@ Think through an idea before it becomes a change proposal.
 | Contract | Description |
 |---|---|
 | **Arguments** | A topic: an idea, a problem, a comparison, or the name of an existing change proposal to explore in context. With nothing given it enters explore mode. |
-| **Creates** | Nothing by default. It reads and investigates only. On request it captures insights: a new change proposal under `openspec/changes/<name>/`, or updates to an existing one's proposal, design, specs, or tasks. Never code. |
+| **Creates** | Nothing by default. It reads and investigates only. On request it records decisions in planning documents. Exploring an idea for later leaves working specs alone. Never code. |
 | **Response** | An open conversation with no required output. When thinking crystallizes it summarizes the problem, approach, open questions, and next steps, and offers to capture them. You decide. Implementation never starts here. |
 
 ## openspec-propose
@@ -95,12 +95,12 @@ Create a change proposal and generate all its planning artifacts in one step.
 | Contract | Description |
 |---|---|
 | **Arguments** | A kebab-case name (`add-dark-mode`) or a plain description. Asks if you give neither. |
-| **Creates** | `openspec/changes/<name>/` with every artifact the schema defines, in dependency order (spec-driven: proposal, spec deltas, design, tasks). Never code. |
-| **Response** | The created artifacts, ready for review, and the next step. Stops there; implementation waits for `openspec-apply-change`. |
+| **Creates** | A plan in `openspec/changes/<name>/`. In new local projects it also edits the rules and examples in `openspec/specs/`. The older workflow writes delta specs inside the change folder. Never code. |
+| **Response** | Shows the proposed wording and the files to review. Stops before implementation. |
 
 ## openspec-apply-change
 
-Implement a change proposal's tasks, working through the list until done or blocked.
+Implement a change proposal's tasks. Apply rereads any specs listed in the proposal before editing code.
 
 | Contract | Description |
 |---|---|
@@ -116,12 +116,12 @@ other.
 | Contract | Description |
 |---|---|
 | **Arguments** | A change proposal name, optional, plus the revision you want. With no revision stated it runs a coherence review: artifacts checked against each other for contradictions, gaps, and duplication. |
-| **Creates** | Edits artifact files that already exist. One exception: for an artifact written as a glob, such as `specs/**/*.md`, that already has at least one file, it can add a missing companion file once you confirm the path. For an artifact with no files yet, it shows how to create the next ready one with `openspec instructions`. Never code. |
+| **Creates** | Edits existing planning files, including the referenced working specs. One exception: for an artifact written as a glob, such as `specs/**/*.md`, that already has at least one file, it can add a missing companion file once you confirm the path. For an artifact with no files yet, it shows how to create the next ready one with `openspec instructions`. Never code. |
 | **Response** | Shows each proposed revision and writes it only after you confirm, one artifact at a time. Ends with what was revised and the next step; implementation waits for `openspec-apply-change`. |
 
 ## openspec-sync-specs
 
-Merge a change proposal's spec updates into `specs/` without archiving it.
+Merge an older change proposal's deltas into `specs/` without archiving it. For direct edits the skill reports that the specs are already in place and stops.
 
 | Contract | Description |
 |---|---|
@@ -136,7 +136,7 @@ Move a finished change proposal to the archive.
 | Contract | Description |
 |---|---|
 | **Arguments** | A change proposal name, optional. |
-| **Creates** | Moves the change proposal folder to `openspec/changes/archive/YYYY-MM-DD-<name>/` (no date added if the name already starts with one). With your approval it first syncs outstanding delta specs. When `openspec-sync-specs` is installed, it runs that workflow. Otherwise, it merges the delta specs into the main specs itself. Never code. |
+| **Creates** | Moves the change proposal folder to `openspec/changes/archive/YYYY-MM-DD-<name>/` (no date added if the name already starts with one). Working specs stay unchanged. For older changes it asks before syncing outstanding deltas. When `openspec-sync-specs` is installed, it runs that workflow. Otherwise, it merges the delta specs into the main specs itself. Never code. |
 | **Response** | Warns and asks before archiving with incomplete artifacts or tasks, and asks whether to sync when delta specs exist. Ends with a summary: name, schema, archive location, spec sync status, and any warnings. |
 
 ## openspec-new-change
@@ -156,7 +156,7 @@ Create the next planning artifact in a change proposal, one at a time.
 | Contract | Description |
 |---|---|
 | **Arguments** | A change proposal name, optional. If still ambiguous it asks you to pick from the most recently modified. |
-| **Creates** | The single next ready artifact in the schema's sequence, written into the change proposal folder. One artifact per run, never code. |
+| **Creates** | The single next ready artifact in the schema's sequence, written into the change proposal folder. Creating the proposal also edits the working specs when the workflow calls for it. Never code. |
 | **Response** | The created artifact, progress (N of M complete), and which artifacts that unlocked. When planning is complete it says so; implementation moves to `openspec-apply-change`. |
 
 ## openspec-ff-change
@@ -166,7 +166,7 @@ Create a change proposal and every planning artifact implementation needs, in on
 | Contract | Description |
 |---|---|
 | **Arguments** | A kebab-case name or a plain description. Asks if you give neither. If the named change proposal already exists it suggests continuing it instead. |
-| **Creates** | `openspec/changes/<name>/` and every planning artifact implementation requires, in dependency order (spec-driven: proposal, specs, design, tasks), leaving out only artifacts marked skipped or conditional. Never code. |
+| **Creates** | `openspec/changes/<name>/` and every planning artifact implementation requires, in dependency order. Uses the same spec files as `openspec-propose`. Never code. |
 | **Response** | The change proposal's name and location, each artifact created, and any conditional artifact skipped and why. Stops there; implementation waits for `openspec-apply-change`. |
 
 ## openspec-verify-change
@@ -176,7 +176,7 @@ Check that the implementation matches the change proposal's artifacts.
 | Contract | Description |
 |---|---|
 | **Arguments** | A change proposal name, optional. When ambiguous it asks, listing change proposals that have a tasks artifact. |
-| **Creates** | Nothing. It reads the change proposal's artifacts and the codebase. Verification is report-only. |
+| **Creates** | Nothing. It checks the affected rules and examples against the code and tests. Verification is report-only. |
 | **Response** | A report: a scorecard for Completeness, Correctness, and Coherence, then CRITICAL, WARNING, and SUGGESTION issues with recommendations, and a final archive-readiness assessment. It changes nothing and does not archive. |
 
 ## openspec-bulk-archive-change
@@ -186,7 +186,7 @@ Archive several change proposals at once.
 | Contract | Description |
 |---|---|
 | **Arguments** | None. It lists the active change proposals and asks you to select any number, with an option for all. If none are active it says so and stops. |
-| **Creates** | `openspec/changes/archive/YYYY-MM-DD-<name>/` per archived change proposal (already-dated names keep their prefix). Each one's spec deltas sync first via `openspec-sync-specs`. Never code. |
+| **Creates** | `openspec/changes/archive/YYYY-MM-DD-<name>/` per archived change proposal (already-dated names keep their prefix). Direct proposals leave the specs unchanged. Older proposals can sync deltas first. Never code. |
 | **Response** | A status table per change proposal and one confirmation for the whole batch, then a summary of archived, skipped, and failed, plus spec sync results. When two change proposals touch the same spec it checks the codebase and syncs implemented deltas oldest first. |
 
 ## openspec-onboard
