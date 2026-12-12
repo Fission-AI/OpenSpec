@@ -161,3 +161,13 @@ The `/opsx:update` skill SHALL propose each artifact revision and apply it only 
 
 - **WHEN** the requested revision changes the intent of the change rather than refining it (per the "Update vs. Start Fresh" heuristic)
 - **THEN** the skill recommends starting a new change (`/opsx:new`) instead of mutating the existing proposal into different work
+
+### Requirement: Revise a direct proposal
+
+Update SHALL include the referenced working specs in the planning documents it can revise for a direct proposal.
+
+#### Scenario: Reviewer corrects the proposed rule
+
+- **WHEN** the user confirms a revised expiry time
+- **THEN** Update edits that rule and its examples in place and keeps the proposal consistent
+- **AND** it leaves implementation code untouched

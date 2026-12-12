@@ -9,7 +9,7 @@ Define `openspec validate` behavior for validating changes and specs with action
 Validation output SHALL include specific guidance to fix each error, including expected structure, example headers, and suggested commands to verify fixes.
 
 #### Scenario: No deltas found in change
-- **WHEN** validating a change with zero parsed deltas
+- **WHEN** validating a change that requires deltas but has none
 - **THEN** show error "No deltas found" with guidance:
   - Explain that change specs must include `## ADDED Requirements`, `## MODIFIED Requirements`, `## REMOVED Requirements`, or `## RENAMED Requirements`
   - Remind authors that files must live under `openspec/changes/{id}/specs/<capability-path>/spec.md`
@@ -750,3 +750,18 @@ passed before this requirement existed.
   line endings and one with CRLF
 - **WHEN** `openspec validate --specs` runs on each
 - **THEN** both report the same warning against the same line number
+
+### Requirement: Validate the specs referenced by a direct proposal
+
+The validator SHALL check the listed specs in the selected root and identify each missing or invalid file. A proposal with no behavior change SHALL be able to say so explicitly.
+
+#### Scenario: Nested spec
+
+- **WHEN** the proposal lists `identity/login` on Windows, macOS or Linux
+- **THEN** validation checks `openspec/specs/identity/login/spec.md` using the platform's path conventions
+- **AND** rejects references outside that specs directory
+
+#### Scenario: Two representations
+
+- **WHEN** the change directory also contains a delta file
+- **THEN** validation reports the conflict and directs the author to reconcile the working spec

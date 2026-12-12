@@ -59,7 +59,7 @@ The archive operation SHALL follow a structured process to safely move changes t
 
 #### Scenario: Performing archive
 
-- **WHEN** archiving a change
+- **WHEN** archiving a delta-based change
 - **THEN** execute these steps:
   1. Create archive/ directory if it doesn't exist
   2. Generate target name as `YYYY-MM-DD-[change-name]` using current date, keeping the name as-is when it already starts with a `YYYY-MM-DD-` prefix
@@ -90,7 +90,7 @@ The archive operation SHALL follow a structured process to safely move changes t
 
 ### Requirement: Spec Update Process
 
-After claiming the archive destination, the command SHALL apply delta changes to main specs to reflect the deployed reality, then move the change to its archive destination. It SHALL restore the spec transaction when a mutation or final move fails before a complete archive is secured. Once a verified fallback archive is complete, a staged-source cleanup failure SHALL retain that archive and committed spec state for recovery.
+For a delta-based change, the command SHALL apply its deltas after claiming the archive destination, then move the change to its archive destination. It SHALL restore the spec transaction when a mutation or final move fails before a complete archive is secured. Once a verified fallback archive is complete, a staged-source cleanup failure SHALL retain that archive and committed spec state for recovery.
 
 #### Scenario: Applying delta changes
 
@@ -403,3 +403,22 @@ The archive command SHALL derive the `YYYY-MM-DD` prefix of a new archive target
 **Claim-first transaction**: The destination is claimed before main specs are mutated, spec changes are rollback-protected, and the active change is moved only after the spec transaction succeeds
 **Confirmation for spec updates**: Provides visibility into what will change, prevents accidental overwrites, and ensures users understand the impact before specs are modified
 **--yes flag for automation**: Allows CI/CD pipelines to archive without interactive prompts while maintaining safety by default for manual use
+
+### Requirement: Archive a direct proposal without changing specs
+
+Archive SHALL file a direct proposal and its supporting documents without rewriting any spec.
+
+#### Scenario: A reviewer edited the spec after implementation
+
+- **WHEN** the author archives the change
+- **THEN** the spec retains the reviewer's exact wording
+
+#### Scenario: Unexpected delta files
+
+- **WHEN** a direct proposal also contains files under its local `specs/` directory
+- **THEN** Archive stops before moving the change or updating any spec, even in unattended mode
+
+#### Scenario: An older change overlaps
+
+- **WHEN** an older change would apply a delta to a spec named by an active direct proposal
+- **THEN** Archive identifies the conflict and leaves both changes and the spec in place

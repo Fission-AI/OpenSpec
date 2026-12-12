@@ -95,3 +95,13 @@ The `/opsx:apply` skill and command SHALL take lifecycle actions only from the o
 
 - **WHEN** the skill pauses on a blocker, question, or interruption before implementation finishes
 - **THEN** it does not handle `lifecycle.completed`
+
+### Requirement: Implement the current spec
+
+Apply SHALL reread the specs referenced by a direct proposal before editing code and surface material disagreements with the plan.
+
+#### Scenario: Review changes a deadline
+
+- **WHEN** the reviewer revises the login link expiry to eight minutes
+- **THEN** Apply reads the eight-minute rule from the same file, even in a fresh session
+- **AND** if a referenced spec is missing, Apply pauses and names it

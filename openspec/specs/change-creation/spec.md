@@ -77,3 +77,18 @@ The system SHALL record the `created` value in metadata for a newly created chan
 - **AND** the current instant is `2026-07-14T16:30:00.000Z`
 - **WHEN** the user creates a change
 - **THEN** the new change's `.openspec.yaml` contains `created: 2026-07-15`
+
+### Requirement: Adopt direct spec editing per project
+
+New local projects SHALL use direct spec editing by default. Existing projects SHALL keep their workflow until a maintainer chooses to upgrade. Changes SHALL retain the workflow they started with.
+
+#### Scenario: Existing project
+
+- **WHEN** a maintainer accepts the upgrade in an interactive update
+- **THEN** future changes edit specs directly and open changes keep their recorded workflows
+- **AND** a dry run, a noninteractive update or installing the CLI alone leaves the project choice unchanged
+
+#### Scenario: Custom workflows
+
+- **WHEN** a project uses a custom schema, an override or a preset
+- **THEN** the upgrade leaves that choice intact
