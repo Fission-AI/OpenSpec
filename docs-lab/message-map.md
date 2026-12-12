@@ -16,7 +16,7 @@ maintain.
 | How does someone decide OpenSpec is worth their time? | [Start › Overview](start/overview.md) (emptied 2026-08-21, see row above) | Skeleton |
 | How should a user install the CLI, update it, uninstall it? | [Start › Installation](start/installation.md) | Answered |
 | How can a user hand install and setup to their AI assistant? | [Start › Installation](start/installation.md), the install.md prompt | Answered |
-| How should a user add OpenSpec to their repo? | [Start › Set up your project](start/setup.md) | Answered |
+| How does a user set up OpenSpec and know they can start a change? | [Start › Set up your project](start/setup.md) | Answered |
 | How do the workflows get into a user's tool? | [Start › Set up your project](start/setup.md) | Answered |
 | How do we teach the loop: propose, review, apply, archive? | [Start › Quickstart](start/quickstart.md) | Answered |
 | How should a user run their first change end to end? | [Start › Quickstart](start/quickstart.md) | Answered |
@@ -46,7 +46,7 @@ maintain.
 | How does a user share one OpenSpec setup across projects? | [Customize › Presets](customize/presets.md) | Answered |
 | How should a team run one preset collection across many repos: what goes in it, how to roll it out, and how to change it? | [Guides › Adopting › Presets across repos](guides/presets.md) | Answered |
 | How should a user edit the installed skill prompts? | No owner: `customize/skills.md` is parked (README TODO) until there's a good answer to `openspec update` overwriting edits | Gap |
-| How should a user run OpenSpec across multiple repos? | [Multi-repo › Stores](multi-repo/stores.md); [Start › Set up your project](start/setup.md) routes there from "Pick where OpenSpec lives" | Answered |
+| How should a user run OpenSpec across multiple repos? | [Multi-repo › Stores](multi-repo/stores.md) | Answered |
 | How should a user plan a change that spans repos? | [Multi-repo › Stores](multi-repo/stores.md) | Answered |
 | What does each skill do, and when should a user reach for it? | [Reference › Skills](reference/skills.md) | Answered |
 | Where does a user look up a terminal command? | [Reference › CLI](reference/cli.md) | Answered |
