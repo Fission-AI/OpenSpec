@@ -2174,6 +2174,28 @@ describe('InitCommand - profile and detection features', () => {
     expect(getConsoleOutput()).toContain('Commit openspec/config.yml');
   });
 
+  it('uses the team choice on a fresh checkout and still asks which tools to install', async () => {
+    delete process.env.OPENSPEC_SKILLS_SCOPE;
+    saveGlobalConfig({ featureFlags: {}, skillsScope: 'global' });
+    const config = path.join(testDir, 'openspec', 'config.yml');
+    const before = 'schema: spec-driven\nskillsScope:    project # shared\n';
+    await fs.mkdir(path.dirname(config));
+    await fs.writeFile(config, before);
+    searchableMultiSelectMock.mockResolvedValue(['claude']);
+    const init = new InitCommand();
+    vi.spyOn(init as any, 'canPromptInteractively').mockReturnValue(true);
+
+    await init.execute(testDir);
+
+    expect(showWelcomeScreenMock).not.toHaveBeenCalled();
+    expect(selectMock).not.toHaveBeenCalled();
+    expect(searchableMultiSelectMock).toHaveBeenCalledTimes(1);
+    expect(installGlobalSkillsMock).not.toHaveBeenCalled();
+    expect(await fileExists(path.join(testDir, '.agents', 'skills', 'openspec-propose', 'SKILL.md'))).toBe(true);
+    expect(await fs.readFile(config, 'utf8')).toBe(before);
+    expect(getConsoleOutput()).not.toContain('Commit openspec/');
+  });
+
   it('keeps the previous scope when the tool picker is cancelled', async () => {
     const config = path.join(testDir, 'openspec', 'config.yaml');
     const before = 'schema: spec-driven\nskillsScope: global\n';
