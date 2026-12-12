@@ -180,7 +180,7 @@ describe('UpdateCommand', () => {
     await new InitCommand({ scope: 'project', tools: 'claude,cursor' }).execute(testDir);
     interactiveState.value = true;
     const install = vi.spyOn(globalSkills, 'installGlobalSkills').mockResolvedValue({
-      skills: ['openspec-propose'], removedSkills: [], unchanged: false,
+      skills: ['openspec-propose'], removedSkills: [], unchanged: false, changes: [],
     });
     await updateCommand.execute(testDir);
     expect(selectMock).toHaveBeenCalledWith(expect.objectContaining({
@@ -220,18 +220,47 @@ describe('UpdateCommand', () => {
     interactiveState.value = true;
     selectMock.mockResolvedValue('global');
     const install = vi.spyOn(globalSkills, 'installGlobalSkills').mockResolvedValue({
-      skills: ['openspec-propose'], removedSkills: [], unchanged: false,
+      skills: ['openspec-propose'], removedSkills: [], unchanged: false, changes: [],
     });
     await updateCommand.execute(testDir);
     expect(install).toHaveBeenCalledWith(expect.objectContaining({ toolIds: ['claude'] }));
     expect(await FileSystemUtils.directoryExists(path.join(testDir, '.agents', 'skills'))).toBe(false);
   });
 
+  it.each(['decline', 'cancel', 'approve'])('checks global edits after choosing Switch to global (%s)', async answer => {
+    await new InitCommand({ tools: 'codex' }).execute(testDir);
+    // A project created before the team could save its scope preference.
+    await fs.writeFile(path.join(testDir, 'openspec/config.yaml'), 'schema: spec-driven\n');
+    const local = path.join(testDir, '.agents/skills/openspec-propose/SKILL.md');
+    vi.spyOn(os, 'homedir').mockReturnValue(process.env.HOME!);
+    const shared = path.join(os.homedir(), '.agents/skills/openspec-propose/SKILL.md');
+    await fs.mkdir(path.dirname(shared), { recursive: true });
+    await fs.writeFile(shared, 'my note');
+    const install = vi.spyOn(skillInstaller, 'installReleaseSkills').mockResolvedValue(new Map());
+    interactiveState.value = true;
+    selectMock.mockResolvedValue('global');
+    if (answer === 'cancel') confirmMock.mockRejectedValueOnce(Object.assign(new Error(), { name: 'ExitPromptError' }));
+    else confirmMock.mockResolvedValueOnce(answer === 'approve');
+    if (answer === 'approve') {
+      await updateCommand.execute(testDir);
+      expect(install).toHaveBeenCalledWith(
+        expect.objectContaining({ scope: 'global' }), expect.arrayContaining(['openspec-propose']), expect.any(String)
+      );
+      expect(await FileSystemUtils.fileExists(local)).toBe(false);
+    } else {
+      await expect(updateCommand.execute(testDir)).rejects.toThrow('Global skills were left unchanged');
+      expect(install).not.toHaveBeenCalled();
+      expect(await FileSystemUtils.fileExists(local)).toBe(true);
+      expect(await fs.readFile(shared, 'utf8')).toBe('my note');
+    }
+    expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({ default: false }));
+  });
+
   it('lets a teammate skip local skills or choose tools after pulling the removals', async () => {
     delete process.env.OPENSPEC_SKILLS_SCOPE;
     interactiveState.value = true;
     const install = vi.spyOn(globalSkills, 'installGlobalSkills').mockResolvedValue({
-      skills: ['openspec-propose'], removedSkills: [], unchanged: false,
+      skills: ['openspec-propose'], removedSkills: [], unchanged: false, changes: [],
     });
     confirmMock.mockResolvedValueOnce(false);
     await updateCommand.execute(testDir);

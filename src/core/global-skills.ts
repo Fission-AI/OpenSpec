@@ -6,7 +6,9 @@ import { AI_TOOLS, installerAgent, OPENSPEC_SKILL_NAMES } from './config.js';
 import { getGlobalDataDir } from './global-config.js';
 import { withRouter } from './profiles.js';
 import { getConfiguredTools } from './shared/tool-detection.js';
-import { expectedSkillFiles, installReleaseSkills, removeManagedSkills, type SkillScope } from './skill-installer.js';
+import { expectedSkillFiles, installReleaseSkills, readGlobalSkillLock, removeManagedSkills, type SkillScope } from './skill-installer.js';
+import { globalSkillChanges, type GlobalSkillChange } from './global-skill-changes.js';
+import { isInteractive } from '../utils/interactive.js';
 
 export type { SkillScope };
 export const SKILL_SCOPES: readonly SkillScope[] = ['global', 'project'];
@@ -66,7 +68,32 @@ type GlobalInstallInput = {
   version: string;
   dryRun?: boolean;
   force?: boolean;
+  interactive?: boolean;
 };
+
+async function confirmGlobalChanges(changes: GlobalSkillChange[], interactive?: boolean) {
+  const atRisk = changes.filter(change => change.edit !== 'clean');
+  if (!atRisk.length) return;
+  const warning = [
+    'These global skill files may contain your changes. This affects every project on this machine:',
+    ...atRisk.map(file => `  ${file.action}  ${file.path} (${file.edit})`),
+  ].join('\n');
+  const canAsk = isInteractive({ interactive });
+  if (canAsk) {
+    console.log(warning);
+    const { confirm } = await import('@inquirer/prompts');
+    try {
+      if (await confirm({ message: 'Discard these changes and update the global skills?', default: false })) return;
+    } catch (error) {
+      if (!(error instanceof Error && error.name === 'ExitPromptError')) throw error;
+    }
+  }
+  throw new Error(
+    (canAsk ? '' : warning + '\n') +
+    'Global skills were left unchanged. To keep your edits, move them to a separate skill before retrying.' +
+    (canAsk ? '' : ' To discard them, run again in a terminal without --force or --tools.')
+  );
+}
 
 export async function installGlobalSkills(input: GlobalInstallInput) {
   const refresh = async () => {
@@ -76,24 +103,35 @@ export async function installGlobalSkills(input: GlobalInstallInput) {
     const skills = [...expected.keys()];
     const removedSkills = before.skills.filter(name => !expected.has(name));
     const dirs = globalDirectories();
-    const current = agents.every(agent => skills.every(name => {
-      const dir = dirs.get(agent) ?? dirs.get('universal')!;
-      return [...expected.get(name)!].every(([file, text]) => {
-        try {
-          return readFileSync(path.join(dir, name, file), 'utf8').replaceAll('\r\n', '\n') === text;
-        } catch {
-          return false;
-        }
+    const shared = dirs.get('universal')!;
+    const targetsByDir = new Set(agents.map(agent => dirs.get(agent) ?? shared));
+    // removeSkills also cleans up old copies under universal agents' own folders.
+    const universal = getSupportedAgents().filter(agent => agent.universal && agent.globalSkillsDir);
+    const removalDirs = new Set([...targetsByDir, ...universal.map(agent => agent.globalSkillsDir!)]);
+    const { lock } = await readGlobalSkillLock();
+    const released = expectedSkillFiles(input.version);
+    const changes: GlobalSkillChange[] = [];
+    const install: string[] = [];
+    for (const name of [...skills, ...removedSkills]) {
+      const remove = !expected.has(name);
+      const record = lock.skills[name];
+      const files = globalSkillChanges({
+        name, shared, remove, force: input.force,
+        directories: remove ? removalDirs : targetsByDir,
+        released: released.get(name)!,
+        installedHash: record?.source === 'Fission-AI/OpenSpec' ? record.skillFolderHash : undefined,
       });
-    }));
-    const unchanged = current && !input.force && !removedSkills.length;
+      if (files.length && !remove) install.push(name);
+      changes.push(...files);
+    }
+    const unchanged = !install.length && !removedSkills.length;
     if (!unchanged && !input.dryRun) {
+      await confirmGlobalChanges(changes, input.force ? false : input.interactive);
       const targets = { scope: 'global', agents } as const;
-      const failures = await installReleaseSkills(targets, skills, input.version);
+      const failures = await installReleaseSkills(targets, install, input.version);
       if (failures.size) throw new Error([...failures.values()].map(error => error.message).join('\n'));
       // Drop excluded workflows only after all selected skills are available.
-      const universal = getSupportedAgents().filter(agent => agent.universal && agent.globalSkillsDir).map(agent => agent.id);
-      await removeManagedSkills({ ...targets, agents: [...new Set([...agents, ...universal])] }, removedSkills);
+      await removeManagedSkills({ ...targets, agents: [...new Set([...agents, ...universal.map(agent => agent.id)])] }, removedSkills);
       // The package can fail to remove a tool's copy without reporting it.
       const left = [...new Set(agents.flatMap(agent => {
         const dir = dirs.get(agent) ?? dirs.get('universal')!;
@@ -103,7 +141,7 @@ export async function installGlobalSkills(input: GlobalInstallInput) {
         throw new Error(`Could not remove ${left.join(', ')}. Remove ${left.length === 1 ? 'it' : 'them'} by hand, then run openspec update again.`);
       }
     }
-    return { skills, removedSkills, unchanged };
+    return { skills, removedSkills, unchanged, changes };
   };
   return input.dryRun ? refresh() : withGlobalSkillsLock(refresh);
 }

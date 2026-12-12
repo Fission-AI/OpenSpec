@@ -9,6 +9,7 @@
  */
 
 import path from 'path';
+import type { GlobalSkillChange } from './global-skill-changes.js';
 import * as fs from 'fs';
 import os from 'os';
 import { FileSystemUtils } from '../utils/file-system.js';
@@ -53,6 +54,11 @@ export interface UpdatePlanFailure {
 
 export interface UpdatePlan {
   changes: UpdatePlanChange[];
+  /** Machine-wide writes are separate from the non-interactive project plan. */
+  globalSkills?: {
+    write: 'definite' | 'possible' | 'blocked';
+    changes: GlobalSkillChange[];
+  };
   /**
    * Steps a terminal user would be asked about. `changes` lists them as a
    * non-interactive run makes them. Empty for an ordinary refresh.
@@ -529,13 +535,19 @@ export function formatUpdatePlan(plan: UpdatePlan): string {
   const lines: string[] = [];
   if (plan.changes.length === 0) {
     // The notes below say what else the update does, outside this project's files.
-    const elsewhere = plan.notes.some((note) => note.code === 'global-skills');
+    const elsewhere = plan.globalSkills || plan.notes.some((note) => note.code === 'global-skills');
     lines.push(elsewhere ? 'No file in this folder would change.' : 'No changes: skills are up to date.');
   } else {
     lines.push(`${plan.changes.length} file(s) would change:`);
     const width = Math.max(...plan.changes.map((change) => change.action.length));
     for (const change of plan.changes) {
       lines.push(`  ${change.action.padEnd(width)}  ${change.path}  (${change.tool})`);
+    }
+  }
+  if (plan.globalSkills) {
+    lines.push('', `Global skills (${plan.globalSkills.write}):`);
+    for (const { action, path, edit } of plan.globalSkills.changes) {
+      lines.push(`  ${action.padEnd(6)}  ${path}${edit === 'clean' ? '' : ' (' + edit + ')'}`);
     }
   }
   for (const note of plan.notes) {

@@ -114,7 +114,7 @@ Running init from a subdirectory exits 1 and tells you to run it from the reposi
 | `--copilot-cloud`, `--no-copilot-cloud` | Write, or don't write, the files GitHub's hosted Copilot agent needs. They need the skills in the project. See [GitHub Copilot](supported-tools.md#github-copilot). |
 | `--scope <scope>` | Install skills for this machine (`global`) or commit them with the repo (`project`). |
 
-Without `--scope`, existing repo skills stay in the project. `--scope global` in such a repo installs the skills on your machine and removes the repo copies without asking. For new setups, `--scope` takes precedence over `OPENSPEC_SKILLS_SCOPE`, then the machine’s `skillsScope` setting. The default is global unless a requested tool needs project scope or you request hosted Copilot.
+Without `--scope`, existing repo skills stay in the project. `--scope global` in such a repo installs the skills on your machine before removing the repo copies. If you decline [replacing global edits](#openspec-update), the repo keeps its copies. For new setups, `--scope` takes precedence over `OPENSPEC_SKILLS_SCOPE`, then the machine’s `skillsScope` setting. The default is global unless a requested tool needs project scope or you request hosted Copilot.
 
 **Output**
 
@@ -154,6 +154,14 @@ openspec update --dry-run   # list what an update would change, and change nothi
 ```
 
 Run update in a terminal to switch an existing project to global skills. Enter keeps the project skills. After the maintainer commits the removals, teammates run update in their checkouts to set up their tools. Runs without a terminal keep the current scope.
+
+**Edited global skills**
+
+Both `openspec init --scope global` and `openspec update` list global files that may contain your edits before replacing or deleting them. Press Enter to keep the files and stop the switch. To update only the repo, run `openspec update` and choose **Keep in this project**.
+
+Without a terminal, with `--force`, or with `init --tools`, OpenSpec stops with exit code 1 if it needs your approval. Move your edits to a separate skill before retrying.
+
+**Which skills get updated**
 
 Update refreshes skills to match the version of OpenSpec you're running, including after a downgrade.
 
@@ -219,6 +227,18 @@ openspec update --dry-run
 | `asks` | Whether an interactive update would prompt the user. Always `false` with `--force`. Excludes the CLI upgrade prompt. |
 
 Use `asks` to decide how to run the update. When it is `true`, run the update in a terminal. When it is `false`, a non-interactive update makes the changes the plan lists. Check the exit code first, because a failed dry run also reports `asks: false`.
+
+**`globalSkills`**
+
+The plan includes `globalSkills` when an update could change skills on this machine. Check `globalSkills.write` before counting those files as part of the update.
+
+- `definite` means the update writes the files without asking about them.
+- `possible` means the write depends on a choice in the terminal, such as switching to global skills or approving a replacement.
+- `blocked` means `--force` skips a required confirmation. Run without it in a terminal.
+
+Each entry in `globalSkills.changes` gives the `path`, `action` and `edit` status. A `clean` file is new or matches a known installation. An `edited` file differs from the recorded release. When OpenSpec can't verify the original, it reports `unknown` and protects the file like an edit.
+
+**Errors**
 
 A failure before planning, such as no OpenSpec directory, still prints exactly one JSON document: the empty plan plus a `status` array with `severity`, `code` (`update_error`), and `message`. The exit code is 1.
 
