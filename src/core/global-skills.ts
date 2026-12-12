@@ -68,7 +68,8 @@ type GlobalInstallInput = {
   workflows: readonly string[];
   version: string;
   dryRun?: boolean;
-  force?: boolean;
+  overwriteEdits?: boolean;
+  rewriteCurrent?: boolean;
   interactive?: boolean;
   movesProject?: boolean;
 };
@@ -80,7 +81,7 @@ async function confirmGlobalChanges(changes: GlobalSkillChange[], input: GlobalI
     'These files are shared across projects. They contain edits or could not be verified:',
     ...atRisk.map(file => `  ${file.action}  ${file.path} (${file.edit})`),
   ].join('\n');
-  const canAsk = !input.force && (input.interactive ?? isInteractive());
+  const canAsk = input.interactive ?? isInteractive();
   if (canAsk) {
     console.log(warning);
     const { confirm } = await import('@inquirer/prompts');
@@ -95,7 +96,7 @@ async function confirmGlobalChanges(changes: GlobalSkillChange[], input: GlobalI
     'Global skills were left unchanged. ' +
     (input.movesProject ? 'This project kept its own skills. ' : '') +
     'Save your edits outside the listed skill folders before retrying.' +
-    (canAsk ? '' : ' To approve replacement, run again in a terminal without --force or --tools.')
+    (canAsk ? '' : ' To review the changes, run again in a terminal without --tools. Use --force to discard them.')
   );
 }
 
@@ -124,7 +125,7 @@ export async function installGlobalSkills(input: GlobalInstallInput) {
       const remove = removedSkills.includes(name);
       const record = lock.skills[name];
       const files = globalSkillChanges({
-        name, shared, remove, force: input.force,
+        name, shared, remove, force: input.rewriteCurrent,
         directories: remove ? removalDirs : targetsByDir,
         released: released.get(name)!,
         installedHash: record?.source === 'Fission-AI/OpenSpec' ? record.skillFolderHash : undefined,
@@ -134,7 +135,7 @@ export async function installGlobalSkills(input: GlobalInstallInput) {
     }
     const unchanged = !install.length && !removedSkills.length;
     if (!unchanged && !input.dryRun) {
-      await confirmGlobalChanges(changes, input);
+      if (!input.overwriteEdits) await confirmGlobalChanges(changes, input);
       const targets = { scope: 'global', agents } as const;
       const failures = await installReleaseSkills(targets, install, input.version);
       if (failures.size) throw new Error([...failures.values()].map(error => error.message).join('\n'));

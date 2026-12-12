@@ -143,10 +143,14 @@ The command SHALL use consistent exit codes to indicate different failure modes.
 Init SHALL require explicit approval before replacing or deleting edited or unverified global skill files.
 
 #### Scenario: Global changes need approval
-- **WHEN** a refresh or switch to global skills would replace or delete edited or unverifiable files
+- **WHEN** a refresh or switch to global skills without `--force` would replace or delete edited or unverifiable files
 - **THEN** list the affected paths and ask for approval with No as the default when interactive
-- **AND** treat neither `--force` nor `--tools` as approval and skip the prompt with either flag
+- **AND** skip the prompt with `--tools` without treating tool selection as approval
 - **AND** if the user declines, cancels or cannot be prompted, leave global and project skills unchanged and exit with code 1
+
+#### Scenario: Force approves planned global changes
+- **WHEN** init runs with `--force`, including with `--tools`
+- **THEN** approve the planned global replacements and deletions without prompting or changing the selected scope
 
 ### Requirement: Non-Interactive Mode
 

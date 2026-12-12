@@ -492,7 +492,8 @@ export class InitCommand {
       const result = await installGlobalSkills({
         toolIds: [...new Set([...supported.map(tool => tool.value), ...movedTools])],
         workflows: migration?.workflows ?? this.getActiveWorkflows(),
-        interactive: !this.force && this.canPromptInteractively(),
+        interactive: this.canPromptInteractively(),
+        overwriteEdits: this.force,
         movesProject,
         version: OPENSPEC_VERSION,
       });

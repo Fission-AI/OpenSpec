@@ -276,7 +276,8 @@ The `openspec update` command SHALL refresh Oh My Pi skill files and command fil
 #### Scenario: Unattended update
 - **WHEN** an update runs non-interactively or with `--force`
 - **THEN** keep a project's own skills in the project without offering a switch
-- **AND** if a direct global refresh needs approval, list the affected paths, leave global skills unchanged and exit with code 1
+- **AND** without `--force`, if a direct global refresh needs approval, list the affected paths, leave global skills unchanged and exit with code 1
+- **AND** with `--force`, approve the global replacements and deletions without prompting, including edited and unverifiable files
 
 #### Scenario: Switch requires replacements
 - **WHEN** the user chooses to switch to global skills
@@ -290,8 +291,8 @@ The `openspec update` command SHALL refresh Oh My Pi skill files and command fil
 #### Scenario: Global changes are known
 - **WHEN** the update could change global skills
 - **THEN** include `globalSkills.changes` with each affected `path`, `action` and `edit` status (`clean`, `edited` or `unknown`)
-- **AND** set `globalSkills.write` to `definite` for an automatic refresh, `possible` when a choice is required, or `blocked` when `--force` prevents required approval
-- **AND** report a blocked refresh in `failures` with `asks: false`
+- **AND** set `globalSkills.write` to `definite` for an automatic refresh or `possible` when a choice is required
+- **AND** with `--force`, report a direct global refresh as `definite` with `asks: false` and preserve each file's edit status
 
 #### Scenario: Setup awaits tool selection
 - **WHEN** a preview includes global writes for first-time setup before tools are selected

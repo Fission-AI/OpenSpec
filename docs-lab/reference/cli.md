@@ -106,9 +106,9 @@ Running init from a subdirectory exits 1 and tells you to run it from the reposi
 
 | Flag | Effect |
 |---|---|
-| `--tools <tools>` | Comma-separated [tool ids](supported-tools.md), `all`, or `none`. Skips prompts. If replacing global edits requires approval, init exits 1. |
+| `--tools <tools>` | Comma-separated [tool ids](supported-tools.md), `all`, or `none`. Skips prompts. Without `--force`, init exits 1 if it would discard global skill edits. |
 | `--language <language>` | Add a language instruction to a new project config. Rejected when the repo's `store:` line points to an external store. |
-| `--force` | Remove files from older OpenSpec layouts without asking. Interactive runs otherwise confirm the cleanup first. |
+| `--force` | Clean up legacy files and discard affected global skill edits without asking. |
 | `--profile <profile>` | Override the global config profile for this run: `core` (the standard workflow set) or `custom` (the workflows saved in global config). |
 | `--no-animation` | Show a static welcome screen instead of the animated one. |
 | `--copilot-cloud`, `--no-copilot-cloud` | Write, or don't write, the files GitHub's hosted Copilot agent needs. They need the skills in the project. See [GitHub Copilot](supported-tools.md#github-copilot). |
@@ -188,7 +188,7 @@ If your project has its own skills and you haven't saved a preference, `openspec
 
 OpenSpec asks before replacing or deleting global skill files you've edited or files it can't verify.
 
-Declining keeps both your global and project skills unchanged. Neither `--force` nor automated runs bypass this protection.
+Declining keeps both your global and project skills unchanged. Use `--force` to discard those edits without asking, including in scripts.
 
 **Arguments**
 
@@ -200,7 +200,7 @@ Declining keeps both your global and project skills unchanged. Neither `--force`
 
 | Flag | Effect |
 |---|---|
-| `--force` | Rewrite skills even when they're up to date. Does not bypass global skill edit protection. |
+| `--force` | Rewrite skills even when they're up to date. Discards affected global edits without switching scope. |
 | `--dry-run` | Show what would change without writing files or asking questions. Skips the CLI upgrade check. |
 | `--json` | Print the dry-run result as JSON. Requires `--dry-run`. |
 
@@ -248,7 +248,7 @@ The preview also shows global skills that could change if you choose to switch. 
 | `failures[]` | `{ tool, error }` for each problem OpenSpec can detect before writing. Other tools are still planned. |
 | `asks` | Whether an interactive update would prompt the user. Always `false` with `--force`. Excludes the CLI upgrade prompt. |
 
-Check the exit code and `failures` first. A forced update can report `asks: false` and still block global changes.
+Check the exit code and `failures` even when `asks` is `false`.
 
 **Global skill changes**
 
@@ -271,7 +271,7 @@ This part of the plan shows an update that could replace an edited global skill.
 
 | Field in `globalSkills` | What it holds |
 |---|---|
-| `write` | Whether the global changes happen automatically, require a choice, or are blocked. |
+| `write` | Whether the global changes happen automatically or require a choice. |
 | `changes[]` | Each affected file's `path`, `action` and `edit` status. |
 | `toolSelectionPending` | `true` when you haven't selected your tools yet. Only shared skill files are shown. |
 
@@ -279,7 +279,6 @@ This part of the plan shows an update that could replace an edited global skill.
 |---|---|
 | `definite` | OpenSpec plans to make these changes automatically. |
 | `possible` | The changes depend on your answer to a prompt. |
-| `blocked` | Approval is required, but `--force` prevents prompting. |
 
 | `edit` | Meaning |
 |---|---|
@@ -287,7 +286,7 @@ This part of the plan shows an update that could replace an edited global skill.
 | `edited` | The file differs from the known installed version. |
 | `unknown` | OpenSpec cannot verify whether the file has been edited. |
 
-Both `edited` and `unknown` require approval before replacement or deletion.
+With `--force`, both `edited` and `unknown` files can appear in a `definite` update.
 
 **Errors**
 

@@ -56,7 +56,7 @@ export interface UpdatePlan {
   changes: UpdatePlanChange[];
   /** Machine-wide writes are separate from the non-interactive project plan. */
   globalSkills?: {
-    write: 'definite' | 'possible' | 'blocked';
+    write: 'definite' | 'possible';
     /** Setup hasn't selected tools yet, so changes cover only the shared folder. */
     toolSelectionPending?: true;
     changes: GlobalSkillChange[];

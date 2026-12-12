@@ -367,24 +367,24 @@ export class UpdateCommand {
         movesProject: preview === 'switch',
         workflows: migration?.workflows ?? this.globalWorkflows(),
         version: OPENSPEC_VERSION,
-        force: this.force,
+        overwriteEdits: this.force,
+        rewriteCurrent: this.force,
         dryRun: this.dryRun,
       });
       if (this.dryRun) {
         if (result.unchanged) return;
-        const protectedFiles = result.changes.some(file => file.edit !== 'clean');
-        const write = protectedFiles && this.force ? 'blocked' : preview || protectedFiles ? 'possible' : 'definite';
+        const needsApproval = !this.force && result.changes.some(file => file.edit !== 'clean');
+        const write = preview || needsApproval ? 'possible' : 'definite';
         this.globalPlan = { write, changes: result.changes };
         if (preview === 'setup') this.globalPlan.toolSelectionPending = true;
         if (preview) return;
         const recorder = this.recorder ??= new UpdatePlanRecorder(planRoot);
-        if (protectedFiles) this.shouldPrompt();
-        if (write === 'blocked') recorder.addFailure('global-skills', 'Run without --force to review global skill edits.');
-        recorder.addNote('global-skills', protectedFiles
+        if (needsApproval) this.shouldPrompt();
+        recorder.addNote('global-skills', needsApproval
           ? 'These global changes need your approval in a terminal:'
           : 'Update will refresh these global skills:');
         const removed = describeRemovedSkills(result.removedSkills, false);
-        if (removed && !protectedFiles) recorder.addNote('removed-skills', removed);
+        if (removed && !needsApproval) recorder.addNote('removed-skills', removed);
         return;
       }
       const count = result.skills.length;

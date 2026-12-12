@@ -20,7 +20,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
       },
       {
         name: 'force',
-        description: 'Auto-cleanup legacy files without prompting',
+        description: 'Clean up legacy files and discard affected global skill edits without prompting',
       },
       {
         name: 'profile',
@@ -57,7 +57,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
     flags: [
       {
         name: 'force',
-        description: 'Force update even when tools are up to date',
+        description: 'Rewrite current skills and discard affected global skill edits without prompting',
       },
       {
         name: 'dry-run',

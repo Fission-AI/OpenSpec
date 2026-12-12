@@ -2,4 +2,4 @@
 "@fission-ai/openspec": patch
 ---
 
-Prevent `init` and `update` from replacing or deleting edited global skills without approval. Dry runs now report potential global skill changes separately.
+Ask before `init` or `update` discards global skill edits unless you pass `--force`. Dry runs now report potential global skill changes separately.
