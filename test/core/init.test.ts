@@ -2195,7 +2195,7 @@ describe('InitCommand - profile and detection features', () => {
     await new InitCommand({ scope: 'project', tools: 'claude' }).execute(testDir);
 
     expect(await fs.readFile(config, 'utf8')).toBe('- not a mapping\n');
-    expect(getConsoleOutput()).toContain('Could not save this choice in openspec/config.yml');
+    expect(getConsoleOutput()).toContain('Could not save the skills location in openspec/config.yml');
     expect(getConsoleOutput()).toContain('YAML mapping');
     expect(getConsoleOutput()).toContain('skillsScope: project');
   });

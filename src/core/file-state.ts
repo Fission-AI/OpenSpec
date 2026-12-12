@@ -108,7 +108,8 @@ async function sleep(milliseconds: number): Promise<void> {
 
 export async function writeFileAtomically(
   filePath: string,
-  content: string
+  content: string,
+  mode?: number
 ): Promise<void> {
   const dirPath = path.dirname(filePath);
   await FileSystemUtils.createDirectory(dirPath);
@@ -122,6 +123,9 @@ export async function writeFileAtomically(
       encoding: 'utf-8',
       mode: PRIVATE_FILE_MODE,
     });
+    // Keep the temporary file private until complete. An explicit chmod
+    // preserves shared project permissions even under a stricter umask.
+    if (mode !== undefined) await fs.chmod(tempPath, mode);
     await fs.rename(tempPath, filePath);
   } catch (error) {
     await fs.rm(tempPath, { force: true }).catch(() => undefined);

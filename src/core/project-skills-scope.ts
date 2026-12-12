@@ -5,12 +5,26 @@
  * who pulls it is not asked again.
  */
 
+import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { type Document, isAlias, isMap, isNode, isScalar, parseDocument } from 'yaml';
 import { FileSystemUtils } from '../utils/file-system.js';
+import { writeFileAtomically } from './file-state.js';
 import { readProjectConfig, resolveConfigFilePath } from './project-config.js';
 
 const KEY = 'skillsScope';
+
+async function replaceConfig(projectPath: string, configPath: string, content: string): Promise<string> {
+  // Replace the file behind an in-project symlink and name that file in the commit hint.
+  const root = await fs.realpath(projectPath);
+  const target = await fs.realpath(configPath);
+  FileSystemUtils.assertProjectArtifactPath(root, target);
+  // Rename alone would allow replacing a read-only file in a writable directory.
+  if (!(await FileSystemUtils.canWriteFile(target))) throw new Error('The config is not writable.');
+  const { mode } = await fs.stat(target);
+  await writeFileAtomically(target, content, mode & 0o777);
+  return path.join(projectPath, path.relative(root, target));
+}
 
 /** Whether the project recorded that its skills stay in the repository. */
 export function keepsProjectSkills(projectPath: string): boolean {
@@ -25,7 +39,7 @@ export async function rememberProjectSkills(projectPath: string): Promise<string
   const configPath = resolveConfigFilePath(projectPath);
   if (!configPath) {
     const file = FileSystemUtils.resolveProjectArtifactPath(projectPath, 'openspec/config.yaml');
-    await FileSystemUtils.writeFile(file, `schema: spec-driven\n${KEY}: project\n`);
+    await writeFileAtomically(file, `schema: spec-driven\n${KEY}: project\n`, 0o666 & ~process.umask());
     return file;
   }
   FileSystemUtils.assertProjectArtifactPath(projectPath, configPath);
@@ -41,8 +55,7 @@ export async function rememberProjectSkills(projectPath: string): Promise<string
     throw new Error('The skillsScope setting uses a YAML anchor or alias. Separate it from any linked settings first.');
   }
   doc.set(KEY, 'project');
-  await FileSystemUtils.writeFile(configPath, doc.toString());
-  return configPath;
+  return replaceConfig(projectPath, configPath, doc.toString());
 }
 
 /** A failed config edit should not undo a successful install or stop an update. */
@@ -51,13 +64,14 @@ export async function rememberProjectSkillsAndReport(projectPath: string): Promi
     const saved = await rememberProjectSkills(projectPath);
     if (!saved) return;
     const file = FileSystemUtils.toPosixPath(path.relative(projectPath, saved));
-    console.log(`Commit ${file} to keep this choice for the team.`);
+    console.log(`Saved "skillsScope: project". Commit ${file} to share this choice with your team.`);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     const config = resolveConfigFilePath(projectPath);
     const file = config ? FileSystemUtils.toPosixPath(path.relative(projectPath, config)) : 'openspec/config.yaml';
     console.log(
-      `Could not save this choice in ${file}. ${reason}\nSet "skillsScope: project" by hand to stop being asked.`
+      `Could not save the skills location in ${file}. ${reason}\n` +
+      'Update may ask again. To keep skills in this repo, set "skillsScope: project" by hand.'
     );
   }
 }
@@ -74,5 +88,5 @@ export async function forgetProjectSkills(projectPath: string): Promise<void> {
   const parsed = parseDocument(await FileSystemUtils.readFile(configPath));
   if (parsed.errors.length > 0 || !isMap(parsed.contents) || !parsed.has(KEY)) return;
   parsed.delete(KEY);
-  await FileSystemUtils.writeFile(configPath, parsed.toString());
+  await replaceConfig(projectPath, configPath, parsed.toString());
 }

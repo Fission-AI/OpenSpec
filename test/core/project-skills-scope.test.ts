@@ -8,7 +8,6 @@ import {
   rememberProjectSkills,
   rememberProjectSkillsAndReport,
 } from '../../src/core/project-skills-scope.js';
-import { FileSystemUtils } from '../../src/utils/file-system.js';
 
 describe("a project's choice to keep its skills in the repository", () => {
   let dir: string;
@@ -43,14 +42,14 @@ describe("a project's choice to keep its skills in the repository", () => {
 
   it('is recorded once, however often it is made', async () => {
     await fs.writeFile(config(), 'schema: spec-driven\n');
-    const write = vi.spyOn(FileSystemUtils, 'writeFile');
+    const write = vi.spyOn(fs, 'writeFile');
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     await rememberProjectSkillsAndReport(dir);
     await rememberProjectSkillsAndReport(dir);
 
     expect(write).toHaveBeenCalledTimes(1);
     expect(log).toHaveBeenCalledTimes(1);
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('Commit openspec/config.yaml'));
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('Saved "skillsScope: project". Commit openspec/config.yaml'));
     expect(await fs.readFile(config(), 'utf8')).toBe('schema: spec-driven\nskillsScope: project\n');
   });
 
@@ -80,16 +79,60 @@ describe("a project's choice to keep its skills in the repository", () => {
     expect(log).not.toHaveBeenCalled();
   });
 
-  it('reports a write failure and the manual fix without failing setup', async () => {
-    const before = 'schema: spec-driven\nskillsScope: global\n';
+  it('preserves the entire config and reports the manual fix after a partial write', async () => {
+    const before = '# team settings\nschema: spec-driven\ncontext: Keep this\nskillsScope: global\n';
     await fs.writeFile(config(), before);
-    vi.spyOn(FileSystemUtils, 'writeFile').mockRejectedValue(new Error('permission denied'));
+    const write = fs.writeFile;
+    vi.spyOn(fs, 'writeFile').mockImplementationOnce(async (file, data, options) => {
+      await write(file, String(data).slice(0, 12), options);
+      throw new Error('ENOSPC: no space left on device');
+    });
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
 
     await rememberProjectSkillsAndReport(dir);
 
     expect(await fs.readFile(config(), 'utf8')).toBe(before);
-    expect(log).toHaveBeenCalledWith(expect.stringMatching(/permission denied[\s\S]*skillsScope: project/));
+    expect(await fs.readdir(path.dirname(config()))).toEqual(['config.yaml']);
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/openspec\/config.yaml.*ENOSPC[\s\S]*skillsScope: project/));
+  });
+
+  it('cleans up the temporary file if replacing the config fails', async () => {
+    const before = 'schema: spec-driven\n';
+    await fs.writeFile(config(), before);
+    vi.spyOn(fs, 'rename').mockRejectedValueOnce(new Error('file busy'));
+
+    await expect(rememberProjectSkills(dir)).rejects.toThrow('file busy');
+
+    expect(await fs.readFile(config(), 'utf8')).toBe(before);
+    expect(await fs.readdir(path.dirname(config()))).toEqual(['config.yaml']);
+  });
+
+  it.skipIf(process.platform === 'win32')('preserves shared permissions and respects a read-only config', async () => {
+    await fs.writeFile(config(), 'schema: spec-driven\n');
+    await fs.chmod(config(), 0o664);
+    await rememberProjectSkills(dir);
+    expect((await fs.stat(config())).mode & 0o777).toBe(0o664);
+
+    await forgetProjectSkills(dir);
+    await fs.chmod(config(), 0o444);
+    await expect(rememberProjectSkills(dir)).rejects.toThrow(/not writable/);
+    expect(await fs.readFile(config(), 'utf8')).toBe('schema: spec-driven\n');
+  });
+
+  it.skipIf(process.platform === 'win32')('updates an in-project symlink target and refuses an external one', async () => {
+    const target = path.join(dir, 'team.yaml');
+    await fs.writeFile(target, 'schema: spec-driven\n');
+    await fs.symlink(target, config());
+    expect(await rememberProjectSkills(dir)).toBe(target);
+    expect(await fs.readlink(config())).toBe(target);
+    expect(await fs.readFile(target, 'utf8')).toContain('skillsScope: project');
+
+    const other = path.join(dir, 'other');
+    await fs.mkdir(path.join(other, 'openspec'), { recursive: true });
+    const link = path.join(other, 'openspec', 'config.yaml');
+    await fs.symlink(target, link);
+    await expect(rememberProjectSkills(other)).rejects.toThrow(/outside the allowed directory/);
+    expect(await fs.readlink(link)).toBe(target);
   });
 
   it('creates the config when the project has none', async () => {
