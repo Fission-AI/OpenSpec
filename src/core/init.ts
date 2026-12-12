@@ -514,7 +514,7 @@ export class InitCommand {
       }
       await this.removeProjectSkills(projectPath);
       console.log(
-        'Commit the removed files. After pulling that commit, each teammate runs openspec update in a terminal and ' +
+        'Commit the removed files and any config changes. After pulling that commit, each teammate runs openspec update in a terminal and ' +
           'answers Yes to set up their tools, or runs openspec init --tools <ids> in a script.'
       );
     }
@@ -565,6 +565,9 @@ export class InitCommand {
       );
     }
     if (options.checkOnly) return;
+    // A locked config can fail at rename even if it passed a permission check.
+    // Clear the preference before removing any project skills or commands.
+    await forgetProjectSkills(projectPath);
     const paths = new Set(commands.flatMap(files => files.generated.map(file => file.cmdPath)));
     for (const file of paths) {
       await realFileOps.removeFile(FileSystemUtils.resolveProjectArtifactPath(projectPath, file), 'openspec');
@@ -572,8 +575,6 @@ export class InitCommand {
     await pruneEmptyParents(projectPath, [...paths].map(FileSystemUtils.toPosixPath));
     const cleanup = await installSharedSkills({ ...input, ops: realFileOps, writesToDisk: true });
     for (const error of cleanup.toolFailures.values()) throw error;
-    // The skills are gone from the repo, so a saved "keep them here" no longer holds.
-    await forgetProjectSkills(projectPath).catch(() => {});
     console.log(chalk.dim("Removed this project's own OpenSpec skills"));
   }
 

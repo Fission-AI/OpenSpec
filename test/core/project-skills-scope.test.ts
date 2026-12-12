@@ -123,7 +123,9 @@ describe("a project's choice to keep its skills in the repository", () => {
     const target = path.join(dir, 'team.yaml');
     await fs.writeFile(target, 'schema: spec-driven\n');
     await fs.symlink(target, config());
-    expect(await rememberProjectSkills(dir)).toBe(target);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await rememberProjectSkillsAndReport(dir);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('Commit team.yaml'));
     expect(await fs.readlink(config())).toBe(target);
     expect(await fs.readFile(target, 'utf8')).toContain('skillsScope: project');
 
@@ -133,6 +135,25 @@ describe("a project's choice to keep its skills in the repository", () => {
     await fs.symlink(target, link);
     await expect(rememberProjectSkills(other)).rejects.toThrow(/outside the allowed directory/);
     expect(await fs.readlink(link)).toBe(target);
+  });
+
+  it.skipIf(process.platform === 'win32')('keeps the original config if its group cannot be preserved', async () => {
+    const before = 'schema: spec-driven\n';
+    await fs.writeFile(config(), before);
+    const { gid } = await fs.stat(config());
+    const stat = fs.stat;
+    vi.spyOn(fs, 'stat').mockImplementation(async (file) => {
+      const info = await stat(file);
+      if (String(file).endsWith('.tmp')) info.gid = gid + 1;
+      return info;
+    });
+    const chown = vi.spyOn(fs, 'chown').mockRejectedValueOnce(new Error('cannot change group'));
+
+    await expect(rememberProjectSkills(dir)).rejects.toThrow('cannot change group');
+
+    expect(chown).toHaveBeenCalledWith(expect.any(String), -1, gid);
+    expect(await fs.readFile(config(), 'utf8')).toBe(before);
+    expect(await fs.readdir(path.dirname(config()))).toEqual(['config.yaml']);
   });
 
   it('creates the config when the project has none', async () => {

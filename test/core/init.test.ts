@@ -2253,6 +2253,30 @@ describe('InitCommand - profile and detection features', () => {
     expect(await fileExists(path.join(testDir, '.agents'))).toBe(false);
   });
 
+  it('keeps project skills if clearing the saved choice fails and lets the user retry', async () => {
+    await new InitCommand({ scope: 'project', tools: 'claude' }).execute(testDir);
+    const config = path.join(testDir, 'openspec', 'config.yaml');
+    const skill = path.join(testDir, '.agents', 'skills', 'openspec-propose', 'SKILL.md');
+    const before = await fs.readFile(config, 'utf8');
+    const contents = await fs.readFile(skill, 'utf8');
+    const move = () => new InitCommand({ scope: 'global', tools: 'claude' }).execute(testDir);
+    const rename = fs.rename;
+    const lock = vi.spyOn(fs, 'rename').mockImplementation(async (from, to) => {
+      if (path.basename(String(to)) === 'config.yaml') throw new Error('EBUSY: file is locked');
+      return rename(from, to);
+    });
+
+    await expect(move()).rejects.toThrow(/skillsScope.*openspec\/config\.yaml.*EBUSY.*\nProject skills were kept.*retry/i);
+    expect(await fs.readFile(config, 'utf8')).toBe(before);
+    expect(await fs.readFile(skill, 'utf8')).toBe(contents);
+    expect(getConsoleOutput()).not.toContain('Commit the removed files');
+
+    lock.mockRestore();
+    await move();
+    expect(readProjectConfig(testDir)?.skillsScope).toBeUndefined();
+    expect(await fileExists(skill)).toBe(false);
+  });
+
   it('never asks a scripted init, or a project that already has its own skills', async () => {
     await new InitCommand({ tools: 'claude' }).execute(testDir);
     expect(selectMock).not.toHaveBeenCalled();

@@ -21,8 +21,8 @@ async function replaceConfig(projectPath: string, configPath: string, content: s
   FileSystemUtils.assertProjectArtifactPath(root, target);
   // Rename alone would allow replacing a read-only file in a writable directory.
   if (!(await FileSystemUtils.canWriteFile(target))) throw new Error('The config is not writable.');
-  const { mode } = await fs.stat(target);
-  await writeFileAtomically(target, content, mode & 0o777);
+  const { mode, gid } = await fs.stat(target);
+  await writeFileAtomically(target, content, { mode: mode & 0o777, gid });
   return path.join(projectPath, path.relative(root, target));
 }
 
@@ -39,7 +39,7 @@ export async function rememberProjectSkills(projectPath: string): Promise<string
   const configPath = resolveConfigFilePath(projectPath);
   if (!configPath) {
     const file = FileSystemUtils.resolveProjectArtifactPath(projectPath, 'openspec/config.yaml');
-    await writeFileAtomically(file, `schema: spec-driven\n${KEY}: project\n`, 0o666 & ~process.umask());
+    await writeFileAtomically(file, `schema: spec-driven\n${KEY}: project\n`, { mode: 0o666 & ~process.umask() });
     return file;
   }
   FileSystemUtils.assertProjectArtifactPath(projectPath, configPath);
@@ -76,17 +76,23 @@ export async function rememberProjectSkillsAndReport(projectPath: string): Promi
   }
 }
 
-/**
- * Drop the recorded choice once the project's skills have left the
- * repository, so the config doesn't go on saying they are kept there. Leaves
- * a config it can't edit safely as it is.
- */
+/** A switch to global skills must clear the saved choice before removing the project copies. */
 export async function forgetProjectSkills(projectPath: string): Promise<void> {
   const configPath = resolveConfigFilePath(projectPath);
   if (!configPath) return;
-  FileSystemUtils.assertProjectArtifactPath(projectPath, configPath);
-  const parsed = parseDocument(await FileSystemUtils.readFile(configPath));
-  if (parsed.errors.length > 0 || !isMap(parsed.contents) || !parsed.has(KEY)) return;
-  parsed.delete(KEY);
-  await replaceConfig(projectPath, configPath, parsed.toString());
+  try {
+    FileSystemUtils.assertProjectArtifactPath(projectPath, configPath);
+    const doc = parseDocument(await FileSystemUtils.readFile(configPath));
+    if (!isMap(doc.contents) || !doc.has(KEY)) return;
+    if (doc.errors.length) throw new Error('Fix the invalid YAML.');
+    doc.delete(KEY);
+    await replaceConfig(projectPath, configPath, doc.toString());
+  } catch (error) {
+    const file = FileSystemUtils.toPosixPath(path.relative(projectPath, configPath));
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `Could not clear skillsScope in ${file}. ${reason}\n` +
+      'Project skills were kept. Check file permissions and locks, then retry the switch.'
+    );
+  }
 }
