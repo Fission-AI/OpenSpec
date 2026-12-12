@@ -113,17 +113,15 @@ In both branches, never create the root as a side effect: do not run `openspec i
 6. **Implement tasks (loop until done or blocked)**
 
    For each pending task:
-   - Show which task is being worked on
-   - Make the code changes required
-   - Keep changes minimal and focused
-   - Confirm the returned `sourcePath` and `line` still contain an unchecked task with the same description
-   - Change only that checkbox to `- [x]`. Confirm the edit in the diff or file and update progress locally from the latest CLI counts. Don't rerun apply instructions after each task.
+   - Announce the task and implement it.
+   - Confirm the unchecked task at `sourcePath` and `line` matches the exact description. Mark only that checkbox `- [x]`.
+   - Verify the edit and update progress locally without a CLI call per task.
 
-   Rerun the Step 3 command if the location is stale, the edit is uncertain, or you notice unexpected task changes. Use the refreshed tasks and progress. Recheck the location before editing and pause if you can't identify the exact task.
+   If the location is stale, the edit is uncertain or tasks change unexpectedly, rerun the Step 3 command and recheck before editing. Pause if the match is unclear.
 
-   Before reporting completion or a pause on a tracked schema, rerun the command once if you've edited checkboxes since the last read. Use the returned progress and state. If `ready` with pending tasks, continue unless paused. If blocked or still `ready` with no actionable tasks, pause and report why.
+   If you've edited checkboxes since the last read, rerun the command once before reporting completion or a pause.
 
-   Ignore `lifecycle` and `lifecycleError` on these reruns. Lifecycle actions come only from the Step 3 read.
+   On reruns, use the latest tasks and progress. Ignore `lifecycle` and `lifecycleError`. If `ready`, continue pending tasks unless paused. A `ready` response with no actionable tasks is a blocker.
 
    **Pause if:**
    - Task is unclear → ask for clarification
