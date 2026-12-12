@@ -394,16 +394,6 @@ The archive command SHALL derive the `YYYY-MM-DD` prefix of a new archive target
 - **WHEN** an automation invokes `openspec archive <change-name> --yes`
 - **THEN** the target archive name uses the CLI process's effective local calendar date
 
-## Why These Decisions
-
-**Interactive selection**: Reduces typing and helps users see available changes
-**Task checking**: Prevents accidental archiving of incomplete work
-**Date prefixing**: Maintains chronological order and prevents naming conflicts; a name that already carries a date prefix keeps it, so archived names never stack dates
-**No overwrite**: Preserves historical archives and prevents data loss
-**Claim-first transaction**: The destination is claimed before main specs are mutated, spec changes are rollback-protected, and the active change is moved only after the spec transaction succeeds
-**Confirmation for spec updates**: Provides visibility into what will change, prevents accidental overwrites, and ensures users understand the impact before specs are modified
-**--yes flag for automation**: Allows CI/CD pipelines to archive without interactive prompts while maintaining safety by default for manual use
-
 ### Requirement: Archive a direct proposal without changing specs
 
 Archive SHALL file a direct proposal and its supporting documents without rewriting any spec.
@@ -422,3 +412,13 @@ Archive SHALL file a direct proposal and its supporting documents without rewrit
 
 - **WHEN** an older change would apply a delta to a spec named by an active direct proposal
 - **THEN** Archive identifies the conflict and leaves both changes and the spec in place
+
+## Why These Decisions
+
+**Interactive selection**: Reduces typing and helps users see available changes
+**Task checking**: Prevents accidental archiving of incomplete work
+**Date prefixing**: Maintains chronological order and prevents naming conflicts; a name that already carries a date prefix keeps it, so archived names never stack dates
+**No overwrite**: Preserves historical archives and prevents data loss
+**Claim-first transaction**: The destination is claimed before main specs are mutated, spec changes are rollback-protected, and the active change is moved only after the spec transaction succeeds
+**Confirmation for spec updates**: Provides visibility into what will change, prevents accidental overwrites, and ensures users understand the impact before specs are modified
+**--yes flag for automation**: Allows CI/CD pipelines to archive without interactive prompts while maintaining safety by default for manual use
