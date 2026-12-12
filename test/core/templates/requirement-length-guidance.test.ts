@@ -20,7 +20,7 @@ describe('specs instruction requirement length (#1976)', () => {
     const instruction = schema.artifacts.find(a => a.id === 'specs')?.instruction ?? '';
 
     expect(instruction).toContain(`${MAX_REQUIREMENT_TEXT_LENGTH} characters or fewer`);
-    expect(instruction).toContain('split a requirement that covers several behaviors');
+    expect(instruction).toContain('If two behaviors can change independently, give each its own requirement');
     // Existing requirements under MODIFIED must be copied whole (scenario-loss
     // validation rejects a split), and the limit is a warning that fails --strict.
     expect(instruction).toContain('`openspec validate --strict` fails on it.');
