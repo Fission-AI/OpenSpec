@@ -172,9 +172,10 @@ Describe what users or downstream systems rely on, including inputs,
 outputs, errors and constraints such as security, privacy, reliability
 and compatibility. Leave implementation choices to design.md and tasks.md.
 
-Write each new requirement so a reviewer can test it on its own.
-Name one behavior in the heading and state it in a sentence or two.
-Use scenarios for different cases of that behavior, including failures.
+Name one behavior in the heading. State the rule briefly in plain
+language. A reviewer should be able to tell when it applies and what
+to expect. Use scenarios for concrete examples, including failures.
+
 If two behaviors can change independently, give each its own requirement.
 
 Create one spec file per capability listed in the proposal's Capabilities section.
@@ -208,12 +209,7 @@ Delta operations (use ## headers):
 Format requirements:
 - Each requirement: `### Requirement: <name>` followed by description
 - Use SHALL/MUST for normative requirements (avoid should/may)
-- Each scenario: `#### Scenario: <name>` with WHEN/THEN format
-- **CRITICAL**: Scenarios MUST use exactly 4 hashtags (`####`). Using 3 hashtags or bullets will fail silently.
-- Every requirement MUST have at least one scenario.
-- Every scenario MUST have a WHEN/GIVEN step (its trigger) and a THEN step (its outcome). A scenario with only AND lines or plain prose still counts as a scenario, but `openspec validate` flags it as a warning: normal validation still passes, but `openspec validate --strict` fails on it.
-- Keep each requirement's description (the text between `### Requirement:` and its first scenario) to 500 characters or fewer. `openspec validate` flags longer descriptions in ADDED requirements and in the main spec. For MODIFIED, it warns only if the description grows and exceeds the limit. Normal validation passes with this warning, but `openspec validate --strict` fails on it.
-- Under MODIFIED, keep the existing requirement block whole; never split, trim or rewrite existing text just to meet the length. Split an existing long requirement only when the user asks for it, in a change made for that purpose: under MODIFIED, keep its header and every scenario and cut its description down to one behavior without changing its meaning, then add each behavior you removed as its own ADDED requirement with its own scenarios.
+- Give each requirement at least one `#### Scenario: <name>` with a WHEN or GIVEN step for the condition and a THEN step for the expected result.
 
 New capabilities only: the delta spec's first section is `## Purpose` -
 one or two sentences (50+ characters, or `openspec validate --strict`
@@ -235,9 +231,10 @@ MODIFIED requirements workflow:
 1. Locate the existing requirement in `<planningHome.root>/openspec/specs/<capability-path>/spec.md` (the same store-aware root as above)
 2. Copy the ENTIRE requirement block (from `### Requirement:` through all scenarios)
 3. Paste under `## MODIFIED Requirements` and edit to reflect new behavior
-4. Ensure header text matches exactly (whitespace-insensitive)
+4. Keep the original heading and all scenarios
 
-Common pitfall: Using MODIFIED with partial content loses detail at archive time.
+Only split an existing requirement if the user asks. Put each behavior
+you move under ADDED with its own scenarios.
 
 Example (new capability):
 ```
@@ -250,7 +247,7 @@ Helps staff find the orders they need to process next.
 ## ADDED Requirements
 
 ### Requirement: Filter orders by status
-The order list SHALL show only orders with the selected status.
+When a user selects a status, the order list SHALL show only orders with that status.
 
 #### Scenario: Mixed statuses
 - **WHEN** a user selects "Paid" with one paid and one unpaid order
@@ -261,7 +258,7 @@ The order list SHALL show only orders with the selected status.
 - **THEN** the list is empty
 
 ### Requirement: Show newest orders first
-The order list SHALL sort orders by creation time, newest first.
+The order list SHALL show the most recently placed orders first.
 
 #### Scenario: Orders placed on the same day
 - **WHEN** a user views orders placed at 09:00 and 11:00 today
