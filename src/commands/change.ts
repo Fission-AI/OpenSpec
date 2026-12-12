@@ -171,8 +171,11 @@ export class ChangeCommand {
     FileSystemUtils.assertPathWithin(path.dirname(proposalPath), proposalPath);
 
     const root = this.rootPath ?? process.cwd();
-    const specs = readWorkingSpecs(root, changeDir);
-    if (specs && (options?.json || options?.diff)) {
+    if (options?.json && options.requirementsOnly) {
+      console.error('Flag --requirements-only is deprecated; use --deltas-only instead.');
+    }
+    const specs = options?.json || options?.diff ? readWorkingSpecs(root, changeDir) : undefined;
+    if (specs && options) {
       if (options.diff && specs.issues.length) throw new Error(specs.issues.join('\n'));
       const proposal = await fs.readFile(proposalPath, 'utf8');
       const comparison = options.diff
@@ -199,10 +202,6 @@ export class ChangeCommand {
     if (options?.json) {
       FileSystemUtils.assertPathWithin(changeDir, proposalPath);
       const jsonOutput = await this.converter.convertChangeToJson(proposalPath);
-
-      if (options.requirementsOnly) {
-        console.error('Flag --requirements-only is deprecated; use --deltas-only instead.');
-      }
 
       const parsed: Change = JSON.parse(jsonOutput);
       FileSystemUtils.assertPathWithin(changeDir, proposalPath);

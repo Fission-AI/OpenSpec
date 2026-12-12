@@ -178,6 +178,13 @@ describe('edit specs in the working copy', () => {
     expect(blocked.exitCode).toBe(1);
     expect(blocked.stdout).toContain(id);
     expect(await fs.readFile(path.join(project, login), 'utf8')).toBe(policy(8));
+    await fs.unlink(path.join(project, login));
+    await write(path.join(old, delta), '## ADDED Requirements\n\n' + rule(5));
+    const missing = await cli('archive', 'old', '--yes', '--json');
+    expect(missing.exitCode).toBe(1);
+    expect(missing.stdout).toContain(id);
+    await expect(fs.stat(path.join(project, login))).rejects.toMatchObject({ code: 'ENOENT' });
+    await write(login, policy(8));
     await fs.unlink(path.join(project, old, delta));
     await write(path.join(old, 'specs', 'another', 'spec.md'), '## ADDED Requirements\n\n' + rule(5));
     expect((await json('archive', 'old', '--yes')).archive.specsUpdated).toBe(true);
@@ -188,6 +195,10 @@ describe('edit specs in the working copy', () => {
     const unsafe = await cli('archive', id, '--yes', '--no-validate', '--json');
     expect(unsafe.exitCode).toBe(1);
     expect(unsafe.stdout).toContain('edits specs directly');
+    await write(path.join(change, '.openspec.yaml'), 'schema: broken\nskip_specs: true\n');
+    const broken = await cli('archive', id, '--yes', '--no-validate', '--json');
+    expect(broken.exitCode).toBe(1);
+    expect(broken.stdout).toContain('skip_specs');
     expect(await fs.readFile(path.join(project, login), 'utf8')).toBe(policy(8));
     expect(await fs.readFile(path.join(project, change, 'proposal.md'), 'utf8')).toBe(proposal());
   }, 60_000);
@@ -207,6 +218,8 @@ describe('edit specs in the working copy', () => {
     await json('new', 'change', id);
     await plan('None.');
     expect((await json('validate', id, '--strict')).items[0].valid).toBe(true);
+    await write(path.join(change, 'proposal.md'), '## Specs\n\nNone.\n');
+    expect((await cli('validate', id)).exitCode).toBe(1);
     await plan('- `../../outside` — untrusted');
     const result = await json('instructions', 'apply', '--change', id);
     expect(result.state).toBe('blocked');

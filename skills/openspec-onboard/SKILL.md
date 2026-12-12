@@ -61,7 +61,7 @@ I'll walk you through a complete change cycle—from idea to implementation—us
 1. Pick a small, real task in your codebase
 2. Explore the problem briefly
 3. Create a change (the container for our work)
-4. Build the artifacts: proposal → specs → design → tasks
+4. Review the proposal, the affected specs and the tasks
 5. Implement the tasks
 6. Archive the completed change
 
@@ -186,7 +186,7 @@ If the user is continuing an existing change, skip this phase and use its status
 ```
 ## Creating a Change
 
-A "change" in OpenSpec is a container for all the thinking and planning around a piece of work. It lives at the `changeRoot` reported by `openspec status --change "<name>" --json` and holds your artifacts—proposal, specs, design, tasks.
+The change folder holds the plan for this task. The CLI tells us where the specs live and which documents to write.
 
 Let me create one for our task.
 ```

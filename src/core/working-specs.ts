@@ -6,7 +6,7 @@ import { getPackageSchemasDir, getSchemaDir, loadSchemaFromDir } from './artifac
 import type { SchemaYaml } from './artifact-graph/types.js';
 import { resolveChangeSchema } from '../utils/change-metadata.js';
 import { FileSystemUtils } from '../utils/file-system.js';
-import { getActiveChangeIds } from '../utils/item-discovery.js';
+import { readActiveChangeIds } from '../utils/item-discovery.js';
 import { discoverSpecFiles, hasAnyFileUnder } from '../utils/spec-discovery.js';
 
 // Use the existing schema reference as the version pin, including on each
@@ -27,6 +27,7 @@ export function newProjectSchema(projectRoot: string): string {
 export interface WorkingSpecs {
   root: string;
   paths: string[];
+  missingPaths?: string[];
   issues: string[];
   rules?: string[];
   pendingDeltas?: { change: string; id: string }[];
@@ -90,6 +91,7 @@ export function readWorkingSpecs(
   const root = path.join(projectRoot, 'openspec', 'specs');
   const proposal = path.join(changeDir, 'proposal.md');
   const paths: string[] = [];
+  const missingPaths: string[] = [];
   const issues: string[] = [];
   FileSystemUtils.assertPathWithin(projectRoot, root);
   FileSystemUtils.assertPathWithin(changeDir, proposal);
@@ -101,6 +103,7 @@ export function readWorkingSpecs(
         if (fs.statSync(file, { throwIfNoEntry: false })?.isFile()) {
           paths.push(file);
         } else {
+          missingPaths.push(file);
           issues.push(`Missing spec for "${id}". Check its ID in proposal.md or create ${file}.`);
         }
       }
@@ -108,14 +111,14 @@ export function readWorkingSpecs(
       issues.push(error instanceof Error ? error.message : String(error));
     }
   }
-  return { root, paths, issues };
+  return { root, paths, ...(missingPaths.length ? { missingPaths } : {}), issues };
 }
 
 export const STRAY_DELTA = 'This proposal edits specs directly. Reconcile the files under the change’s specs/ with the working specs and remove those local copies before continuing.';
 
 export async function pendingDeltas(projectRoot: string, changeDir: string): Promise<{ change: string; id: string }[]> {
   const pending: { change: string; id: string }[] = [];
-  for (const change of await getActiveChangeIds(projectRoot)) {
+  for (const change of await readActiveChangeIds(projectRoot)) {
     if (change === path.basename(changeDir)) continue;
     const dir = path.join(projectRoot, 'openspec', 'changes', change, 'specs');
     FileSystemUtils.assertPathWithin(projectRoot, dir);
@@ -129,7 +132,9 @@ export async function workingSpecIssues(
 ): Promise<string[]> {
   const issues = [...specs.issues];
   if (!fs.existsSync(path.join(changeDir, 'proposal.md'))) issues.push('Write proposal.md before continuing.');
-  if (await hasAnyFileUnder(path.join(changeDir, 'specs'))) issues.push(STRAY_DELTA);
+  const localSpecs = path.join(changeDir, 'specs');
+  FileSystemUtils.assertPathWithin(changeDir, localSpecs);
+  if (await hasAnyFileUnder(localSpecs)) issues.push(STRAY_DELTA);
   const files = new Set(specs.paths.map(file => FileSystemUtils.canonicalizeExistingPath(file)));
   for (const { change, id } of await pendingDeltas(projectRoot, changeDir)) {
     const target = path.join(specs.root, ...id.split('/'), 'spec.md');
@@ -145,11 +150,12 @@ export async function findWorkingSpecConflict(
   projectRoot: string, changeDir: string, targets: { id: string; target: string }[]
 ): Promise<string | undefined> {
   const files = new Map(targets.map(({ id, target }) => [FileSystemUtils.canonicalizeExistingPath(target), id]));
-  for (const change of await getActiveChangeIds(projectRoot)) {
+  for (const change of await readActiveChangeIds(projectRoot)) {
     if (change === path.basename(changeDir)) continue;
     const dir = path.join(projectRoot, 'openspec', 'changes', change);
     const specs = readWorkingSpecs(projectRoot, dir);
-    for (const file of specs?.paths ?? []) {
+    if (!specs) continue;
+    for (const file of [...specs.paths, ...(specs.missingPaths ?? [])]) {
       const id = files.get(FileSystemUtils.canonicalizeExistingPath(file));
       if (id) return `"${change}" edits "${id}" directly. Reconcile the two edits before merging this delta.`;
     }

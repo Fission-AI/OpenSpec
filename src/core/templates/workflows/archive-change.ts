@@ -151,7 +151,7 @@ ${PROJECT_ROOT_GUARD}
 
    If \`<planningHome.changesDir>/archive/<target-name>\` already exists, stop before writing any main spec. Report the collision, name any main specs this run already synced, leave \`changeRoot\` where it is, and suggest renaming the existing archive or this change.
 
-   When status includes \`workingSpecs\`, skip sync and its prompts. Keep the lifecycle actions and go to step 5. Report that the working specs stayed unchanged.
+   When status includes \`workingSpecs\`, skip sync and its prompts. Handle \`lifecycle.before\` once following \`lifecycle.handling\` before step 5. If it pauses, recheck the archive target before proceeding. After success, report that the working specs stayed unchanged.
 
    Use \`artifactPaths.specs.existingOutputPaths\` from status JSON as the only
    delta-spec source. If the \`specs\` entry is missing or
@@ -376,7 +376,7 @@ ${PROJECT_ROOT_GUARD}
 
    If \`<planningHome.changesDir>/archive/<target-name>\` already exists, stop before writing any main spec. Report the collision, name any main specs this run already synced, leave \`changeRoot\` where it is, and suggest renaming the existing archive or this change.
 
-   When status includes \`workingSpecs\`, skip sync and its prompts. Keep the lifecycle actions and go to step 5. Report that the working specs stayed unchanged.
+   When status includes \`workingSpecs\`, skip sync and its prompts. Handle \`lifecycle.before\` once following \`lifecycle.handling\` before step 5. If it pauses, recheck the archive target before proceeding. After success, report that the working specs stayed unchanged.
 
    Use \`artifactPaths.specs.existingOutputPaths\` from status JSON as the only
    delta-spec source. If the \`specs\` entry is missing or

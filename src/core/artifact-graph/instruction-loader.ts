@@ -419,6 +419,7 @@ export function generateInstructions(
       ...listSchemasWithInfo(effectiveProjectRoot ?? undefined).flatMap((s) => s.artifacts),
       ...presets.flatMap(presetArtifactIds),
     ]);
+    if (context.workingSpecs) validArtifactIds.add('specs');
     ruleWarnings.push(...validateConfigRules(projectConfig.rules, validArtifactIds));
   }
   // A preset's rules are only for its own schema.
@@ -473,9 +474,12 @@ export function generateInstructions(
   };
 }
 
-/** The IDs of the artifacts in a preset's schema. */
+/** Rule targets include the working specs even though they are inputs. */
 function presetArtifactIds(preset: Preset): string[] {
-  return loadSchemaFromDir(preset.schema.dir).artifacts.map((artifact) => artifact.id);
+  const schema = loadSchemaFromDir(preset.schema.dir);
+  const ids = schema.artifacts.map(artifact => artifact.id);
+  if (schema.workingSpecs) ids.push('specs');
+  return ids;
 }
 
 /** One warning for each artifact ID in a preset's rules that its schema doesn't have. */

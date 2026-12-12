@@ -14,16 +14,20 @@ import { discoverSpecFiles } from './spec-discovery.js';
  * all (#1161).
  */
 export async function getActiveChangeIds(root: string = process.cwd()): Promise<string[]> {
-  const changesPath = path.join(root, 'openspec', 'changes');
   try {
-    const entries = await fs.readdir(changesPath, { withFileTypes: true });
-    return entries
-      .filter((entry) => entry.isDirectory() && entry.name !== 'archive' && !entry.name.startsWith('.'))
-      .map((entry) => entry.name)
-      .sort();
+    return await readActiveChangeIds(root);
   } catch {
     return [];
   }
+}
+
+/** A write guard must not treat an unreadable directory as an empty one. */
+export async function readActiveChangeIds(root: string): Promise<string[]> {
+  const entries = await fs.readdir(path.join(root, 'openspec', 'changes'), { withFileTypes: true });
+  return entries
+    .filter((entry) => entry.isDirectory() && entry.name !== 'archive' && !entry.name.startsWith('.'))
+    .map((entry) => entry.name)
+    .sort();
 }
 
 export async function getSpecIds(root: string = process.cwd()): Promise<string[]> {

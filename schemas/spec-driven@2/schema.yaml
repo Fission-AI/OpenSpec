@@ -14,28 +14,28 @@ artifacts:
       1. Find the affected capabilities with `openspec list --specs` in the selected
          root. Keep the selected --store on CLI commands. Read the relevant specs
          in full, including examples and exceptions. Reuse exact capability IDs.
-      2. Edit the actual spec at <workingSpecs.root>/<capability-id>/spec.md.
-         Use this working copy on any branch, on main, in a worktree or without
+      2. Use this working copy on any branch, on main, in a worktree or without
          Git. Never prompt for a branch, switch, stage, commit or create a PR as
          part of Propose. A separate store can be shared across code checkouts.
          Identify it before editing. Referenced stores are read-only.
-      3. Check that the target stays under workingSpecs.root after resolving
+         Check that the target stays under workingSpecs.root after resolving
          symlinks. If workingSpecs.pendingDeltas lists the same capability,
-         stop before editing it and name the conflict. Preserve unrelated edits.
-         Read the old wording immediately before writing. Revise the smallest
+         stop before editing it and name the conflict.
+      3. Write proposal.md. Explain why, scope and important trade-offs. Under
+         "## Specs" list each affected ID once, as in the template. Do not copy
+         requirements into the proposal or create change-local spec files.
+         For work with no change to behavior write "None." under "## Specs"
+         and skip the spec edits. Leave the generated metadata as it is.
+      4. Edit the actual spec at <workingSpecs.root>/<capability-id>/spec.md.
+         Reread the old wording immediately before writing. Revise the smallest
          passage and its examples. Follow workingSpecs.rules for the specs.
-         Leave implementation code untouched.
-      4. For a new capability choose a durable kebab-case ID following the
+         Preserve unrelated edits. Leave implementation code untouched.
+      5. For a new capability choose a durable kebab-case ID following the
          project's layout. Start with "# <name> Specification", a short
          "## Purpose" (at least 50 characters), then "## Requirements".
          Each "### Requirement: <name>" describes one observable rule using
          SHALL or MUST and has at least one "#### Scenario: <name>" with WHEN
          and THEN steps. Keep descriptions under 500 characters.
-      5. Write proposal.md. Explain why, scope and important trade-offs. Under
-         "## Specs" list each affected ID once, as in the template. Do not copy
-         requirements into the proposal or create change-local spec files.
-         For work with no change to behavior write "None." under "## Specs".
-         Leave the generated metadata as it is.
       6. Reread the changed text and run `openspec validate <change-name>`.
          Show the exact edits you made, including the impact on a concrete
          example. Distinguish your own edits from pre-existing work. Never

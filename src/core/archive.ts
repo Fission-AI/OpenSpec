@@ -1465,6 +1465,12 @@ export class ArchiveCommand {
     // Direct proposals never enter the spec writer, even with --no-validate.
     // Do not file a stray delta that an older client might try to replay.
     const workingSpecs = readWorkingSpecs(root.path, changeDir);
+    if (!workingSpecs && skipValidation && !options.skipSpecs) {
+      const marker = readSkipSpecsMarker(changeDir);
+      if (marker.invalidReason) {
+        throw new ArchiveBlockedError('archive_validation_failed', `Cannot verify skip_specs: ${marker.invalidReason}`);
+      }
+    }
     if (workingSpecs && skipValidation) {
       const issues = await workingSpecIssues(root.path, changeDir, workingSpecs);
       if (issues.length) throw new ArchiveBlockedError('archive_working_specs_conflict', issues.join('\n'));
