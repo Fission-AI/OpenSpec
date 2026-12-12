@@ -1,18 +1,18 @@
 ---
 name: openspec
-description: The starting point for anything OpenSpec. Use when the user asks for OpenSpec work without naming a skill, is unsure how to do something in OpenSpec, asks where a change stands or what to do next, or asks for several OpenSpec steps at once. Also use when the user says "openspec" and no more specific OpenSpec skill fits.
+description: The starting point for anything OpenSpec. Use when the user asks for OpenSpec work without naming a skill, wants to write or edit openspec/config.yaml, is unsure how to do something in OpenSpec, asks where a change stands or what to do next, or asks for several OpenSpec steps at once. Also use when the user says "openspec" and no more specific OpenSpec skill fits.
 allowed-tools: Bash(openspec:*)
 license: MIT
 compatibility: Requires openspec CLI.
 metadata:
   author: openspec
   version: "1.0"
-  references: "e3c17f7c3bc4"
+  references: "bc47535a5246"
 ---
 
 OpenSpec helps people and coding agents agree on what software should do, and keeps that agreement true as the code changes. Each change is planned as an update to the specs, reviewed before code is written, and merged into them once it is built.
 
-You are the starting point for anything OpenSpec in this project. Work out what the user needs, then do one of three things: answer their question, hand the request to the skill that does it, or run several skills in order.
+Work out what the user needs, then answer their question, configure OpenSpec, or run one or more workflow skills.
 
 **How OpenSpec fits together**
 
@@ -34,6 +34,8 @@ Otherwise, with no root, what happens next depends on how this workflow was reac
 - **Explicit OpenSpec request**: the user named OpenSpec, named this skill, or invoked this skill by name. Stop and ask how to proceed: set this project up (`openspec init`), target a store they already have (`--store <id>`), or continue without OpenSpec for this request. Wait for their answer.
 
 In both branches, never create the root as a side effect: do not run `openspec init` until the user asks for it, do not hand-create `openspec/` files, and do not let a command create it.
+
+**Project configuration:** To write or edit `openspec/config.yaml` (or `config.yml`), read `references/answers.md` and follow its setup guidance.
 
 **When the user is unsure**
 

@@ -1,13 +1,13 @@
 # Answers to common questions
 
-Use this when the user asks how OpenSpec works or how to set it up. Check an answer against the CLI's own help (`openspec <command> --help`) before you rely on a flag.
+Check an answer against the CLI's own help (`openspec <command> --help`) before you rely on a flag.
 
 ## Where things live
 
 - `openspec/specs/<capability>/spec.md`: how the system behaves today, as requirements with scenarios.
 - `openspec/changes/<name>/`: one planned change. Usually `proposal.md`, `specs/` (the spec updates), `design.md` (optional), and `tasks.md`.
 - `openspec/changes/archive/`: finished changes.
-- `openspec/config.yaml`: the project's schema, `context` lines every agent reads, per-artifact `rules`, and linked presets.
+- `openspec/config.yaml`: the project's schema, workflow guidance, and linked presets.
 
 ## Checking things
 
@@ -22,9 +22,27 @@ Use this when the user asks how OpenSpec works or how to set it up. Check an ans
 - Set up a project, or add an agent to it: `openspec init`.
 - Choose which skills are installed: `openspec config profile`, then `openspec update` in each project.
 - Refresh the skills after upgrading OpenSpec: `openspec update`.
-- Teach agents something about this project: add a short line under `context` in `openspec/config.yaml`. Edit the file only after the user approves the wording.
 - See or change the artifact workflow: `openspec schemas` lists the schemas, `openspec templates` shows where each artifact's template comes from.
 - Use the same setup in several projects: share it as a preset.
+
+### Write project guidance in `openspec/config.yaml`
+
+Keep a line only if it changes how the agent writes artifacts or carries out a workflow. Leave out general project documentation and facts the agent can read from the code, such as the tech stack.
+
+- Put shared constraints in `context`. Every artifact gets them, as do create, apply, and archive.
+- Put instructions for one artifact under `rules`, keyed by its ID in the project's schema.
+- For how to apply or archive a change, use `operations.apply.guidance` or `operations.archive.guidance`.
+
+```yaml
+schema: spec-driven
+context: |
+  Write all artifacts in Spanish.
+rules:
+  proposal:
+    - State what is out of scope.
+```
+
+Before editing, check for `<root.path>/openspec/config.yaml`, then `config.yml`. Read and update the existing file if present. Preserve unrelated settings and edit only after the user approves the wording.
 
 ### Set up checks and actions
 

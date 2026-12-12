@@ -90,6 +90,13 @@ describe('the router skill and its references', { timeout: 60_000 }, () => {
     for (const reference of REFERENCES) expect(skill).toContain(`\`${reference}\``);
   });
 
+  it('routes config edits to the setup reference after the project check (#1966)', () => {
+    const skill = published('SKILL.md');
+    expect(skill).toMatch(/^description: .*openspec\/config\.yaml/m);
+    const afterCheck = skill.slice(skill.indexOf('**Project check:**'));
+    expect(afterCheck).toMatch(/openspec\/config\.yaml.*references\/answers\.md/);
+  });
+
   describe('in a project', () => {
     it('installs the router and its references for the project and its tool', async () => {
       const dir = await project();

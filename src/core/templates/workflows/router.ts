@@ -24,14 +24,14 @@ Say where things stand in a sentence or two, name the next step and the skill th
 
 const ANSWERS = `# Answers to common questions
 
-Use this when the user asks how OpenSpec works or how to set it up. Check an answer against the CLI's own help (\`openspec <command> --help\`) before you rely on a flag.
+Check an answer against the CLI's own help (\`openspec <command> --help\`) before you rely on a flag.
 
 ## Where things live
 
 - \`openspec/specs/<capability>/spec.md\`: how the system behaves today, as requirements with scenarios.
 - \`openspec/changes/<name>/\`: one planned change. Usually \`proposal.md\`, \`specs/\` (the spec updates), \`design.md\` (optional), and \`tasks.md\`.
 - \`openspec/changes/archive/\`: finished changes.
-- \`openspec/config.yaml\`: the project's schema, \`context\` lines every agent reads, per-artifact \`rules\`, and linked presets.
+- \`openspec/config.yaml\`: the project's schema, workflow guidance, and linked presets.
 
 ## Checking things
 
@@ -46,9 +46,27 @@ Use this when the user asks how OpenSpec works or how to set it up. Check an ans
 - Set up a project, or add an agent to it: \`openspec init\`.
 - Choose which skills are installed: \`openspec config profile\`, then \`openspec update\` in each project.
 - Refresh the skills after upgrading OpenSpec: \`openspec update\`.
-- Teach agents something about this project: add a short line under \`context\` in \`openspec/config.yaml\`. Edit the file only after the user approves the wording.
 - See or change the artifact workflow: \`openspec schemas\` lists the schemas, \`openspec templates\` shows where each artifact's template comes from.
 - Use the same setup in several projects: share it as a preset.
+
+### Write project guidance in \`openspec/config.yaml\`
+
+Keep a line only if it changes how the agent writes artifacts or carries out a workflow. Leave out general project documentation and facts the agent can read from the code, such as the tech stack.
+
+- Put shared constraints in \`context\`. Every artifact gets them, as do create, apply, and archive.
+- Put instructions for one artifact under \`rules\`, keyed by its ID in the project's schema.
+- For how to apply or archive a change, use \`operations.apply.guidance\` or \`operations.archive.guidance\`.
+
+\`\`\`yaml
+schema: spec-driven
+context: |
+  Write all artifacts in Spanish.
+rules:
+  proposal:
+    - State what is out of scope.
+\`\`\`
+
+Before editing, check for \`<root.path>/openspec/config.yaml\`, then \`config.yml\`. Read and update the existing file if present. Preserve unrelated settings and edit only after the user approves the wording.
 
 ### Set up checks and actions
 
@@ -71,10 +89,10 @@ A store is a separate OpenSpec repository registered on this machine, for specs 
 export function getRouterSkillTemplate(): SkillTemplate {
   return {
     name: ROUTER_SKILL_NAME,
-    description: 'The starting point for anything OpenSpec. Use when the user asks for OpenSpec work without naming a skill, is unsure how to do something in OpenSpec, asks where a change stands or what to do next, or asks for several OpenSpec steps at once. Also use when the user says "openspec" and no more specific OpenSpec skill fits.',
+    description: 'The starting point for anything OpenSpec. Use when the user asks for OpenSpec work without naming a skill, wants to write or edit openspec/config.yaml, is unsure how to do something in OpenSpec, asks where a change stands or what to do next, or asks for several OpenSpec steps at once. Also use when the user says "openspec" and no more specific OpenSpec skill fits.',
     instructions: `OpenSpec helps people and coding agents agree on what software should do, and keeps that agreement true as the code changes. Each change is planned as an update to the specs, reviewed before code is written, and merged into them once it is built.
 
-You are the starting point for anything OpenSpec in this project. Work out what the user needs, then do one of three things: answer their question, hand the request to the skill that does it, or run several skills in order.
+Work out what the user needs, then answer their question, configure OpenSpec, or run one or more workflow skills.
 
 **How OpenSpec fits together**
 
@@ -83,6 +101,8 @@ You are the starting point for anything OpenSpec in this project. Work out what 
 - A change usually goes: explore (optional), propose, apply, verify (optional), archive. Archiving updates the specs and moves the change to \`openspec/changes/archive/\`.
 
 ${ROUTER_PROJECT_ROOT_GUARD}
+
+**Project configuration:** To write or edit \`openspec/config.yaml\` (or \`config.yml\`), read \`references/answers.md\` and follow its setup guidance.
 
 **When the user is unsure**
 
