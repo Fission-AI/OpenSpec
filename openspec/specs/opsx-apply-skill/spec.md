@@ -46,6 +46,27 @@ The `/opsx:apply` skill template and CLI contract SHALL keep their existing chan
 - **WHEN** apply instructions return configured operation inputs
 - **THEN** no CLI-controlled apply state transition, required implementation task, or completion criterion is added, removed, or replaced solely by this change
 
+### Requirement: Verify tracked task progress
+
+The `/opsx:apply` skill and command SHALL verify checkbox edits locally and use the CLI's current progress and state when reporting completion or a pause.
+
+#### Scenario: Complete a tracked task
+
+- **WHEN** the completed task still matches the unchecked item at the returned `sourcePath` and `line`
+- **THEN** Apply checks only that item, verifies the edit and updates progress locally without refreshing apply instructions after each task
+
+#### Scenario: Task location or edit is uncertain
+
+- **WHEN** the location is stale, the edit is uncertain or tasks change unexpectedly
+- **THEN** Apply refreshes apply instructions and uses the returned tasks and progress
+- **AND** it pauses if it cannot identify the exact task before editing
+
+#### Scenario: Report tracked progress after edits
+
+- **WHEN** Apply is about to report completion or a pause and has edited checkboxes since the last read
+- **THEN** it refreshes apply instructions once and reports completion only for `state: "all_done"`
+- **AND** it continues with any remaining actionable tasks unless paused or blocked
+
 ### Requirement: Handle Apply lifecycle checkpoints
 
 The `/opsx:apply` skill and command SHALL take lifecycle actions only from the optional `lifecycle` and `lifecycleError` fields of the initial `openspec instructions apply --change "<name>" --json` read, and SHALL handle each action following `lifecycle.handling`. It SHALL NOT make extra CLI calls, including `openspec lifecycle actions`, to find them.
