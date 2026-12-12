@@ -54,7 +54,7 @@ Check an answer against the CLI's own help (\`openspec <command> --help\`) befor
 Keep a line only if it changes how the agent writes artifacts or carries out a workflow. Leave out general project documentation and facts the agent can read from the code, such as the tech stack.
 
 - Put shared constraints in \`context\`. Every artifact gets them, as do create, apply, and archive.
-- Put instructions for one artifact under \`rules\`, keyed by its ID in the project's schema.
+- Put instructions for one artifact under \`rules\`, keyed by the artifact ID.
 - For how to apply or archive a change, use \`operations.apply.guidance\` or \`operations.archive.guidance\`.
 
 \`\`\`yaml
