@@ -17,7 +17,7 @@ maintain.
 | How should a user install the CLI, update it, uninstall it? | [Start › Installation](start/installation.md) | Answered |
 | How can a user hand install and setup to their AI assistant? | [Start › Installation](start/installation.md), the install.md prompt | Answered |
 | How should a user add OpenSpec to their repo? | [Start › Set up your project](start/setup.md) | Answered |
-| How do the workflows get into a user's tool, and why skills and commands both? | [Start › Set up your project](start/setup.md) | Answered |
+| How do the workflows get into a user's tool? | [Start › Set up your project](start/setup.md) | Answered |
 | How do we teach the loop: propose, review, apply, archive? | [Start › Quickstart](start/quickstart.md) | Answered |
 | How should a user run their first change end to end? | [Start › Quickstart](start/quickstart.md) | Answered |
 | How does a user know which prompts go in the AI chat and which commands in the terminal? | [Start › Quickstart](start/quickstart.md) inline with each step, then [Help › FAQ](help/faq.md) | Answered |
@@ -38,10 +38,13 @@ maintain.
 | How do we explain what's customizable in OpenSpec? | [Customize › Overview](customize/overview.md) | Answered |
 | How does a user pick the right customization level, and when should they escalate from config to schemas? | [Customize › Overview](customize/overview.md), the "Not sure which to use?" section | Answered |
 | How should a user choose which workflows are installed? | [Customize › Profiles](customize/profiles.md) | Answered |
-| How does a user switch to skills only or commands only? | [Customize › Profiles](customize/profiles.md), Delivery section; [Start › Set up your project](start/setup.md) owns why both forms exist | Answered |
+| What happened to the `delivery` setting? | [Customize › Profiles](customize/profiles.md), Delivery section; [Help › Upgrade to 2.0](help/upgrade-to-2.md) | Answered |
 | How does a user make the workflows plan changes their way: context, rules, and guidance? | [Customize › Project configuration](customize/project-config.md) | Answered |
 | How does a user get artifacts written in a language other than English? | [Customize › Project configuration](customize/project-config.md), the context section's "Another language" note | Answered |
+| How does a user add reusable actions at specific workflow checkpoints, and when should they use lifecycle actions instead of tasks or other config fields? | [Customize › Lifecycle actions](customize/lifecycle-actions.md) | Answered |
 | How should a user change what OpenSpec produces? | [Customize › Schemas](customize/schemas.md), with the fork walkthrough in "Creating your own custom schema" | Answered |
+| How does a user share one OpenSpec setup across projects? | [Customize › Presets](customize/presets.md) | Answered |
+| How should a team run one preset collection across many repos: what goes in it, how to roll it out, and how to change it? | [Guides › Adopting › Presets across repos](guides/presets.md) | Answered |
 | How should a user edit the installed skill prompts? | No owner: `customize/skills.md` is parked (README TODO) until there's a good answer to `openspec update` overwriting edits | Gap |
 | How should a user run OpenSpec across multiple repos? | [Multi-repo › Stores](multi-repo/stores.md); [Start › Set up your project](start/setup.md) routes there from "Pick where OpenSpec lives" | Answered |
 | How should a user plan a change that spans repos? | [Multi-repo › Stores](multi-repo/stores.md) | Answered |
@@ -62,4 +65,5 @@ maintain.
 | What should a user do when OpenSpec doesn't do what they expected? | [Help › Troubleshooting](help/troubleshooting.md), then [Help › FAQ](help/faq.md) | Skeleton |
 | Where does a user go for help or to report a bug? | [Help › Troubleshooting](help/troubleshooting.md), Getting help | Skeleton |
 | How should a user move off the legacy `/openspec:*` commands? | [Help › Migration](help/legacy/migration.md) | Skeleton |
+| Where can a user find community schema examples and projects, or submit their own? | [Community](community/index.md) | Answered |
 | How does a script or CI drive the CLI programmatically? | Off-site by decision: repo-side contributor docs, per [sources.md](sources.md) | Off-site |

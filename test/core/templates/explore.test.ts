@@ -21,8 +21,8 @@ import {
 import { generateCommands } from '../../../src/core/command-generation/generator.js';
 import { getProfileWorkflows } from '../../../src/core/profiles.js';
 
-// Bodies as generated with every workflow installed. Profile-dependent
-// handoffs are covered separately below.
+// Bodies as generated. The text is the same for every profile; the handoffs'
+// "if installed" wording is covered separately below.
 const skill = getSkillTemplates().find(e => e.workflowId === 'explore')!.template;
 const command = getCommandTemplates().find(e => e.id === 'explore')!.template;
 
@@ -178,10 +178,10 @@ describe('explore templates', () => {
     }
   });
 
-  it('requires separate confirmation before any file-writing action (#1715)', () => {
+  it('requires separate confirmation before writing a capture the agent offered (#1715)', () => {
     for (const [label, body] of bodies) {
       expect(body, label).toContain(
-        'Before the first write-capable action'
+        'When you offer to capture work'
       );
       expect(body, label).toContain('name the artifacts or files you would change');
       expect(body, label).toContain('ask a direct yes/no question');
@@ -191,7 +191,7 @@ describe('explore templates', () => {
       );
       expect(body, label).toContain('run read-only commands or tools without confirmation');
       expect(body, label).toContain(
-        'Confirmation covers only the scope you described; ask again before expanding it'
+        'Ask before expanding the capture scope'
       );
     }
   });
@@ -199,13 +199,13 @@ describe('explore templates', () => {
   it('treats workflow configuration and write-capable commands as changes (#1715)', () => {
     for (const [label, body] of bodies) {
       expect(body, label).toContain(
-        'creating or editing schemas, templates, or `openspec/config.yaml` is a change'
+        'Never write application code or change workflow configuration (schemas, templates, or `openspec/config.yaml`), including through a Create action'
       );
       expect(body, label).toContain(
-        'including `openspec new change` or another command that writes files'
+        "wait for the user's answer before running `openspec new change` or writing any files"
       );
       expect(body, label).toContain(
-        'Creating or updating OpenSpec change artifacts within the confirmed scope is fine, writing anything else is not'
+        'Outside those actions, write only the confirmed change artifacts'
       );
     }
   });
@@ -220,12 +220,10 @@ describe('explore templates', () => {
   it('treats an explicit capture request as the write confirmation (#1828)', () => {
     for (const [label, body] of bodies) {
       expect(body, label).toContain(
-        'An explicit request from the user to capture the exploration as a new change is itself that confirmation'
+        'An explicit request to capture a new change confirms creation and the artifacts the user named'
       );
-      // Scoped to change artifacts, so the carve-out cannot reach the
-      // workflow configuration #1715 reported an agent editing.
       expect(body, label).toContain(
-        'covering the change and the change artifacts the request names'
+        'Never implement code in Explore, even through a lifecycle action'
       );
     }
   });
@@ -233,12 +231,12 @@ describe('explore templates', () => {
   it('keeps the strict rule for a capture the agent proposed itself (#1828)', () => {
     for (const [label, body] of bodies) {
       expect(body, label).toContain(
-        'That rule governs `openspec new change` whenever you are the one proposing the capture'
+        "If you offer to capture, wait for the user's answer before running `openspec new change`"
       );
       // The guardrail points at the capture transition rather than restating
       // the contract a third time, so the three sites cannot drift apart.
       expect(body, label).toContain(
-        "the user's own capture request is the exception, handled in the capture transition above"
+        "For the user's own capture request, follow the capture rules above"
       );
     }
   });
@@ -247,14 +245,14 @@ describe('explore templates', () => {
     for (const [label, body] of bodies) {
       const transition = newChangeTransition(body, label);
       const carveOut = transition.indexOf(
-        'that request is the confirmation required above'
+        "A user's request to capture a new change confirms creation and the artifacts they requested"
       );
       const scaffold = transition.indexOf('1. Run `openspec new change "<name>"`');
 
       expect(carveOut, label).toBeGreaterThanOrEqual(0);
       expect(scaffold, label).toBeGreaterThan(carveOut);
       expect(transition, label).toContain(
-        'creating the change artifacts the request names, and nothing else'
+        'Outside those actions, write only the confirmed change artifacts'
       );
     }
   });
@@ -267,10 +265,10 @@ describe('explore templates', () => {
       const transition = newChangeTransition(body, label);
 
       expect(transition, label).toContain(
-        'This holds only when the request is theirs'
+        "A user's request to capture a new change confirms creation"
       );
       expect(transition, label).toContain(
-        'a yes to an offer you made confirms only the scope your offer itself named'
+        'An accepted offer confirms only what you offered'
       );
     }
   });
@@ -283,7 +281,7 @@ describe('explore templates', () => {
       const transition = newChangeTransition(body, label);
 
       expect(transition, label).toContain(
-        "Don't re-ask for what they already asked for; do ask before anything beyond it"
+        'Run `auto` actions without asking again and ask before running `suggest` actions'
       );
       expect(transition, label).not.toContain('Do not ask for a second confirmation');
       expect(transition, label).toContain('ask before expanding the capture');
@@ -298,7 +296,7 @@ describe('explore templates', () => {
   it('keeps the carve-out scoped to what the request named (#1828, #1715)', () => {
     for (const [label, body] of bodies) {
       expect(body, label).toContain(
-        'Confirmation covers only the scope you described; ask again before expanding it'
+        'Ask before expanding the capture scope'
       );
       expect(body, label).toContain(
         'Answering design or clarifying questions is never consent to write'
@@ -307,7 +305,7 @@ describe('explore templates', () => {
         'Accepting an answer or a batch of recommendations is not permission to write'
       );
       expect(body, label).toContain(
-        'creating or editing schemas, templates, or `openspec/config.yaml` is a change'
+        'Never write application code or change workflow configuration (schemas, templates, or `openspec/config.yaml`), including through a Create action'
       );
     }
   });
@@ -329,19 +327,13 @@ describe('explore templates', () => {
   const CAPTURE_WORDS = /(openspec new change|scaffold|captur|write-capable|first write)/i;
 
   const SANCTIONED_CONSENT = [
-    // The stance paragraph: the rule, then the carve-out.
-    /You MAY create or update OpenSpec change artifacts .* within a confirmed scope/,
-    /Before the first write-capable action, name the artifacts or files you would change/,
-    /An explicit request from the user to capture the exploration as a new change is itself that confirmation/,
-    // The capture branch: the carve-out and both of its fences.
-    /that request is the confirmation required above/,
-    /This holds only when the request is theirs/,
-    /a yes to an offer you made confirms only the scope your offer itself named/,
-    /Don't re-ask for what they already asked for/,
+    /When you offer to capture work, name the artifacts or files you would change/,
+    /An explicit request to capture a new change confirms creation and the artifacts the user named/,
+    /A user's request to capture a new change confirms creation and the artifacts they requested/,
+    /An accepted offer confirms only what you offered/,
+    /Once creation is confirmed, follow the configured Create actions within normal tool permissions/,
+    /Outside those actions, write only the confirmed change artifacts/,
     /Do not create an unrequested prerequisite unless the user approves/,
-    // The guardrail: the rule, and a pointer back to the branch.
-    /Before the first write-capable action—including `openspec new change`/,
-    /That rule governs `openspec new change` whenever you are the one proposing the capture/,
   ];
 
   // The `--store` reminder repeats on five steps and says "confirmed" only to
@@ -434,7 +426,7 @@ describe('explore templates', () => {
       );
       expect(transition, label).toContain('Capture the artifact(s) the user requested');
       expect(transition, label).toContain(
-        'without asking them to invoke another workflow command'
+        'without asking them to invoke another workflow.'
       );
       expect(transition, label).toContain(
         'process the requested artifacts in dependency order'
@@ -602,244 +594,12 @@ describe('explore templates', () => {
 });
 
 // Regression for #869: explore refused to implement and told the agent to
-// "create a change proposal" without ever naming the workflow that does it.
-// With no named exit, agents answered the discovery questions and then went
-// straight to writing code - the failure two reporters hit through Copilot.
-describe('explore handoff to the propose workflow (#869)', () => {
-  it('names the propose workflow when the user asks for implementation', () => {
+describe('leaving explore mode', () => {
+  it('offers to capture a change and waits for a new request before implementation', () => {
     for (const [label, body] of bodies) {
-      expect(body, label).toContain(
-        'point them at `/opsx:propose`, which turns the discussion into a change'
-      );
-      expect(body, label).toContain('The work happens from that change, never from explore mode');
-      expect(body, label).not.toContain(
-        'remind them to exit explore mode first and create a change proposal'
-      );
-    }
-  });
-
-  it('names the propose workflow where discovery ends', () => {
-    for (const [label, body] of bodies) {
-      expect(body, label).toContain(
-        '**Flow into a proposal**: "Ready to start? Run `/opsx:propose` and this becomes a change."'
-      );
-      expect(body, label).not.toContain('I can create a change proposal');
-    }
-  });
-
-  it('pairs the do-not-implement guardrail with the handoff', () => {
-    for (const [label, body] of bodies) {
-      expect(body, label).toContain(
-        'When the user is ready to build, name the handoff rather than starting: `/opsx:propose` turns the discussion into a change, and the work happens there'
-      );
-    }
-  });
-
-  it('offers the handoff as a next step in the closing summary', () => {
-    expect(skill.instructions).toContain('- Turn this into a change: `/opsx:propose`');
-    expect(skill.instructions).not.toContain('- Create a change proposal');
-  });
-
-  // The reference has to be the canonical `/opsx:<id>` form of a known
-  // command id, or the per-tool transformers leave it as written and the
-  // skill advertises an invocation no tool registers (#727, #1307).
-  it('writes the reference so per-tool rendering rewrites it', () => {
-    for (const [label, body] of bodies) {
-      const rendered = transformToSkillReferences(body);
-      expect(rendered, label).toContain('/openspec-propose');
-      expect(rendered, label).not.toContain('/opsx:propose');
-    }
-  });
-});
-
-// The handoff is only useful if every tool renders it as an invocation that
-// tool actually registers. These assertions walk the real registries rather
-// than a hand-picked few, so a new adapter or a changed invocation shape
-// cannot quietly leave explore advertising a command nobody answers to
-// (the #727 / #1307 failure mode).
-describe('explore handoff renders for every delivery surface (#869)', () => {
-  // Both workflows explore hands off to. Each is a `CORE_WORKFLOWS` member,
-  // so naming them does not advertise anything the default profile omits.
-  const HANDOFF_IDS = ['propose', 'apply'] as const;
-
-  function canonicalCount(body: string, commandId: string): number {
-    return occurrenceCount(body, `/opsx:${commandId}`);
-  }
-
-  it('names both handoff workflows in both bodies before any rendering', () => {
-    for (const [label, body] of bodies) {
-      for (const commandId of HANDOFF_IDS) {
-        expect(canonicalCount(body, commandId), `${label} ${commandId}`).toBeGreaterThan(0);
-      }
-    }
-  });
-
-  it('rewrites every reference for each registered command adapter', () => {
-    const adapters = CommandAdapterRegistry.getAll();
-    expect(adapters.length).toBeGreaterThan(0);
-
-    for (const adapter of adapters) {
-      const invocation = getInvocationForAdapter(adapter);
-
-      for (const [label, body] of bodies) {
-        const rendered = transformCommandInvocations(body, invocation);
-
-        for (const commandId of HANDOFF_IDS) {
-          const expected = formatCommandInvocation(invocation, commandId);
-          const where = `${adapter.toolId} ${label} ${commandId}`;
-
-          // Every canonical reference became this tool's spelling. Counting
-          // rather than substring-matching catches a partial rewrite, and it
-          // holds for the namespaced tools whose spelling is the canonical one.
-          expect(occurrenceCount(rendered, expected), where).toBe(
-            canonicalCount(body, commandId)
-          );
-        }
-      }
-    }
-  });
-
-  it('rewrites every reference for each skills-only tool', () => {
-    for (const tool of AI_TOOLS) {
-      const transform = getSkillReferenceTransformer(tool.value);
-
-      for (const [label, body] of bodies) {
-        const rendered = transform(body);
-
-        expect(rendered, `${tool.value} ${label}`).not.toContain('/opsx:');
-        expect(occurrenceCount(rendered, 'openspec-propose'), `${tool.value} ${label}`).toBe(
-          canonicalCount(body, 'propose')
-        );
-        expect(
-          occurrenceCount(rendered, 'openspec-apply-change'),
-          `${tool.value} ${label}`
-        ).toBe(canonicalCount(body, 'apply'));
-      }
-    }
-  });
-
-  it('keeps the handoff readable on the shared .agents tree Codex writes', () => {
-    for (const [label, body] of bodies) {
-      const rendered = transformToCodexCompatibleSkillReferences(body);
-
-      expect(rendered, label).not.toContain('/opsx:');
-      expect(
-        occurrenceCount(rendered, '$openspec-propose (Codex) or /openspec-propose (other agents)'),
-        label
-      ).toBe(canonicalCount(body, 'propose'));
-      expect(
-        occurrenceCount(
-          rendered,
-          '$openspec-apply-change (Codex) or /openspec-apply-change (other agents)'
-        ),
-        label
-      ).toBe(canonicalCount(body, 'apply'));
-    }
-  });
-});
-
-// Regression for #869: the seamless capture path let explore scaffold a
-// change and write artifacts, then said nothing about what came next. An
-// agent holding a fresh proposal inside explore mode has an obvious wrong
-// next move, which is the one the issue reported.
-describe('explore capture path names where the work continues (#869)', () => {
-  it('ends the capture by naming propose and apply', () => {
-    for (const [label, body] of bodies) {
-      const transition = newChangeTransition(body, label);
-
-      expect(transition, label).toContain(
-        'When the requested capture is done, stop there and name where the work continues'
-      );
-      expect(transition, label).toContain('`/opsx:propose` writes the remaining planning artifacts');
-      expect(transition, label).toContain('`/opsx:apply` implements the change once tasks exist');
-    }
-  });
-
-  it('says that capturing artifacts is not permission to implement them', () => {
-    for (const [label, body] of bodies) {
-      const transition = newChangeTransition(body, label);
-      expect(transition, label).toContain(
-        'Capturing artifacts never starts implementing them'
-      );
-    }
-  });
-});
-
-// A custom profile can install explore without propose or apply. Explore must
-// then not name a handoff to a workflow that was never generated; the agent
-// would be sent to a command nobody answers to. Checked through the same
-// registries init and update call, on both delivery surfaces.
-describe('explore handoffs follow the installed workflow set (#869)', () => {
-  const PROFILES: Array<[string, string[], Array<'propose' | 'apply'>]> = [
-    ['explore only', ['explore'], ['propose', 'apply']],
-    ['explore + propose without apply', ['explore', 'propose'], ['apply']],
-  ];
-
-  function exploreSkillBody(workflows: string[]): string {
-    const entry = getSkillTemplates(workflows).find(e => e.workflowId === 'explore');
-    expect(entry).toBeDefined();
-    return entry!.template.instructions;
-  }
-
-  function exploreCommandBody(workflows: string[]): string {
-    const entry = getCommandContents(workflows).find(e => e.id === 'explore');
-    expect(entry).toBeDefined();
-    return entry!.body;
-  }
-
-  it.each(PROFILES)('%s: generated skills never name a missing workflow', (_name, workflows, missing) => {
-    const body = exploreSkillBody(workflows);
-    for (const tool of AI_TOOLS) {
-      const content = generateSkillContent(
-        getSkillTemplates(workflows).find(e => e.workflowId === 'explore')!.template,
-        'TEST',
-        getSkillReferenceTransformer(tool.value)
-      );
-      for (const id of missing) {
-        const skillName = id === 'propose' ? 'openspec-propose' : 'openspec-apply-change';
-        expect(content, `${tool.value} ${id}`).not.toContain(skillName);
-      }
-    }
-    for (const id of missing) {
-      expect(body).not.toContain(`/opsx:${id}`);
-      expect(transformToCodexCompatibleSkillReferences(body)).not.toMatch(
-        new RegExp(`openspec-${id}`)
-      );
-    }
-    expect(body).not.toContain('[[opsx:');
-  });
-
-  it.each(PROFILES)('%s: generated commands never name a missing workflow', (_name, workflows, missing) => {
-    const contents = getCommandContents(workflows);
-    for (const adapter of CommandAdapterRegistry.getAll()) {
-      const invocation = getInvocationForAdapter(adapter);
-      const explore = generateCommands(contents, adapter).find(c =>
-        c.fileContent.includes('Enter explore mode')
-      );
-      expect(explore, adapter.toolId).toBeDefined();
-      for (const id of missing) {
-        expect(explore!.fileContent, `${adapter.toolId} ${id}`).not.toContain(
-          formatCommandInvocation(invocation, id)
-        );
-        expect(explore!.fileContent, `${adapter.toolId} ${id}`).not.toContain(`/opsx:${id}`);
-      }
-      expect(explore!.fileContent, adapter.toolId).not.toContain('[[opsx:');
-    }
-    expect(exploreCommandBody(workflows)).not.toContain('[[opsx:');
-  });
-
-  it.each(PROFILES)('%s: explore still names a way forward', (_name, workflows) => {
-    for (const body of [exploreSkillBody(workflows), exploreCommandBody(workflows)]) {
-      expect(body).toContain('Capturing artifacts never starts implementing them');
-      expect(body).toContain('The work happens from that change, never from explore mode');
-    }
-  });
-
-  it('keeps both named handoffs when propose and apply are installed (core profile)', () => {
-    const core = getProfileWorkflows('core');
-    for (const body of [exploreSkillBody([...core]), exploreCommandBody([...core])]) {
-      expect(body).toContain('point them at `/opsx:propose`');
-      expect(body).toContain('`/opsx:apply` implements the change once tasks exist');
+      expect(body, label).toContain('offer to capture the discussion as a change');
+      expect(body, label).toContain('Capturing artifacts never starts implementing them');
+      expect(body, label).toContain('To implement, start from the tasks after leaving explore mode');
     }
   });
 });

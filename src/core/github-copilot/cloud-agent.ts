@@ -326,14 +326,29 @@ function isManagedCopilotCloudFile(
   return isCurrentCopilotCloudFile(relPath, content) || isLegacyCopilotCloudFile(relPath, content);
 }
 
+/**
+ * Every change the cloud-file sync makes on disk. `update --dry-run` passes a
+ * recorder, so the plan comes from this same code rather than a description.
+ */
+export interface CopilotCloudFileOps {
+  writeFile(filePath: string, content: string): Promise<void>;
+  removeFile(filePath: string): Promise<void>;
+}
+
+const DIRECT_CLOUD_FILE_OPS: CopilotCloudFileOps = {
+  writeFile: (filePath, content) => FileSystemUtils.writeFile(filePath, content),
+  removeFile: (filePath) => fs.unlink(filePath),
+};
+
 async function reconcileCopilotCloudFile(
   fullPath: string,
-  relPath: CopilotCloudFile
+  relPath: CopilotCloudFile,
+  ops: CopilotCloudFileOps
 ): Promise<boolean> {
   const currentContent = COPILOT_CLOUD_FILE_CONTENTS[relPath];
 
   if (!(await FileSystemUtils.fileExists(fullPath))) {
-    await FileSystemUtils.writeFile(fullPath, currentContent);
+    await ops.writeFile(fullPath, currentContent);
     return true;
   }
 
@@ -345,7 +360,7 @@ async function reconcileCopilotCloudFile(
     return false;
   }
 
-  await FileSystemUtils.writeFile(fullPath, currentContent);
+  await ops.writeFile(fullPath, currentContent);
   return true;
 }
 
@@ -415,7 +430,8 @@ async function classifyCopilotAgentReconciliation(
  * @returns Object indicating which files were written.
  */
 export async function writeCopilotCloudFiles(
-  projectPath: string
+  projectPath: string,
+  ops: CopilotCloudFileOps = DIRECT_CLOUD_FILE_OPS
 ): Promise<{ setupStepsWritten: boolean; agentWritten: boolean }> {
   const setupStepsPath = FileSystemUtils.resolveProjectArtifactPath(
     projectPath,
@@ -442,13 +458,14 @@ export async function writeCopilotCloudFiles(
 
   const setupStepsWritten = await reconcileCopilotCloudFile(
     setupStepsPath,
-    COPILOT_CLOUD_FILES.setupSteps
+    COPILOT_CLOUD_FILES.setupSteps,
+    ops
   );
   let agentWritten = false;
   if (agentReconciliation === 'reconcile') {
-    agentWritten = await reconcileCopilotCloudFile(agentPath, COPILOT_CLOUD_FILES.agent);
+    agentWritten = await reconcileCopilotCloudFile(agentPath, COPILOT_CLOUD_FILES.agent, ops);
   } else if (agentReconciliation === 'remove-managed') {
-    await fs.unlink(agentPath);
+    await ops.removeFile(agentPath);
   }
 
   return { setupStepsWritten, agentWritten };
@@ -460,29 +477,31 @@ export async function writeCopilotCloudFiles(
  *
  * @returns Number of files removed.
  */
-export async function removeCopilotCloudFiles(projectPath: string): Promise<number> {
-  let removed = 0;
-  const managedPaths = Object.values(COPILOT_CLOUD_FILES).map((relPath) => ({
-    relPath,
-    fullPath: FileSystemUtils.resolveProjectArtifactPath(projectPath, relPath),
-  }));
-  for (const { fullPath } of managedPaths) {
-    await assertMissingOrRegularFile(fullPath);
+export async function removeCopilotCloudFiles(
+  projectPath: string,
+  ops: CopilotCloudFileOps = DIRECT_CLOUD_FILE_OPS,
+  afterRemove?: () => Promise<void>
+): Promise<number> {
+  const removed = new Map<string, string>();
+  const managed = new Map<string, string>();
+  for (const rel of Object.values(COPILOT_CLOUD_FILES)) {
+    const file = FileSystemUtils.resolveProjectArtifactPath(projectPath, rel);
+    await assertMissingOrRegularFile(file);
+    if (!(await FileSystemUtils.fileExists(file))) continue;
+    const content = await FileSystemUtils.readFile(file);
+    if (isManagedCopilotCloudFile(rel, content)) managed.set(file, content);
   }
-
-  for (const { relPath, fullPath } of managedPaths) {
-    if (await FileSystemUtils.fileExists(fullPath)) {
-      const content = await FileSystemUtils.readFile(fullPath);
-      if (!isManagedCopilotCloudFile(relPath, content)) {
-        continue;
-      }
-
-      await fs.unlink(fullPath);
-      removed++;
+  try {
+    for (const [file, content] of managed) {
+      await ops.removeFile(file);
+      removed.set(file, content);
     }
+    await afterRemove?.();
+  } catch (error) {
+    for (const [file, content] of removed) await ops.writeFile(file, content);
+    throw error;
   }
-
-  return removed;
+  return removed.size;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -554,18 +573,27 @@ export async function isCopilotCloudEnabled(projectPath: string): Promise<boolea
  */
 export async function persistCopilotCloudOptIn(
   projectPath: string,
-  value: boolean
+  value: boolean,
+  required = false
 ): Promise<void> {
   const configPath = resolveConfigFilePath(projectPath);
   if (!configPath) {
+    if (required) {
+      const file = FileSystemUtils.resolveProjectArtifactPath(projectPath, 'openspec/config.yaml');
+      await FileSystemUtils.writeFile(file, `schema: spec-driven\ngithubCopilot:\n  cloudAgent: ${value}\n`);
+    }
     return;
   }
+  FileSystemUtils.assertProjectArtifactPath(projectPath, configPath);
   const existing = await FileSystemUtils.readFile(configPath);
   const parsed = parseDocument(existing);
   // A file YAML can't parse cleanly — a multi-document stream, a tab-indented
   // syntax error — can't be edited without corrupting it, and toString() would
   // throw. Leave it untouched rather than clobber or crash; such a file is
   // already invalid, so readProjectConfig ignores it anyway.
+  if (required && (parsed.errors.length || (parsed.contents !== null && !isMap(parsed.contents)))) {
+    throw new Error(`Cannot save the hosted Copilot setting in ${configPath}. Fix the YAML and run update again.`);
+  }
   if (parsed.errors.length > 0) {
     return;
   }

@@ -1,6 +1,5 @@
 import { CommandAdapterRegistry } from './command-generation/index.js';
 import { getInvocationForAdapter, type CommandInvocation } from './command-generation/invocation.js';
-import type { Delivery } from './global-config.js';
 
 export type CommandSurfaceCapability = 'adapter-backed' | 'skills-invocable' | 'none';
 
@@ -19,25 +18,22 @@ export function resolveCommandSurfaceCapability(toolId: string): CommandSurfaceC
     return 'adapter-backed';
   }
 
-  if (toolId === 'codex') {
+  if (toolId === 'codex' || toolId === 'warp') {
     return 'skills-invocable';
   }
 
   return 'none';
 }
 
-export function shouldGenerateSkillsForTool(toolId: string, delivery: Delivery): boolean {
-  return delivery !== 'commands' || resolveCommandSurfaceCapability(toolId) === 'skills-invocable';
-}
-
-export function shouldRemoveSkillsForTool(toolId: string, delivery: Delivery): boolean {
-  return delivery === 'commands' && resolveCommandSurfaceCapability(toolId) !== 'skills-invocable';
-}
-
-export function shouldGenerateCommandsForTool(toolId: string, delivery: Delivery): boolean {
-  return delivery !== 'skills' && resolveCommandSurfaceCapability(toolId) === 'adapter-backed';
-}
-
-export function shouldReconcileCommandFilesForTool(toolId: string, delivery: Delivery): boolean {
-  return delivery === 'skills' && resolveCommandSurfaceCapability(toolId) === 'adapter-backed';
+/**
+ * OpenSpec 2.0 installs skills only. Generated command files are gone for
+ * every tool and every `delivery` setting, which older configs may still
+ * hold; it is read but no longer changes what is installed. The command
+ * adapters stay, so cleanup can find the files earlier releases wrote.
+ *
+ * Every tool that had command files has the ones OpenSpec generated removed.
+ * Edited ones are kept and listed (see `reconcileCommandFiles`).
+ */
+export function shouldReconcileCommandFilesForTool(toolId: string): boolean {
+  return resolveCommandSurfaceCapability(toolId) === 'adapter-backed';
 }

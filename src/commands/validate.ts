@@ -1,4 +1,4 @@
-import ora from 'ora';
+import type { Ora } from 'ora';
 import path from 'path';
 import {
   describeNestedChange,
@@ -15,16 +15,21 @@ import {
   type ResolvedOpenSpecRoot,
   isStoreSelectedRoot,
 } from '../core/root-selection.js';
-import { isInteractive, resolveNoInteractive } from '../utils/interactive.js';
+import { canRenderSpinner, isInteractive, resolveNoInteractive } from '../utils/interactive.js';
 import { getSpecIds } from '../utils/item-discovery.js';
 import { getAvailableChanges } from './workflow/shared.js';
 import { nearestMatches } from '../utils/match.js';
 import { promises as fs } from 'fs';
 import { getTaskProgressDetailForChange, type SchemaGlobCache } from '../utils/task-progress.js';
+import { loadChangePreset } from '../utils/change-metadata.js';
 import { FileSystemUtils } from '../utils/file-system.js';
 import { folderStyleNameProblem } from '../core/id.js';
+import { readConfigParseError } from '../core/project-config.js';
+import { checkLifecycleConfigs } from '../core/lifecycle.js';
 
 type ItemType = 'change' | 'spec';
+/** Bulk results also carry project config checks (`validate --all` only). */
+type BulkItemType = ItemType | 'config';
 
 interface ExecuteOptions {
   all?: boolean;
@@ -44,7 +49,7 @@ interface ExecuteOptions {
 
 interface BulkItemResult {
   id: string;
-  type: ItemType;
+  type: BulkItemType;
   valid: boolean;
   issues: { level: 'ERROR' | 'WARNING' | 'INFO'; path: string; message: string }[];
   durationMs: number;
@@ -56,7 +61,7 @@ interface BulkValidationResult<T extends BulkItemResult = BulkItemResult> {
   items: T[];
   summary: {
     totals: { items: number; passed: number; failed: number };
-    byType: Partial<Record<ItemType, { items: number; passed: number; failed: number }>>;
+    byType: Partial<Record<BulkItemType, { items: number; passed: number; failed: number }>>;
   };
   root: ReturnType<typeof toRootOutput>;
 }
@@ -117,6 +122,28 @@ export class ValidateCommand {
       return;
     }
 
+    // Every other command ignores an unreadable or unparseable config with a
+    // warning, so validate is where CI has to catch it (#1892).
+    const configError = readConfigParseError(root.path);
+    if (configError) {
+      const unreadable = configError.kind === 'read';
+      const message = unreadable
+        ? `Could not read ${configError.filePath} (${configError.message}).`
+        : `Could not parse ${configError.filePath} (${configError.message}).`;
+      const fix = unreadable
+        ? `Make ${configError.filePath} a readable file, or remove it.`
+        : `Fix the YAML syntax in ${configError.filePath}.`;
+      const code = unreadable ? 'unreadable_config' : 'unparseable_config';
+      if (options.json) {
+        console.log(JSON.stringify({ status: [{ severity: 'error', code, message, fix }] }, null, 2));
+      } else {
+        console.error(`Error: ${message}`);
+        console.error(`Fix: ${fix}`);
+      }
+      process.exitCode = 1;
+      return;
+    }
+
     const interactive = isInteractive(options);
 
     // Archived-task linting is its own scope: it checks task completion of
@@ -137,6 +164,7 @@ export class ValidateCommand {
       await this.runBulkValidation(root, {
         changes: !!options.all || !!options.changes,
         specs: !!options.all || !!options.specs,
+        config: !!options.all,
       }, { strict: !!options.strict, json: !!options.json, concurrency: options.concurrency, noInteractive: resolveNoInteractive(options), findingsScope });
       return;
     }
@@ -334,6 +362,7 @@ export class ValidateCommand {
         process.exitCode = 1;
         return;
       }
+      loadChangePreset(changeDir, root.path);
       const report = await validator.validateChangeDeltaSpecs(changeDir, {
         mainSpecsDir: root.specsDir,
         projectRoot: root.path,
@@ -392,9 +421,9 @@ export class ValidateCommand {
       bullets.push('- Only specs may be nested by domain; change directories are always flat');
     } else if (type === 'change' && conflictIssue) {
       bullets.push('- This change declares skip_specs (no spec deltas): delete the files under specs/, or remove skip_specs from .openspec.yaml if requirements do change');
-      bullets.push('- skip_specs is only honored when .openspec.yaml is valid change metadata (schema: <name> naming a known schema is required)');
+      bullets.push('- skip_specs is only honored when .openspec.yaml is valid change metadata (it needs a known schema or a linked preset)');
     } else if (type === 'change' && invalidMarkerIssue) {
-      bullets.push('- Fix .openspec.yaml so the skip_specs marker can be honored (schema: <name> naming a known schema is required)');
+      bullets.push('- Fix .openspec.yaml so the skip_specs marker can be honored (it needs a known schema or a linked preset)');
       bullets.push('- Or remove skip_specs from .openspec.yaml and add delta specs instead');
     } else if (type === 'change') {
       bullets.push('- Ensure change has deltas in specs/: use headers ## ADDED/MODIFIED/REMOVED/RENAMED Requirements');
@@ -432,7 +461,9 @@ export class ValidateCommand {
 
   private printBulkDetails(results: BulkItemResult[], root: ResolvedOpenSpecRoot): void {
     const firstFailure = results.find((res) => !res.valid);
-    if (firstFailure) {
+    if (firstFailure?.type === 'config') {
+      console.log(`Details: ${withStoreFlag(root, 'openspec lifecycle actions')}`);
+    } else if (firstFailure) {
       const storeFlag = isStoreSelectedRoot(root) ? ` --store ${root.storeId}` : '';
       console.log(
         `Details: openspec validate ${firstFailure.id} --type ${firstFailure.type}${storeFlag}`
@@ -440,8 +471,12 @@ export class ValidateCommand {
     }
   }
 
-  private async runBulkValidation(root: ResolvedOpenSpecRoot, scope: { changes: boolean; specs: boolean }, opts: { strict: boolean; json: boolean; concurrency?: string; noInteractive?: boolean; findingsScope?: BulkScope }): Promise<void> {
-    const spinner = !opts.json && !opts.noInteractive ? ora('Validating...').start() : undefined;
+  private async runBulkValidation(root: ResolvedOpenSpecRoot, scope: { changes: boolean; specs: boolean; config?: boolean }, opts: { strict: boolean; json: boolean; concurrency?: string; noInteractive?: boolean; findingsScope?: BulkScope }): Promise<void> {
+    let spinner: Ora | undefined;
+    if (!opts.json && isInteractive(opts) && canRenderSpinner()) {
+      const { default: ora } = await import('ora');
+      spinner = ora('Validating...').start();
+    }
     const [changeIds, specIds] = await Promise.all([
       scope.changes ? this.listChangeIds(root) : Promise.resolve<string[]>([]),
       scope.specs ? getSpecIds(root.path) : Promise.resolve<string[]>([]),
@@ -467,6 +502,7 @@ export class ValidateCommand {
             durationMs: Date.now() - start,
           };
         }
+        loadChangePreset(changeDir, root.path);
         const report = await validator.validateChangeDeltaSpecs(changeDir, {
           mainSpecsDir: root.specsDir,
           projectRoot: root.path,
@@ -475,6 +511,16 @@ export class ValidateCommand {
         return { id, type: 'change' as const, valid: report.valid, issues: report.issues, durationMs };
       });
     }
+    // Strict lifecycle config is checked by --all only, so a lifecycle typo
+    // never blocks --specs, --changes, or single-item validation.
+    const lifecycleIssues = scope.config ? checkLifecycleConfigs(root) : null;
+    const configResults: BulkItemResult[] = lifecycleIssues === null ? [] : [{
+      id: 'lifecycle',
+      type: 'config',
+      valid: lifecycleIssues.length === 0,
+      issues: lifecycleIssues.map((message) => ({ level: 'ERROR' as const, path: 'lifecycle', message })),
+      durationMs: 0,
+    }];
     for (const id of specIds) {
       queue.push(async () => {
         const start = Date.now();
@@ -485,7 +531,7 @@ export class ValidateCommand {
       });
     }
 
-    if (queue.length === 0) {
+    if (queue.length === 0 && configResults.length === 0) {
       spinner?.stop();
 
       const summary = {
@@ -515,7 +561,8 @@ export class ValidateCommand {
     let passed = 0;
     let failed = 0;
 
-    await new Promise<void>((resolve) => {
+    // A config-only run has an empty queue, and next() would never resolve.
+    if (queue.length > 0) await new Promise<void>((resolve) => {
       const next = () => {
         while (running < concurrency && index < queue.length) {
           const currentIndex = index++;
@@ -546,11 +593,16 @@ export class ValidateCommand {
     spinner?.stop();
 
     results.sort((a, b) => a.id.localeCompare(b.id));
+    for (const res of configResults) {
+      results.push(res);
+      if (res.valid) passed++; else failed++;
+    }
     const summary = {
       totals: { items: results.length, passed, failed },
       byType: {
         ...(scope.changes ? { change: summarizeType(results, 'change') } : {}),
         ...(scope.specs ? { spec: summarizeType(results, 'spec') } : {}),
+        ...(configResults.length > 0 ? { config: summarizeType(results, 'config') } : {}),
       },
     } as const;
 
@@ -615,7 +667,11 @@ export class ValidateCommand {
     // List first (may throw on a real archive-read failure), then start the
     // spinner so a thrown error never leaves a spinner spinning.
     const ids = await this.listArchivedChangeIds(root);
-    const spinner = !opts.json && !opts.noInteractive ? ora('Validating archived changes...').start() : undefined;
+    let spinner: Ora | undefined;
+    if (!opts.json && isInteractive(opts) && canRenderSpinner()) {
+      const { default: ora } = await import('ora');
+      spinner = ora('Validating archived changes...').start();
+    }
 
     // The archive is append-only and can hold thousands of changes; a single
     // run resolves them all under one constant projectRoot (root.path), so
@@ -706,7 +762,7 @@ export class ValidateCommand {
   }
 }
 
-function summarizeType(results: BulkItemResult[], type: ItemType) {
+function summarizeType(results: BulkItemResult[], type: BulkItemType) {
   const filtered = results.filter(r => r.type === type);
   const items = filtered.length;
   const passed = filtered.filter(r => r.valid).length;

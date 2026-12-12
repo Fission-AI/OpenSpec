@@ -20,11 +20,23 @@ export class SchemaLoadError extends Error {
   }
 }
 
+let packageSchemasDirOverride: (() => string) | undefined;
+
+/**
+ * Points the built-in schemas at another directory. The standalone binary has
+ * no package directory on disk, so it passes a function that extracts its
+ * embedded schemas; it runs only when a command first needs them.
+ */
+export function setPackageSchemasDir(resolveDir: () => string): void {
+  packageSchemasDirOverride = resolveDir;
+}
+
 /**
  * Gets the package's built-in schemas directory path.
  * Uses import.meta.url to resolve relative to the current module.
  */
 export function getPackageSchemasDir(): string {
+  if (packageSchemasDirOverride) return packageSchemasDirOverride();
   const currentFile = fileURLToPath(import.meta.url);
   // Navigate from dist/core/artifact-graph/ to package root's schemas/
   return path.join(path.dirname(currentFile), '..', '..', '..', 'schemas');
@@ -188,6 +200,15 @@ export function getSchemaDir(
  * @throws Error if schema is not found in any location
  */
 export function resolveSchema(name: string, projectRoot?: string): SchemaYaml {
+  return loadSchemaFromDir(resolveSchemaDir(name, projectRoot));
+}
+
+/**
+ * Resolves a schema name to the folder it's in, like `resolveSchema`.
+ *
+ * @throws Error if schema is not found in any location
+ */
+export function resolveSchemaDir(name: string, projectRoot?: string): string {
   // Normalize name (remove .yaml extension if provided)
   const normalizedName = name.replace(/\.ya?ml$/, '');
 
@@ -199,6 +220,15 @@ export function resolveSchema(name: string, projectRoot?: string): SchemaYaml {
     );
   }
 
+  return schemaDir;
+}
+
+/**
+ * Loads the schema in a folder.
+ *
+ * @param schemaDir - The folder that has the schema's schema.yaml
+ */
+export function loadSchemaFromDir(schemaDir: string): SchemaYaml {
   const schemaPath = path.join(schemaDir, 'schema.yaml');
 
   // Load and parse the schema

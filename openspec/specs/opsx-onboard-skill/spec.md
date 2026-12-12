@@ -105,7 +105,7 @@ The skill SHALL guide users through each artifact with narration explaining the 
 
 ### Requirement: Guided Implementation
 
-The skill SHALL implement tasks with narration connecting back to artifacts.
+The skill SHALL guide implementation through the installed Apply workflow, with narration connecting tasks back to artifacts.
 
 #### Scenario: Implementation with narration
 
@@ -122,6 +122,12 @@ The skill SHALL implement tasks with narration connecting back to artifacts.
 - **THEN** agent announces completion
 - **AND** summarizes what was done
 - **AND** transitions to archive phase
+
+#### Scenario: Apply pauses or is unavailable
+
+- **WHEN** Apply is blocked, pauses, or is unavailable
+- **THEN** the tutorial pauses at implementation and explains how to continue
+- **AND** it does not move on to Archive
 
 ### Requirement: Archive with Explanation
 

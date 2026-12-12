@@ -47,7 +47,7 @@ The system SHALL create bills differently.
 - **THEN** a bill is created
 `;
 
-describe('store root selection for normal commands', () => {
+describe('store root selection for normal commands', { timeout: 30_000 }, () => {
   let tempDir: string;
   let appRepo: string;
   let storeRoot: string;
@@ -186,8 +186,7 @@ describe('store root selection for normal commands', () => {
         expect(full.exitCode).toBe(0);
         expect(full.stdout.trim()).toBe(spec.trim());
       }
-    },
-    30_000
+    }
   );
 
   describe('selecting a registered store by id', () => {

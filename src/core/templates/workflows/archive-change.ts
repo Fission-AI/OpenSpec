@@ -5,28 +5,44 @@
  * templates file into workflow-focused modules.
  */
 import type { SkillTemplate, CommandTemplate } from '../types.js';
-import { optionalWorkflow } from '../optional-workflow.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
+
+const ARCHIVE_AFTER_SYNC_CHOICE = `After a pause, reuse the archive inputs from step 1 without fetching them again. Check the archive target again now. If \`<planningHome.changesDir>/archive/<target-name>\` exists, stop before writing any main spec, leave \`changeRoot\` where it is, and suggest renaming the existing archive or this change.
+
+   **Only if syncing was selected**, run
+   \`openspec instructions specs --change "<name>" --json\` once with the same
+   selected-root flags. Require a zero exit status and valid artifact-instruction
+   JSON. If the lookup fails or returns invalid JSON, report the error and stop
+   before writing any main spec or moving the change. A valid response with omitted
+   \`rules\` is the no-rules case. Apply returned \`rules\` only to the content and
+   form of main specs produced by this merge; do not use them as archive guidance,
+   change CLI behavior, or copy the rule text into any output file.
+
+   If \`lifecycle.before\` is present, handle it once following \`lifecycle.handling\`, whether or not you are syncing. If an action pauses, recheck the archive target before writing.
+
+   If syncing was not selected, skip sync and its verification and proceed to step 5.`;
 
 /**
  * Archiving must merge delta specs into the main specs; the `sync` workflow is
  * how it normally does that. A profile that selects `archive` gets `sync`
  * injected (see getProfileWorkflows), but an install whose workflow set was
  * read back off disk can still be missing it — in which case the merge has to
- * happen inline rather than be handed to a workflow that is not there.
+ * happen inline rather than be handed to a workflow that is not there. The
+ * text is the same for every profile, so it states both paths.
  */
-const SYNC_INLINE_HANDOFF = optionalWorkflow(
-  'sync',
-  'run the `/opsx:sync` workflow inline (agent-driven intelligent merge)',
-  'perform the delta-to-main-spec merge inline yourself (agent-driven intelligent merge)'
-);
+const SYNC_INLINE_HANDOFF =
+  'run the `/opsx:sync` workflow inline if that skill is installed, or otherwise perform the delta-to-main-spec merge inline yourself (an agent-driven intelligent merge either way)';
 
-const SYNC_GUARDRAIL = optionalWorkflow(
-  'sync',
-  'run the `/opsx:sync` workflow inline (agent-driven)',
-  'perform the delta-to-main-spec merge inline (agent-driven)'
-);
+const SYNC_GUARDRAIL =
+  'run the `/opsx:sync` workflow inline if that skill is installed, or otherwise perform the delta-to-main-spec merge inline yourself (agent-driven either way)';
+
+/**
+ * What the sync workflow guarantees, for the agent that has to do the merge
+ * itself because that skill is not installed. Shared with bulk archive.
+ */
+export const SYNC_FALLBACK_SAFEGUARDS =
+  '- When you merge inline because the sync skill is not installed, keep its safeguards. Delete a spec whose last requirement the delta removes only if the change\'s `.openspec.yaml` declares `retire_capabilities: true`, the spec has no other authored sections, and its path resolves inside the real specs root; otherwise stop before writing. After the merge, run `openspec validate --specs` with the same selected-root flags, and treat a failure as a failed sync: stop and leave `changeRoot` where it is';
 
 export function getArchiveChangeSkillTemplate(): SkillTemplate {
   return {
@@ -58,17 +74,18 @@ ${PROJECT_ROOT_GUARD}
 
    **Load current archive inputs before the existing archive checks:**
 
-   After resolving the selected change and planning root, run:
+   After resolving the selected change and planning root, run this once for the archive:
    \`\`\`bash
    openspec instructions archive --change "<name>" --json
    \`\`\`
    Keep the same selected-root flags on this command. This lookup is advisory and
-   optional: it only supplies extra prompt inputs, so it must never block archiving.
+   optional: a failed lookup must never block archiving.
    If it exits non-zero or returns invalid JSON — for example on an older CLI that
    does not support this command yet — continue the archive workflow with no
-   context and no operation guidance. Do not report an error and do not stop.
+   context, no operation guidance, and no lifecycle actions.
+   Do not report an error and do not stop.
 
-   A successful response may omit both optional fields. Treat \`context\` as a
+   A successful response may omit every optional field. Treat \`context\` as a
    required prompt-level input: read and consider it, and apply relevant project
    facts, conventions, and constraints. Treat \`operationGuidance\` as optional
    additive advice: read and consider every entry, and follow entries that are
@@ -82,6 +99,10 @@ ${PROJECT_ROOT_GUARD}
    either field, and do not copy their text verbatim into specs, change artifacts,
    or archive summaries unless the user separately asks for it. These are
    prompt-level behavior contracts, not enforceable checks.
+
+   The response may also include \`lifecycle\` (\`before\`, \`completed\`,
+   \`handling\`) or \`lifecycleError\`: project lifecycle actions for this archive.
+   Older CLIs omit both. When both are absent, skip every lifecycle step below.
 
 2. **Check artifact completion status**
 
@@ -99,27 +120,40 @@ ${PROJECT_ROOT_GUARD}
 
 3. **Check task completion status**
 
-   Read the tasks file (typically \`tasks.md\`) to check for incomplete tasks.
+   Run \`openspec list --json\` with the same selected-root flags and find the
+   entry in \`changes\` whose \`name\` exactly matches the selected change.
+   Require exactly one match and nonnegative integer \`totalTasks\` and
+   \`completedTasks\`, with \`completedTasks <= totalTasks\`. The CLI resolves
+   the schema's tracked task files, including custom artifact names, output
+   paths, and globs.
+   Incomplete tasks = \`totalTasks - completedTasks\`.
 
-   A checkbox is complete when its only content is \`x\` or \`X\`; spacing inside
-   the brackets does not matter, so \`- [ x]\` counts as complete too. Every
-   other marker is incomplete - \`- [ ]\`, an empty \`- []\`, and markers OpenSpec
-   assigns no meaning to such as \`- [~]\` or \`- [-]\`. Never read an unfamiliar
-   marker as complete.
+   Do not infer task completion from artifact status or the absence of a
+   top-level \`tasks.md\`. If the lookup fails, returns invalid JSON, omits or
+   duplicates the selected change, or returns invalid counts, report the problem
+   and stop before syncing or archiving.
+   The CLI counts only \`x\`/\`X\` checkbox markers as complete;
+   other markers, including unfamiliar ones, remain incomplete.
 
    **If incomplete tasks found:**
    - Display warning showing count of incomplete tasks
    - Ask the user to confirm they want to proceed
    - Proceed if user confirms
 
-   **If no tasks file exists:** Proceed without task-related warning.
+   **If \`totalTasks\` is zero:** Proceed without a task-related warning.
 
 4. **Assess delta spec sync state**
 
+   If \`lifecycleError\` is present: report its \`issues\` and \`fix\`, and stop before syncing specs or moving the change. Archiving never reaches \`lifecycle.completed\` on a broken config.
+
+   **Check the archive target first:** Record the target name as \`<target-name>\`: use the change name as-is when it already starts with a \`YYYY-MM-DD-\` prefix; otherwise prepend the current date as \`YYYY-MM-DD-<change-name>\`. Never stack a second date (same rule as \`openspec archive\`).
+
+   If \`<planningHome.changesDir>/archive/<target-name>\` already exists, stop before writing any main spec. Report the collision, name any main specs this run already synced, leave \`changeRoot\` where it is, and suggest renaming the existing archive or this change.
+
    Use \`artifactPaths.specs.existingOutputPaths\` from status JSON as the only
    delta-spec source. If the \`specs\` entry is missing or
-   \`existingOutputPaths\` is empty, proceed without a sync prompt and do not infer
-   delta specs from other artifacts.
+   \`existingOutputPaths\` is empty, skip sync and continue at the archive target recheck below.
+   The before actions still apply. Do not infer delta specs from other artifacts.
 
    **If delta specs exist:**
    - Compare each delta spec with its corresponding main spec at \`<planningHome.root>/openspec/specs/<capability-path>/spec.md\` (use the store-aware \`planningHome.root\` from step 2, not a hardcoded repo path)
@@ -133,30 +167,34 @@ ${PROJECT_ROOT_GUARD}
 
    **Prompt options:**
    - If any capability is sync-blocked: explain why and offer only "Archive without syncing", "Cancel"
-   - Otherwise, if changes needed: "Sync now (recommended)", "Archive without syncing"
+   - Otherwise, if changes needed: "Sync now (recommended)", "Archive without syncing", "Cancel"
    - Otherwise, if already synced: "Archive now", "Sync anyway", "Cancel"
 
    Route on the answer:
    - "Cancel" — stop, do not archive
-   - "Archive without syncing" or "Archive now" — proceed to archive
-   - "Sync now" or "Sync anyway" — sync, then verify (below). Do not start any sync while a capability is sync-blocked; explain the blocker and repeat the available choices.
+   - "Archive without syncing" or "Archive now" — skip sync and continue through the checks below
+   - "Sync now" or "Sync anyway" — select sync, then continue through the checks below. Do not start any sync while a capability is sync-blocked; explain the blocker and repeat the available choices.
    - Anything else — ask again rather than archiving
 
-   Before a selected sync writes any main spec, run
-   \`openspec instructions specs --change "<name>" --json\` once with the same
-   selected-root flags. Require a zero exit status and valid artifact-instruction
-   JSON. If the lookup fails or returns invalid JSON, report the error and stop
-   before writing any main spec or moving the change. A valid response with omitted
-   \`rules\` is the no-rules case. Apply returned \`rules\` only to the content and
-   form of main specs produced by this merge; do not use them as archive guidance,
-   change CLI behavior, or copy the rule text into any output file.
+   ${ARCHIVE_AFTER_SYNC_CHOICE}
 
-   Then run the \`openspec-sync-specs\` workflow inline (agent-driven intelligent merge) for change '<name>', passing the delta spec analysis and the fetched specs-rule snapshot from above, and wait for it to finish. The inline sync must reuse that snapshot without fetching \`specs\` instructions again. Do not delegate it to a background task — step 5 would move \`changeRoot\` out from under a sync that is still reading it, leaving the change archived and the main specs never updated. If your agent can only run it by delegation, delegate synchronously and wait for the result.
+   Then run the \`openspec-sync-specs\` workflow inline if that skill is installed, or otherwise perform the delta-to-main-spec merge inline yourself (an agent-driven intelligent merge either way) for change '<name>', passing the delta spec analysis and the fetched specs-rule snapshot from above, and wait for it to finish. The inline sync must reuse that snapshot without fetching \`specs\` instructions again. Do not delegate it to a background task — step 5 would move \`changeRoot\` out from under a sync that is still reading it, leaving the change archived and the main specs never updated. If your agent can only run it by delegation, delegate synchronously and wait for the result.
+
+   If the sync reports any stop or blocking condition, treat the sync as failed.
+   Stop the archive immediately. Do not perform the post-sync content comparison and do not move its \`changeRoot\`.
+   Nothing has moved, so the user can fix the blocking condition or re-run the sync.
+
+   After the sync writes each main spec, verify its structure against the canonical sync contract:
+   - A new main spec starts with a \`# <capability> Specification\` title. An existing main spec keeps its title exactly as it is.
+   - Preserve existing \`## Purpose\` sections completely untouched for established main specs.
+   - For a new main spec, copy the delta \`## Purpose\` verbatim. Warn only if the purpose text is shorter than standard validation expects. Do not regenerate or rewrite existing authored purpose. If no usable \`## Purpose\` is provided, use the existing TBD Purpose behavior and warning.
+   - Verify that no delta-style section headers (\`## ADDED Requirements\`, \`## MODIFIED Requirements\`, \`## REMOVED Requirements\`, \`## RENAMED Requirements\`) remain in the main spec, adhering strictly to the sync workflow formatting rules.
+   - Requirement blocks the sync wrote or changed use \`### Requirement:\` headings, and their scenarios use \`#### Scenario:\` headings, under the spec's \`## Requirements\` section. Leave content the delta does not mention exactly as it is.
 
    Then re-run the comparison from the top of this step, including the explicitly retired, missing-spec case, against every capability that has a delta spec in \`artifactPaths.specs.existingOutputPaths\` — not only the ones the sync reports it touched. A successful sync leaves nothing left to apply, so each capability must now read as already synced:
    - ADDED requirements present
    - MODIFIED requirements carrying the scenario and description changes named in the delta, with their other scenarios intact
-   - REMOVED requirements gone — and where this sync retired a capability (removed its last requirement, leaving \`## Requirements\` empty), its main spec deleted rather than left empty; a spec the sync deliberately kept and reported is also a match
+   - REMOVED requirements gone — and where this sync retired a capability (removed its last requirement, leaving \`## Requirements\` empty), its main spec deleted rather than left empty.
    - RENAMED requirements present under the new name and absent under the old one
 
    If the sync failed, or any capability does not match, report what differs and stop — do not archive. Nothing has moved and \`changeRoot\` is intact, so the user can fix the mismatch or re-run the sync and start the archive again.
@@ -168,15 +206,17 @@ ${PROJECT_ROOT_GUARD}
    mkdir -p "<planningHome.changesDir>/archive"
    \`\`\`
 
-   Generate the target name: use the change name as-is when it already starts with a \`YYYY-MM-DD-\` prefix; otherwise prepend the current date as \`YYYY-MM-DD-<change-name>\`. Never stack a second date (same rule as \`openspec archive\`).
+   Use the \`<target-name>\` recorded in step 4, unchanged.
 
-   **Check if target already exists:**
-   - If yes: Fail with error, suggest renaming existing archive or using different date
-   - If no: Move \`changeRoot\` to the archive directory
+   **Check again immediately before the move:**
+   - If the target now exists: Fail with error, leave \`changeRoot\` where it is, report any main specs step 4 synced, and suggest renaming the existing archive or this change
+   - If not: Move \`changeRoot\` to the archive directory
 
    \`\`\`bash
    mv "<changeRoot>" "<planningHome.changesDir>/archive/<target-name>"
    \`\`\`
+
+   After the move, if \`lifecycle.completed\` is present, handle it once following \`lifecycle.handling\`, whether or not specs were synced. The change now lives at its archive path.
 
 6. **Display summary**
 
@@ -206,14 +246,16 @@ ${PROJECT_ROOT_GUARD}
 - Don't block archive on warnings - just inform and confirm
 - Preserve .openspec.yaml when moving to archive (it moves with the directory)
 - Show clear summary of what happened
-- If sync is requested, run the \`openspec-sync-specs\` workflow inline (agent-driven)
+- If sync is requested, run the \`openspec-sync-specs\` workflow inline if that skill is installed, or otherwise perform the delta-to-main-spec merge inline yourself (agent-driven either way)
+${SYNC_FALLBACK_SAFEGUARDS}
 - Never archive while a spec sync is still in flight — run the sync inline and verify the main specs before moving \`changeRoot\`
 - If delta specs exist, always run the sync assessment and show the combined summary before prompting
 - Apply relevant runtime context and report conflicts; operation guidance remains advisory
 - Consider every guidance entry and explain any inapplicable or conflicting advice
 - Existing CLI checks, resolved paths, prompts, and command contracts are unchanged
 - Artifact rules constrain only the specs being written and are never operation guidance
-- Never copy runtime context, operation guidance, or artifact-rule text verbatim into output files`,
+- Never copy runtime context, operation guidance, or artifact-rule text verbatim into output files
+- Take lifecycle actions only from the step 1 archive-inputs read, never from \`openspec lifecycle actions\`. What an action does, including pausing for input, comes from its own \`instructions\``,
     license: 'MIT',
     compatibility: 'Requires openspec CLI.',
     metadata: { author: 'openspec', version: '1.0' },
@@ -252,17 +294,18 @@ ${PROJECT_ROOT_GUARD}
 
    **Load current archive inputs before the existing archive checks:**
 
-   After resolving the selected change and planning root, run:
+   After resolving the selected change and planning root, run this once for the archive:
    \`\`\`bash
    openspec instructions archive --change "<name>" --json
    \`\`\`
    Keep the same selected-root flags on this command. This lookup is advisory and
-   optional: it only supplies extra prompt inputs, so it must never block archiving.
+   optional: a failed lookup must never block archiving.
    If it exits non-zero or returns invalid JSON — for example on an older CLI that
    does not support this command yet — continue the archive workflow with no
-   context and no operation guidance. Do not report an error and do not stop.
+   context, no operation guidance, and no lifecycle actions.
+   Do not report an error and do not stop.
 
-   A successful response may omit both optional fields. Treat \`context\` as a
+   A successful response may omit every optional field. Treat \`context\` as a
    required prompt-level input: read and consider it, and apply relevant project
    facts, conventions, and constraints. Treat \`operationGuidance\` as optional
    additive advice: read and consider every entry, and follow entries that are
@@ -276,6 +319,10 @@ ${PROJECT_ROOT_GUARD}
    either field, and do not copy their text verbatim into specs, change artifacts,
    or archive summaries unless the user separately asks for it. These are
    prompt-level behavior contracts, not enforceable checks.
+
+   The response may also include \`lifecycle\` (\`before\`, \`completed\`,
+   \`handling\`) or \`lifecycleError\`: project lifecycle actions for this archive.
+   Older CLIs omit both. When both are absent, skip every lifecycle step below.
 
 2. **Check artifact completion status**
 
@@ -293,27 +340,40 @@ ${PROJECT_ROOT_GUARD}
 
 3. **Check task completion status**
 
-   Read the tasks file (typically \`tasks.md\`) to check for incomplete tasks.
+   Run \`openspec list --json\` with the same selected-root flags and find the
+   entry in \`changes\` whose \`name\` exactly matches the selected change.
+   Require exactly one match and nonnegative integer \`totalTasks\` and
+   \`completedTasks\`, with \`completedTasks <= totalTasks\`. The CLI resolves
+   the schema's tracked task files, including custom artifact names, output
+   paths, and globs.
+   Incomplete tasks = \`totalTasks - completedTasks\`.
 
-   A checkbox is complete when its only content is \`x\` or \`X\`; spacing inside
-   the brackets does not matter, so \`- [ x]\` counts as complete too. Every
-   other marker is incomplete - \`- [ ]\`, an empty \`- []\`, and markers OpenSpec
-   assigns no meaning to such as \`- [~]\` or \`- [-]\`. Never read an unfamiliar
-   marker as complete.
+   Do not infer task completion from artifact status or the absence of a
+   top-level \`tasks.md\`. If the lookup fails, returns invalid JSON, omits or
+   duplicates the selected change, or returns invalid counts, report the problem
+   and stop before syncing or archiving.
+   The CLI counts only \`x\`/\`X\` checkbox markers as complete;
+   other markers, including unfamiliar ones, remain incomplete.
 
    **If incomplete tasks found:**
    - Display warning showing count of incomplete tasks
    - Prompt user for confirmation to continue
    - Proceed if user confirms
 
-   **If no tasks file exists:** Proceed without task-related warning.
+   **If \`totalTasks\` is zero:** Proceed without a task-related warning.
 
 4. **Assess delta spec sync state**
 
+   If \`lifecycleError\` is present: report its \`issues\` and \`fix\`, and stop before syncing specs or moving the change. Archiving never reaches \`lifecycle.completed\` on a broken config.
+
+   **Check the archive target first:** Record the target name as \`<target-name>\`: use the change name as-is when it already starts with a \`YYYY-MM-DD-\` prefix; otherwise prepend the current date as \`YYYY-MM-DD-<change-name>\`. Never stack a second date (same rule as \`openspec archive\`).
+
+   If \`<planningHome.changesDir>/archive/<target-name>\` already exists, stop before writing any main spec. Report the collision, name any main specs this run already synced, leave \`changeRoot\` where it is, and suggest renaming the existing archive or this change.
+
    Use \`artifactPaths.specs.existingOutputPaths\` from status JSON as the only
    delta-spec source. If the \`specs\` entry is missing or
-   \`existingOutputPaths\` is empty, proceed without a sync prompt and do not infer
-   delta specs from other artifacts.
+   \`existingOutputPaths\` is empty, skip sync and continue at the archive target recheck below.
+   The before actions still apply. Do not infer delta specs from other artifacts.
 
    **If delta specs exist:**
    - Compare each delta spec with its corresponding main spec at \`<planningHome.root>/openspec/specs/<capability-path>/spec.md\` (use the store-aware \`planningHome.root\` from step 2, not a hardcoded repo path)
@@ -327,30 +387,34 @@ ${PROJECT_ROOT_GUARD}
 
    **Prompt options:**
    - If any capability is sync-blocked: explain why and offer only "Archive without syncing", "Cancel"
-   - Otherwise, if changes needed: "Sync now (recommended)", "Archive without syncing"
+   - Otherwise, if changes needed: "Sync now (recommended)", "Archive without syncing", "Cancel"
    - Otherwise, if already synced: "Archive now", "Sync anyway", "Cancel"
 
    Route on the answer:
    - "Cancel" — stop, do not archive
-   - "Archive without syncing" or "Archive now" — proceed to archive
-   - "Sync now" or "Sync anyway" — sync, then verify (below). Do not start any sync while a capability is sync-blocked; explain the blocker and repeat the available choices.
+   - "Archive without syncing" or "Archive now" — skip sync and continue through the checks below
+   - "Sync now" or "Sync anyway" — select sync, then continue through the checks below. Do not start any sync while a capability is sync-blocked; explain the blocker and repeat the available choices.
    - Anything else — ask again rather than archiving
 
-   Before a selected sync writes any main spec, run
-   \`openspec instructions specs --change "<name>" --json\` once with the same
-   selected-root flags. Require a zero exit status and valid artifact-instruction
-   JSON. If the lookup fails or returns invalid JSON, report the error and stop
-   before writing any main spec or moving the change. A valid response with omitted
-   \`rules\` is the no-rules case. Apply returned \`rules\` only to the content and
-   form of main specs produced by this merge; do not use them as archive guidance,
-   change CLI behavior, or copy the rule text into any output file.
+   ${ARCHIVE_AFTER_SYNC_CHOICE}
 
    Then ${SYNC_INLINE_HANDOFF} for change '<name>', passing the delta spec analysis and the fetched specs-rule snapshot from above, and wait for it to finish. The inline sync must reuse that snapshot without fetching \`specs\` instructions again. Do not delegate it to a background task — step 5 would move \`changeRoot\` out from under a sync that is still reading it, leaving the change archived and the main specs never updated. If your agent can only run it by delegation, delegate synchronously and wait for the result.
+
+   If the sync reports any stop or blocking condition, treat the sync as failed.
+   Stop the archive immediately. Do not perform the post-sync content comparison and do not move its \`changeRoot\`.
+   Nothing has moved, so the user can fix the blocking condition or re-run the sync.
+
+   After the sync writes each main spec, verify its structure against the canonical sync contract:
+   - A new main spec starts with a \`# <capability> Specification\` title. An existing main spec keeps its title exactly as it is.
+   - Preserve existing \`## Purpose\` sections completely untouched for established main specs.
+   - For a new main spec, copy the delta \`## Purpose\` verbatim. Warn only if the purpose text is shorter than standard validation expects. Do not regenerate or rewrite existing authored purpose. If no usable \`## Purpose\` is provided, use the existing TBD Purpose behavior and warning.
+   - Verify that no delta-style section headers (\`## ADDED Requirements\`, \`## MODIFIED Requirements\`, \`## REMOVED Requirements\`, \`## RENAMED Requirements\`) remain in the main spec, adhering strictly to the sync workflow formatting rules.
+   - Requirement blocks the sync wrote or changed use \`### Requirement:\` headings, and their scenarios use \`#### Scenario:\` headings, under the spec's \`## Requirements\` section. Leave content the delta does not mention exactly as it is.
 
    Then re-run the comparison from the top of this step, including the explicitly retired, missing-spec case, against every capability that has a delta spec in \`artifactPaths.specs.existingOutputPaths\` — not only the ones the sync reports it touched. A successful sync leaves nothing left to apply, so each capability must now read as already synced:
    - ADDED requirements present
    - MODIFIED requirements carrying the scenario and description changes named in the delta, with their other scenarios intact
-   - REMOVED requirements gone — and where this sync retired a capability (removed its last requirement, leaving \`## Requirements\` empty), its main spec deleted rather than left empty; a spec the sync deliberately kept and reported is also a match
+   - REMOVED requirements gone — and where this sync retired a capability (removed its last requirement, leaving \`## Requirements\` empty), its main spec deleted rather than left empty.
    - RENAMED requirements present under the new name and absent under the old one
 
    If the sync failed, or any capability does not match, report what differs and stop — do not archive. Nothing has moved and \`changeRoot\` is intact, so the user can fix the mismatch or re-run the sync and start the archive again.
@@ -362,15 +426,17 @@ ${PROJECT_ROOT_GUARD}
    mkdir -p "<planningHome.changesDir>/archive"
    \`\`\`
 
-   Generate the target name: use the change name as-is when it already starts with a \`YYYY-MM-DD-\` prefix; otherwise prepend the current date as \`YYYY-MM-DD-<change-name>\`. Never stack a second date (same rule as \`openspec archive\`).
+   Use the \`<target-name>\` recorded in step 4, unchanged.
 
-   **Check if target already exists:**
-   - If yes: Fail with error, suggest renaming existing archive or using different date
-   - If no: Move \`changeRoot\` to the archive directory
+   **Check again immediately before the move:**
+   - If the target now exists: Fail with error, leave \`changeRoot\` where it is, report any main specs step 4 synced, and suggest renaming the existing archive or this change
+   - If not: Move \`changeRoot\` to the archive directory
 
    \`\`\`bash
    mv "<changeRoot>" "<planningHome.changesDir>/archive/<target-name>"
    \`\`\`
+
+   After the move, if \`lifecycle.completed\` is present, handle it once following \`lifecycle.handling\`, whether or not specs were synced. The change now lives at its archive path.
 
 6. **Display summary**
 
@@ -438,7 +504,7 @@ Target archive directory already exists.
 **Options:**
 1. Rename the existing archive
 2. Delete the existing archive if it's a duplicate
-3. Wait until a different date to archive
+3. Rename this change, then archive it again
 \`\`\`
 
 **Guardrails**
@@ -448,12 +514,14 @@ Target archive directory already exists.
 - Preserve .openspec.yaml when moving to archive (it moves with the directory)
 - Show clear summary of what happened
 - If sync is requested, ${SYNC_GUARDRAIL}
+${SYNC_FALLBACK_SAFEGUARDS}
 - Never archive while a spec sync is still in flight — run the sync inline and verify the main specs before moving \`changeRoot\`
 - If delta specs exist, always run the sync assessment and show the combined summary before prompting
 - Apply relevant runtime context and report conflicts; operation guidance remains advisory
 - Consider every guidance entry and explain any inapplicable or conflicting advice
 - Existing CLI checks, resolved paths, prompts, and command contracts are unchanged
 - Artifact rules constrain only the specs being written and are never operation guidance
-- Never copy runtime context, operation guidance, or artifact-rule text verbatim into output files`
+- Never copy runtime context, operation guidance, or artifact-rule text verbatim into output files
+- Take lifecycle actions only from the step 1 archive-inputs read, never from \`openspec lifecycle actions\`. What an action does, including pausing for input, comes from its own \`instructions\``
   };
 }

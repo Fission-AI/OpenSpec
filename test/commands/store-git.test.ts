@@ -20,7 +20,7 @@ vi.mock('@inquirer/prompts', () => ({
 }));
 
 async function runStoreCommand(args: string[]): Promise<void> {
-  const { registerStoreCommand } = await import('../../src/commands/store.js');
+  const { registerStoreCommand } = await import('../../src/cli/commands/store.js');
   const program = new Command();
   registerStoreCommand(program);
   await program.parseAsync(['node', 'openspec', 'store', ...args]);
@@ -37,11 +37,15 @@ async function getPromptMocks(): Promise<{
   };
 }
 
+// These tests spawn many real git and CLI processes, which can exceed the
+// default 10s timeout under CI contention on any platform.
+const REAL_GIT_TEST_TIMEOUT_MS = 30_000;
+
 /**
  * Git lifecycle behavior of store setup, register, and doctor: the
  * initial commit, identity handling, and the read-only Git diagnostics.
  */
-describe('store git lifecycle', () => {
+describe('store git lifecycle', { timeout: REAL_GIT_TEST_TIMEOUT_MS }, () => {
   let tempDir: string;
   let dataHome: string;
   let configHome: string;

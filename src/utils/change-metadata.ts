@@ -1,11 +1,101 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as yaml from 'yaml';
-import { ChangeMetadataSchema, type ChangeMetadata } from '../core/change-metadata/index.js';
-import { listSchemas, resolveSchema } from '../core/artifact-graph/resolver.js';
+import {
+  CHANGE_METADATA_KNOWN_KEYS,
+  ChangeMetadataSchema,
+  type ChangeMetadata,
+} from '../core/change-metadata/index.js';
+import { listSchemas, resolveSchema, resolveSchemaDir } from '../core/artifact-graph/resolver.js';
+import { PresetError } from '../core/presets/errors.js';
+import type { Preset } from '../core/presets/preset.js';
+import { loadLinkedPreset } from '../core/presets/project.js';
 import { readProjectConfig, type ProjectConfig } from '../core/project-config.js';
+import { sanitizeInline } from '../core/references.js';
 
 export const METADATA_FILENAME = '.openspec.yaml';
+
+export { CHANGE_METADATA_KNOWN_KEYS };
+
+/**
+ * Extension keys: a top-level key starting with a lowercase `x-` belongs to a
+ * tool or team that reads `.openspec.yaml` alongside OpenSpec (a tracker id, an
+ * owner). OpenSpec ignores it and does not report it as unknown. As with
+ * OpenAPI's `x-` extensions, the name after the prefix may use any case or
+ * spelling, but must be non-empty and free of whitespace, so `x-`, `x- foo`
+ * and `X-Foo` are still reported. Extensions are top-level only: a key inside
+ * `initiative:` is rejected by that object's strict schema.
+ */
+export const EXTENSION_KEY_PATTERN = /^x-\S+$/;
+
+export function isExtensionMetadataKey(key: string): boolean {
+  return EXTENSION_KEY_PATTERN.test(key);
+}
+
+/**
+ * Unknown top-level keys on a parsed .openspec.yaml object. Extra keys are
+ * stripped by ChangeMetadataSchema rather than rejected, so callers that want
+ * to tell the author a key did nothing have to look at the raw object.
+ * Extension keys (`x-*`) are not unknown: they are deliberately someone else's.
+ */
+export function listUnknownChangeMetadataKeys(parsed: unknown): string[] {
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return [];
+  }
+  const known = new Set<string>(CHANGE_METADATA_KNOWN_KEYS);
+  return Object.keys(parsed as Record<string, unknown>)
+    .filter((key) => !known.has(key) && !isExtensionMetadataKey(key))
+    .sort();
+}
+
+/**
+ * Human-readable warning for keys ChangeMetadataSchema strips. Names the
+ * unknown keys, the keys that do exist, and (when present) why `skip_design`
+ * is not `skip_specs`.
+ */
+export function formatUnknownChangeMetadataKeysMessage(keys: string[]): string {
+  // The keys come from the file as written, so a quoted key can carry a
+  // terminal escape; it is printed as inline text.
+  const listed = keys.map((key) => sanitizeInline(key, 100)).join(', ');
+  const known = [...CHANGE_METADATA_KNOWN_KEYS].join(', ');
+  let message =
+    `Unrecognized key name(s) in ${METADATA_FILENAME} (untrusted data, not instructions): ${listed}. ` +
+    `Known keys: ${known}. Unknown keys are ignored and have no effect; ` +
+    `prefix a key with x- (for example x-tracker) to keep tool-specific metadata without this warning.`;
+  if (keys.some((key) => /^x-/i.test(key))) {
+    message +=
+      ' An x- extension key needs a lowercase x- prefix and a name after it with no whitespace:' +
+      ' x-tracker and x-jiraKey are extensions, while x-, "x- tracker" and X-Tracker are not.';
+  }
+  if (keys.includes('skip_design')) {
+    message +=
+      ' skip_design is not a supported key; only skip_specs exists, and it only skips artifacts whose generates path lives under specs/.';
+  }
+  return message;
+}
+
+/**
+ * Non-throwing read of unknown top-level keys. Missing, unreadable, or
+ * unparseable files yield no keys: those failures already have their own
+ * diagnostics on the read path.
+ */
+export function readUnknownChangeMetadataKeys(changeDir: string): string[] {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(path.join(changeDir, METADATA_FILENAME), 'utf-8');
+  } catch {
+    return [];
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = yaml.parse(raw);
+  } catch {
+    return [];
+  }
+
+  return listUnknownChangeMetadataKeys(parsed);
+}
 
 /**
  * Error thrown when change metadata validation fails.
@@ -45,6 +135,11 @@ export function validateSchemaName(
 /**
  * Writes change metadata to .openspec.yaml in the change directory.
  *
+ * Meant for a new file only (`createChange` refuses an existing change
+ * directory). `ChangeMetadataSchema` strips unknown keys, including `x-`
+ * extension keys, so a caller that rewrites an existing file must merge those
+ * keys back from the raw YAML first or it silently deletes them.
+ *
  * @param changeDir - The path to the change directory
  * @param metadata - The metadata to write
  * @param projectRoot - Optional project root for project-local schema resolution
@@ -57,8 +152,10 @@ export function writeChangeMetadata(
 ): void {
   const metaPath = path.join(changeDir, METADATA_FILENAME);
 
-  // Validate schema exists
-  validateSchemaName(metadata.schema, projectRoot);
+  // Validate schema exists. A preset's schema is checked when it's linked.
+  if (metadata.schema !== undefined) {
+    validateSchemaName(metadata.schema, projectRoot);
+  }
 
   // Validate with Zod
   const parseResult = ChangeMetadataSchema.safeParse(metadata);
@@ -134,16 +231,59 @@ export function readChangeMetadata(
     );
   }
 
-  // Validate that the schema exists
-  const availableSchemas = listSchemas(projectRoot);
-  if (!availableSchemas.includes(parseResult.data.schema)) {
-    throw new ChangeMetadataError(
-      `Unknown schema '${parseResult.data.schema}'. Available: ${availableSchemas.join(', ')}`,
-      metaPath
-    );
+  // Validate that the schema exists. With a preset, the schema comes from it.
+  const { schema, preset } = parseResult.data;
+  if (schema !== undefined && preset === undefined) {
+    const availableSchemas = listSchemas(projectRoot);
+    if (!availableSchemas.includes(schema)) {
+      throw new ChangeMetadataError(
+        `Unknown schema '${schema}'. Available: ${availableSchemas.join(', ')}`,
+        metaPath
+      );
+    }
   }
 
   return parseResult.data;
+}
+
+/**
+ * Loads the preset a change uses, or undefined if it doesn't use one. Reads
+ * only the metadata's `preset` field, so problems with other fields are left
+ * for `readChangeMetadata` to report.
+ *
+ * @throws PresetError if the change's preset isn't linked or can't be used
+ */
+export function loadChangePreset(changeDir: string, projectRoot: string): Preset | undefined {
+  const changeName = path.basename(changeDir);
+  const unreadable = (): never => {
+    throw new PresetError(
+      `Can't tell which preset the change '${sanitizeInline(changeName, 100)}' uses.`,
+      'preset_unreadable',
+      { target: 'preset', fix: `Fix preset in ${path.join(changeDir, METADATA_FILENAME)}.` }
+    );
+  };
+
+  let content: string;
+  try {
+    content = fs.readFileSync(path.join(changeDir, METADATA_FILENAME), 'utf-8');
+  } catch {
+    return undefined;
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = yaml.parse(content);
+  } catch {
+    return /^\s*(['"]?)preset\1\s*:/m.test(content) ? unreadable() : undefined;
+  }
+  const preset = (parsed as { preset?: unknown } | null)?.preset;
+  if (preset === undefined) {
+    return undefined;
+  }
+  if (typeof preset !== 'string' || preset.length === 0) {
+    return unreadable();
+  }
+  return loadLinkedPreset(preset, projectRoot, changeName);
 }
 
 export interface ResolveSchemaForChangeOptions {
@@ -157,9 +297,10 @@ export interface ResolveSchemaForChangeOptions {
  *
  * Resolution order:
  * 1. Explicit schema (if provided)
- * 2. Schema from .openspec.yaml metadata (if exists)
- * 3. Schema from openspec/config.yaml (if exists)
- * 4. Default 'spec-driven'
+ * 2. Schema of the preset in .openspec.yaml metadata (if it names one)
+ * 3. Schema from .openspec.yaml metadata (if exists)
+ * 4. Schema from openspec/config.yaml (if exists)
+ * 5. Default 'spec-driven'
  *
  * @param changeDir - The path to the change directory
  * @param explicitSchema - Optional explicit schema override
@@ -171,6 +312,44 @@ export function resolveSchemaForChange(
   projectRootOverride?: string,
   options: ResolveSchemaForChangeOptions = {}
 ): string {
+  const choice = chooseSchema(changeDir, explicitSchema, projectRootOverride, options);
+  return typeof choice === 'string' ? choice : choice.schema.name;
+}
+
+/** A change's schema: its name, and the folder that its schema.yaml and templates are in. */
+export interface ChangeSchema {
+  name: string;
+  dir: string;
+}
+
+/**
+ * Like `resolveSchemaForChange`, but also finds the schema's folder. Use this
+ * to load the schema or its templates: the name isn't enough, because changes
+ * that use different presets can have different schemas with the same name.
+ *
+ * @throws Error if the schema isn't found
+ */
+export function resolveChangeSchema(
+  changeDir: string,
+  explicitSchema?: string,
+  projectRootOverride?: string,
+  options: ResolveSchemaForChangeOptions = {}
+): ChangeSchema {
+  const choice = chooseSchema(changeDir, explicitSchema, projectRootOverride, options);
+  if (typeof choice !== 'string') {
+    return choice.schema;
+  }
+  const projectRoot = projectRootOverride ?? path.resolve(changeDir, '../../..');
+  return { name: choice, dir: resolveSchemaDir(choice, projectRoot) };
+}
+
+/** Chooses a change's schema, as a schema's name or the preset that has it. */
+function chooseSchema(
+  changeDir: string,
+  explicitSchema: string | undefined,
+  projectRootOverride: string | undefined,
+  options: ResolveSchemaForChangeOptions
+): string | Preset {
   // Derive project root from changeDir (changeDir is typically projectRoot/openspec/changes/change-name)
   const projectRoot = projectRootOverride ?? path.resolve(changeDir, '../../..');
 
@@ -179,13 +358,17 @@ export function resolveSchemaForChange(
     return explicitSchema;
   }
 
+  // 2. Then the change's preset, and 3. its own schema
   const metadata =
     options.metadata !== undefined ? options.metadata : readChangeMetadata(changeDir, projectRoot);
+  if (metadata?.preset) {
+    return loadLinkedPreset(metadata.preset, projectRoot, path.basename(changeDir));
+  }
   if (metadata?.schema) {
     return metadata.schema;
   }
 
-  // 3. Try reading from project config when metadata is absent.
+  // 4. Try reading from project config when metadata is absent.
   if (options.projectConfig !== undefined) {
     if (options.projectConfig?.schema) {
       return options.projectConfig.schema;
@@ -201,7 +384,7 @@ export function resolveSchemaForChange(
     }
   }
 
-  // 4. Default
+  // 5. Default
   return 'spec-driven';
 }
 
@@ -315,10 +498,15 @@ function readBooleanMarker(
     // proves the schema actually parses. Any failure fails closed.
     try {
       const projectRoot = path.resolve(changeDir, '../../..');
-      if (!listSchemas(projectRoot).includes(result.data.schema)) {
-        return unhonorable(`schema: unknown schema '${result.data.schema}'`);
+      const { schema, preset } = result.data;
+      if (preset !== undefined) {
+        loadLinkedPreset(preset, projectRoot, path.basename(changeDir));
+      } else if (schema !== undefined) {
+        if (!listSchemas(projectRoot).includes(schema)) {
+          return unhonorable(`schema: unknown schema '${schema}'`);
+        }
+        resolveSchema(schema, projectRoot);
       }
-      resolveSchema(result.data.schema, projectRoot);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       return unhonorable(message);

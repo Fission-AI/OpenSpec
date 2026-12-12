@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { describe, expect, it } from 'vitest';
@@ -18,37 +19,24 @@ import {
 } from '../../../src/core/command-generation/invocation.js';
 import { getCommandContents } from '../../../src/core/shared/skill-generation.js';
 import { MAX_CONTEXT_SIZE } from '../../../src/core/project-config.js';
-import { resolveOptionalWorkflows } from '../../../src/core/templates/optional-workflow.js';
 import { ALL_WORKFLOWS } from '../../../src/core/profiles.js';
+import { parseTaskLines } from '../../../src/utils/task-progress.js';
 
-// Templates carry optional-workflow conditionals; a body only means anything
-// once resolved against a workflow set. Unless a test says otherwise, these are
-// the bodies a profile with every workflow installed receives.
-const withAll = (body: string) =>
-  resolveOptionalWorkflows(body, new Set<string>(ALL_WORKFLOWS));
-const withoutApply = (body: string) =>
-  resolveOptionalWorkflows(
-    body,
-    new Set<string>(ALL_WORKFLOWS.filter((id) => id !== 'apply'))
-  );
-
-const proposeSkillBody = withAll(getOpsxProposeSkillTemplate().instructions);
-const proposeCommandBody = withAll(getOpsxProposeCommandTemplate().content);
-const asDeployed = <T extends { instructions: string }>(template: T): T => ({
-  ...template,
-  instructions: withAll(template.instructions),
-});
+// The bodies every workflow profile receives: the text does not vary with the
+// profile.
+const proposeSkillBody = getOpsxProposeSkillTemplate().instructions;
+const proposeCommandBody = getOpsxProposeCommandTemplate().content;
 
 const proposeBodies: Array<[string, string]> = [
-  ['propose skill', generateSkillContent(asDeployed(getOpsxProposeSkillTemplate()), 'TEST')],
+  ['propose skill', generateSkillContent(getOpsxProposeSkillTemplate(), 'TEST')],
   ['propose command', proposeCommandBody],
 ];
 
 // ff runs the byte-identical artifact loop, so it carries the identical guards.
 const loopBodies: Array<[string, string]> = [
   ...proposeBodies,
-  ['ff skill', withAll(getFfChangeSkillTemplate().instructions)],
-  ['ff command', withAll(getOpsxFfCommandTemplate().content)],
+  ['ff skill', getFfChangeSkillTemplate().instructions],
+  ['ff command', getOpsxFfCommandTemplate().content],
 ];
 
 const repoRoot = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../../..');
@@ -80,7 +68,64 @@ describe('propose preamble', () => {
   });
 });
 
+describe('default proposal guidance', () => {
+  it('frames new capabilities as durable behavior boundaries (#1965)', () => {
+    const proposal = defaultSchema.artifacts.find(artifact => artifact.id === 'proposal');
+    expect(proposal).toBeDefined();
+    expect(proposal!.instruction).toContain(
+      'Name each capability for a durable system behavior'
+    );
+    expect(proposal!.instruction).toContain(
+      'not the work in this change'
+    );
+    expect(proposal!.instruction).toContain('own related requirements as the system evolves');
+    expect(proposal!.instruction).toContain('avoid broad catch-all capabilities');
+
+    const template = fs.readFileSync(
+      path.join(repoRoot, 'schemas', 'spec-driven', 'templates', 'proposal.md'),
+      'utf-8'
+    );
+    expect(template).toMatch(
+      /Name each capability for a cohesive system\s+behavior that can own related requirements as the system evolves/
+    );
+    expect(template).toMatch(/Do not name\s+implementation tasks or proposal sections/);
+    expect(template).toContain('Avoid broad catch-all names');
+
+    const reference = fs.readFileSync(
+      path.join(repoRoot, 'docs-lab', 'reference', 'schemas', 'spec-driven', 'index.md'),
+      'utf-8'
+    );
+    expect(reference).toMatch(
+      /Name each capability for a cohesive system\s+behavior that can own related requirements as the system evolves/
+    );
+    expect(reference).toMatch(/Do not name\s+implementation tasks or proposal sections/);
+    expect(reference).toContain('Avoid broad catch-all names');
+  });
+});
+
 describe('default task guidance', () => {
+  it('keeps tracked tasks within the pre-archive workflow (#1790)', () => {
+    const tasks = defaultSchema.artifacts.find(artifact => artifact.id === 'tasks');
+    expect(tasks).toBeDefined();
+    expect(tasks!.instruction).toMatch(
+      /Track implementation and verification work that can be completed before\s+archive/
+    );
+    expect(tasks!.instruction).toMatch(
+      /preserve those steps as plain bullets in an\s+optional `## Workflow follow-up` section at the end of tasks.md/
+    );
+
+    const examples = [...tasks!.instruction.matchAll(/```\s*([\s\S]*?)```/g)];
+    expect(examples).toHaveLength(2);
+    const implementation = examples[0][1];
+    const followUp = examples[1][1];
+    expect(followUp).toContain('## Workflow follow-up');
+    expect(followUp).toContain('- Verify the archived result.');
+    expect(parseTaskLines(followUp)).toEqual([]);
+    expect(parseTaskLines(`${implementation}\n${followUp}`)).toEqual(
+      parseTaskLines(implementation)
+    );
+  });
+
   it('requires a concrete verification method in each task (#345)', () => {
     const tasks = defaultSchema.artifacts.find(artifact => artifact.id === 'tasks');
     expect(tasks).toBeDefined();
@@ -98,13 +143,52 @@ describe('default task guidance', () => {
     const example = tasks!.instruction.match(/```\s*([\s\S]*?)```/)?.[1];
     expect(example).toBeDefined();
     const numberedTasks = example!.split('\n').filter(line => /^- \[ \] \d+\.\d+ /.test(line));
-    expect(numberedTasks).toHaveLength(4);
+    expect(numberedTasks).toHaveLength(5);
     expect(numberedTasks.every(line => /\bverify\b/i.test(line))).toBe(true);
     expect(numberedTasks[0]).toContain('expected files are present');
     expect(numberedTasks[1]).toContain('package installation succeeds');
     expect(numberedTasks[2]).toContain('export test passes');
     expect(numberedTasks[3]).toContain('unit tests cover quoting and delimiters');
+    expect(numberedTasks[4]).toContain('Document the export API');
     expect(example).not.toMatch(/^- \[ \] \d+\.\d+ (?:verify|run (?:the )?verification)\b/im);
+  });
+
+  // #1952: agents parked testing and documentation in one trailing group, so a
+  // failure seeded in group 1 only surfaced at the end and cascaded into rework.
+  it('keeps tests and documentation inside the group that does the work (#1952)', () => {
+    const tasks = defaultSchema.artifacts.find(artifact => artifact.id === 'tasks');
+    expect(tasks).toBeDefined();
+    expect(tasks!.instruction).toMatch(
+      /Each task group MUST land the tests and documentation its own work\s+calls for/
+    );
+    expect(tasks!.instruction).toMatch(
+      /Do NOT collect testing or documentation into a final group/
+    );
+    // The rule is scoped to what a group's work actually needs, so the worked
+    // example's scaffolding group can carry no tests or docs without
+    // contradicting it.
+    expect(tasks!.instruction).toMatch(
+      /A group\s+whose work calls for neither, such as scaffolding or dependency setup,\s+carries neither/
+    );
+    expect(tasks!.instruction).toMatch(
+      /A final group is for integration checks only, not for\s+the tests and docs an earlier group owed/
+    );
+
+    // The worked example has to show a docs task inside the implementation
+    // group, not a trailing "testing and documentation" group of its own.
+    const example = tasks!.instruction.match(/```\s*([\s\S]*?)```/)?.[1];
+    expect(example).toBeDefined();
+    const headings = example!
+      .split('\n')
+      .filter(line => /^## /.test(line.trim()))
+      .map(line => line.trim());
+    expect(headings).toHaveLength(2);
+    expect(headings.some(heading => /\b(test|testing|documentation|docs)\b/i.test(heading))).toBe(
+      false
+    );
+
+    const lastGroup = example!.slice(example!.lastIndexOf(headings[headings.length - 1]));
+    expect(lastGroup).toMatch(/^- \[ \] \d+\.\d+ Document the export API in docs\/export\.md/im);
   });
 });
 
@@ -125,40 +209,43 @@ describe('propose project context', () => {
     return body.slice(body.indexOf('**Load project context**'), body.indexOf('**Determine the workflow schema**'));
   }
 
-  it('reads the resolved root and keeps explicit store selection', () => {
+  it('reads the resolved root from the create read and keeps explicit store selection', () => {
     for (const [label, body] of proposeBodies) {
       const section = contextSection(body);
-      expect(section, label).toContain('`openspec context --json`');
-      expect(section, label).toContain('`openspec context --json --store "<store-id>"`');
+      expect(section, label).toContain('`openspec instructions create --json`');
+      expect(section, label).toContain('`openspec instructions create --json --store "<store-id>"`');
       expect(section, label).toContain('returned `root.path`');
-      expect(section, label).toContain('`<root.path>/openspec/config.yaml`');
-      expect(section, label).toContain('Only when context returns a resolved `root.path`');
     }
   });
 
-  it('matches config precedence and field validation', () => {
+  it('takes project context from the CLI instead of reading config by hand', () => {
     for (const [label, body] of proposeBodies) {
       const section = contextSection(body);
-      expect(section, label).toContain('Use `config.yml` only when `config.yaml` does not exist');
-      expect(section, label).toContain('If neither file exists, continue without project context');
-      expect(section, label).toContain('Do not fall back to `config.yml` if `config.yaml` is unreadable or invalid');
-      expect(section, label).toContain('parses as a YAML object');
-      expect(section, label).toContain('`context` field is a string');
-      expect(section, label).toContain(`no larger than ${MAX_CONTEXT_SIZE.toLocaleString('en-US')} bytes in UTF-8`);
-      expect(section, label).toContain('apply that field');
-      expect(section, label).toContain('If the file cannot be read or parsed, or the context field is invalid or oversized, continue without project context');
+      expect(section, label).toContain('`context`: project background');
+      expect(section, label).not.toContain('config.yaml');
+      expect(section, label).not.toContain('config.yml');
+      expect(body, label).not.toContain(`${MAX_CONTEXT_SIZE.toLocaleString('en-US')} bytes`);
+    }
+  });
+
+  it('falls back to openspec context on a CLI without instructions create', () => {
+    for (const [label, body] of proposeBodies) {
+      const section = contextSection(body);
+      expect(section, label).toContain('If the JSON has no `root` field, the CLI predates `instructions create`');
+      expect(section, label).toContain('Run `openspec context --json` the same way');
+      expect(section, label).toContain('continue without early project context or lifecycle actions');
     }
   });
 
   it('stops without writing and offers initialization when no root is resolved', () => {
     for (const [label, body] of proposeBodies) {
       const section = contextSection(body);
-      expect(section, label).toContain('context reports `no_openspec_root`');
+      expect(section, label).toContain('If it reports `no_openspec_root`');
       expect(section, label).toContain('stop without creating or changing any files');
       expect(section, label).toContain('Offer `openspec init`');
       expect(section, label).toContain('wait for the user to request initialization');
       expect(section, label).toContain('Do not initialize automatically or run `openspec new change`');
-      expect(section, label).toContain('After initialization, rerun this context check before continuing');
+      expect(section, label).toContain('After initialization, rerun this check before continuing');
       expect(body, label).not.toContain('resolve the implicit root');
     }
   });
@@ -166,7 +253,7 @@ describe('propose project context', () => {
   it('preserves the selected store on resolution failures', () => {
     for (const [label, body] of proposeBodies) {
       const section = contextSection(body);
-      expect(section, label).toContain('For any other context failure, stop');
+      expect(section, label).toContain('For any other root failure, stop');
       expect(section, label).toContain('do not fall back to the current directory');
       expect(section, label).toContain('run later OpenSpec commands without the selected store');
     }
@@ -286,41 +373,11 @@ describe('propose implementation boundary', () => {
     }
   });
 
-  it('hands command-only tools to apply instead of advertising direct coding (#258)', () => {
-    expect(proposeCommandBody).toContain('When you are ready, run `/opsx:apply`.');
-    expect(proposeCommandBody).not.toContain('ask me to implement');
-    expect(proposeCommandBody).not.toContain('ask me to apply this change');
-
-    expect(proposeSkillBody).toContain(
-      'run `/opsx:apply` or ask me to apply this change'
-    );
-    expect(proposeSkillBody).not.toContain('ask me to implement');
-  });
-
-  // The same boundary has to hold when `apply` is not installed: the command
-  // surface may name the CLI, never a conversational handoff (#1734).
-  it('keeps command-only tools off direct coding when apply is not installed', () => {
-    const command = withoutApply(getOpsxProposeCommandTemplate().content);
-    const skill = withoutApply(getOpsxProposeSkillTemplate().instructions);
-    const ffCommand = withoutApply(getOpsxFfCommandTemplate().content);
-
-    for (const body of [command, skill, ffCommand]) {
-      expect(body).not.toContain('/opsx:apply');
+  it('stops for review and gives a next step that works without optional skills', () => {
+    expect(proposeSkillBody).toContain('The plan is ready for review. When you’re ready, ask me to apply it.');
+    for (const command of [proposeCommandBody, getOpsxFfCommandTemplate().content]) {
+      expect(command).toContain('openspec instructions apply --change "<name>" --json');
     }
-
-    expect(command).toContain(
-      'run `openspec instructions apply --change "<name>" --json` to get the tasks'
-    );
-    expect(command).not.toContain('ask me to implement');
-    expect(command).not.toContain('ask me to apply this change');
-
-    expect(ffCommand).toContain(
-      'Run `openspec instructions apply --change "<name>" --json` to get the task list'
-    );
-    expect(ffCommand).not.toContain('ask me to implement');
-
-    expect(skill).toContain('ask me to apply this change');
-    expect(skill).not.toContain('ask me to implement');
   });
 
   it('preserves planning and initialization boundaries through every command adapter', () => {
@@ -331,10 +388,6 @@ describe('propose implementation boundary', () => {
 
     for (const adapter of CommandAdapterRegistry.getAll()) {
       const generated = generateCommand(propose, adapter).fileContent;
-      const applyInvocation = formatCommandInvocation(
-        getInvocationForAdapter(adapter),
-        'apply'
-      );
       expect(generated, adapter.toolId).toContain(
         'selected or triggered this workflow authorizes planning only'
       );
@@ -348,9 +401,7 @@ describe('propose implementation boundary', () => {
       expect(generated, adapter.toolId).toContain(
         'wait for a new user request to start the apply workflow'
       );
-      expect(generated, adapter.toolId).toContain(
-        `When you are ready, run \`${applyInvocation}\`.`
-      );
+      expect(generated, adapter.toolId).toContain('openspec instructions apply');
       expect(generated, adapter.toolId).not.toContain('ask me to implement');
       expect(generated, adapter.toolId).toContain('stop without creating or changing any files');
       expect(generated, adapter.toolId).toContain('Offer `openspec init`');
@@ -580,7 +631,7 @@ describe('artifact loop guards (propose and ff)', () => {
   it('tells the agent how to resolve a glob output path', () => {
     for (const [label, body] of loopBodies) {
       expect(body, label).toContain(
-        'is a glob, follow `instruction` to choose the concrete file path'
+        'is a glob, follow `instruction` to choose a concrete path'
       );
     }
   });

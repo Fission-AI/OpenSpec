@@ -22,7 +22,7 @@ describe('pnpm workspace configuration', () => {
       .filter((key) => key.startsWith('esbuild@'))
       .map((key) => key.slice('esbuild@'.length));
 
-    expect(workspace.packages).toEqual(['.']);
+    expect(workspace.packages).toBeUndefined();
     expect(esbuildVersions).toHaveLength(1);
     expect(workspace.allowBuilds).toEqual({
       [`esbuild@${esbuildVersions[0]}`]: true,
@@ -52,6 +52,24 @@ describe('pnpm workspace configuration', () => {
     // Single-sourced in website/pnpm-workspace.yaml, for the reason above.
     expect(packageJson.pnpm).toBeUndefined();
     expect(workspace.overrides).toEqual(lockfile.overrides);
+  });
+
+  it('previews the built site without a server dependency', () => {
+    const packageJson = readJson('website/package.json');
+    const lockfile = readYaml('website/pnpm-lock.yaml');
+
+    // `pnpm start` ran `serve`, whose dev-only tree kept publishing advisories
+    // into the site's graph — four of them (brace-expansion x3, fast-uri) turned
+    // the Security workflow red on `main` and had to be pinned by hand, for code
+    // that never reached the published site. A first-party preview script has no
+    // tree to audit. Re-adding a server dependency means taking that back on
+    // purpose, so it should update this test too.
+    expect(packageJson.scripts.start).toBe('node scripts/preview.mjs');
+    expect(fs.existsSync(path.join(projectRoot, 'website/scripts/preview.mjs'))).toBe(true);
+    const serverPackages = Object.keys(lockfile.packages).filter((key) =>
+      /^(serve|serve-handler)@/.test(key)
+    );
+    expect(serverPackages).toEqual([]);
   });
 
   it('includes install policy changes in Nix and security validation', () => {

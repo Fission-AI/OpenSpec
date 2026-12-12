@@ -23,6 +23,9 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       nix: ${{ steps.filter.outputs.nix }}
+      # 'false' when a pull request or merge group changes documentation only.
+      # Pushes to main and manual runs always test the CLI.
+      code: ${{ steps.code.outputs.code || 'true' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,27 +50,62 @@ jobs:
               - 'src/commands/completion.ts'
               - 'src/core/completions/**'
 
+      # A file counts as code unless it matches one of these documentation
+      # paths. Keep this list identical to the one in binaries.yml
+      # (test/ci-docs-only.test.ts checks).
+      - name: Check for changes outside documentation
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
+        id: code
+        with:
+          predicate-quantifier: every
+          filters: |
+            code:
+              - '**'
+              - '!docs/**'
+              - '!docs-lab/**'
+              - '!website/**'
+              - '!assets/**'
+              - '!*.md'
+
   test_matrix:
     name: Test (${{ matrix.label }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    timeout-minutes: ${{ matrix.timeout_minutes || 15 }}
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
+        # Every OS runs the oldest supported Node (package.json engines).
+        # Linux also runs the current LTS lines users are likely to have.
         include:
           - os: ubuntu-latest
             shell: bash
             label: linux-bash
+            node: '22.20.0'
             vitest_workers: 4
           - os: macos-latest
             shell: bash
             label: macos-bash
-            vitest_workers: 4
+            node: '22.20.0'
+            vitest_workers: 3 # macos-latest runners have 3 vCPUs
           - os: windows-latest
             shell: pwsh
             label: windows-pwsh
+            timeout_minutes: 25
+            node: '22.20.0'
             vitest_workers: 2
+          - os: ubuntu-latest
+            shell: bash
+            label: linux-bash-node22
+            node: '22'
+            vitest_workers: 4
+          - os: ubuntu-latest
+            shell: bash
+            label: linux-bash-node24
+            node: '24'
+            vitest_workers: 4
 
     defaults:
       run:
@@ -81,12 +119,12 @@ jobs:
           persist-credentials: false
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '20.19.0'
+          node-version: ${{ matrix.node }}
           cache: 'pnpm'
 
       - name: Print environment diagnostics
@@ -105,21 +143,81 @@ jobs:
         run: pnpm test
 
       - name: Upload test coverage
-        if: matrix.os == 'ubuntu-latest'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: matrix.os == 'ubuntu-latest' && matrix.node == '22.20.0'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-report-${{ github.event_name }}
           path: coverage/
           retention-days: 7
 
+  # Documentation-only changes skip the CLI tests above and run just the tests
+  # that read the docs. Name a new docs-reading test here
+  # (test/ci-docs-only.test.ts checks).
+  docs:
+    name: Docs checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: changes
+    if: needs.changes.outputs.code == 'false'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22.20.0'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build project
+        run: pnpm run build
+
+      - name: Run docs tests
+        run: >-
+          pnpm exec vitest run
+          test/apply-docs-claims.test.ts
+          test/lifecycle-docs-claims.test.ts
+          test/upgrade-to-2-docs-claims.test.ts
+          test/explore-docs-claims.test.ts
+          test/init-store-docs-claims.test.ts
+          test/setup-docs-claims.test.ts
+          test/skills-docs-claims.test.ts
+          test/presets-docs-claims.test.ts
+          test/vocabulary-sweep.test.ts
+          test/website-preview.test.ts
+          test/pnpm-workspace-config.test.ts
+          test/ci-docs-only.test.ts
+          test/core/templates/propose.test.ts
+          test/core/templates/schema-docs-instruction-parity.test.ts
+
   test_pr_required:
     name: Test
     runs-on: ubuntu-latest
-    needs: [test_matrix]
+    needs: [changes, test_matrix, docs]
     if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
     steps:
-      - name: Verify matrix tests passed
+      - name: Verify tests passed
         run: |
+          if [[ "${{ needs.changes.result }}" != "success" ]]; then
+            echo "Change detection failed"
+            exit 1
+          fi
+          if [[ "${{ needs.changes.outputs.code }}" == "false" ]]; then
+            if [[ "${{ needs.docs.result }}" != "success" ]]; then
+              echo "Docs checks failed"
+              exit 1
+            fi
+            echo "Documentation-only change: CLI tests skipped, docs checks passed"
+            exit 0
+          fi
           if [[ "${{ needs.test_matrix.result }}" != "success" ]]; then
             echo "Matrix test job failed"
             exit 1
@@ -129,6 +227,8 @@ jobs:
   lint:
     name: Lint & Type Check
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -136,12 +236,12 @@ jobs:
           persist-credentials: false
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '20.19.0'
+          node-version: '22.20.0'
           cache: 'pnpm'
 
       - name: Install dependencies
@@ -167,6 +267,44 @@ jobs:
             exit 1
           fi
 
+  # Upgrades projects made by real npm releases straight to this build, the
+  # way a user who skipped releases would (test/cli-e2e/upgrade-from-releases).
+  release-upgrades:
+    name: Upgrade from releases (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22.20.0'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build project
+        run: pnpm run build
+
+      - name: Upgrade released projects
+        env:
+          OPENSPEC_RELEASE_UPGRADES: '1'
+        run: pnpm exec vitest run test/cli-e2e/upgrade-from-releases.test.ts
+
   nix-flake-validate:
     name: Nix Flake Validation
     runs-on: ubuntu-latest
@@ -180,10 +318,15 @@ jobs:
           persist-credentials: false
 
       - name: Install Nix
-        uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
+        uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
 
       - name: Setup Nix cache
-        uses: DeterminateSystems/magic-nix-cache-action@908b263ff629f4cc17666315b7fd3ec127c6244d # v14
+        uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+        with:
+          # Dependabot runs cannot access the FlakeHub credentials available to
+          # regular CI, so keep those runs on the GitHub Actions cache.
+          use-flakehub: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && 'disabled' || 'no-preference' }}
+          use-gha-cache: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && 'enabled' || 'no-preference' }}
 
       # Run the update script before `nix build`, not after. The script recomputes
       # the pnpmDeps hash from pnpm-lock.yaml and rewrites flake.nix in place, so a
@@ -209,6 +352,42 @@ jobs:
       - name: Restore flake.nix
         if: always()
         run: git checkout -- flake.nix || true
+
+      - name: Test downstream overlay composition
+        run: |
+          # Interpolation belongs to Nix, not the shell.
+          # shellcheck disable=SC2016
+          nix eval --impure --expr '
+            let
+              flake = builtins.getFlake (toString ./.);
+              system = builtins.currentSystem;
+              pkgs = import flake.inputs.nixpkgs {
+                inherit system;
+                overlays = [ flake.overlays.default ];
+              };
+              composed = import flake.inputs.nixpkgs {
+                inherit system;
+                overlays = [
+                  flake.overlays.default
+                  (_final: prev: {
+                    nodejs_22 = prev.nodejs_22.overrideAttrs (_: {
+                      pname = "openspec-test-nodejs";
+                    });
+                  })
+                ];
+              };
+              overridden = pkgs.openspec.overrideAttrs (_: { version = "0.0.0-test"; });
+            in
+            assert pkgs.openspec.drvPath == flake.packages.${system}.default.drvPath;
+            assert pkgs.openspec.drvPath == flake.packages.${system}.openspec.drvPath;
+            # stdenv selects the dev output of multi-output native build inputs.
+            assert builtins.any (input: input.drvPath == composed.nodejs_22.drvPath)
+              composed.openspec.nativeBuildInputs;
+            assert composed.openspec.drvPath != pkgs.openspec.drvPath;
+            assert overridden.version == "0.0.0-test";
+            assert overridden.pnpmDeps.version == "0.0.0-test";
+            true
+          '
 
       - name: Build with Nix
         run: nix build
@@ -281,11 +460,11 @@ jobs:
 
       - name: Setup pnpm
         if: steps.changed-changesets.outputs.has_changesets == 'true'
-        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node.js
         if: steps.changed-changesets.outputs.has_changesets == 'true'
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
           cache: 'pnpm'
@@ -306,11 +485,23 @@ jobs:
   required-checks-pr:
     name: All checks passed
     runs-on: ubuntu-latest
-    needs: [test_matrix, lint, nix-flake-validate]
+    needs: [changes, test_matrix, lint, nix-flake-validate, docs]
     if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
     steps:
       - name: Verify all checks passed
         run: |
+          if [[ "${{ needs.changes.result }}" != "success" ]]; then
+            echo "Change detection failed"
+            exit 1
+          fi
+          if [[ "${{ needs.changes.outputs.code }}" == "false" ]]; then
+            if [[ "${{ needs.docs.result }}" != "success" ]]; then
+              echo "Docs checks failed"
+              exit 1
+            fi
+            echo "Documentation-only change: CLI tests, lint and binaries skipped, docs checks passed"
+            exit 0
+          fi
           if [[ "${{ needs.test_matrix.result }}" != "success" ]]; then
             echo "Matrix test job failed"
             exit 1

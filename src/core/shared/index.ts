@@ -18,6 +18,7 @@ export {
   getToolVersionStatus,
   getConfiguredTools,
   getAllToolVersionStatus,
+  normalizeCommandContent,
 } from './tool-detection.js';
 
 export {
@@ -27,6 +28,7 @@ export {
   getCommandTemplates,
   getCommandContents,
   generateSkillContent,
+  generateSkillFiles,
 } from './skill-generation.js';
 
 export {

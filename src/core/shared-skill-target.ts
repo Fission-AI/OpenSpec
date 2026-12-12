@@ -1,258 +1,194 @@
 import path from 'path';
-import * as fs from 'fs';
-import { AI_TOOLS, OPENSPEC_SKILL_NAMES, type AIToolOption } from './config.js';
+import { AI_TOOLS, resolveToolIdAlias, OPENSPEC_SKILL_NAMES, type AIToolOption } from './config.js';
 import { FileSystemUtils } from '../utils/file-system.js';
-import { resolveCommandSurfaceCapability } from './command-surface.js';
+import { DISK_VIEW, type FileView } from './file-view.js';
+import { isReleasedGeneratedContent } from './shared/generated-fingerprint.js';
+import { SHARED_SKILLS_ROOT, resolveFormerOwnSkillsDir } from './shared/skill-paths.js';
 
-const TARGET_MARKER = '.openspec-target';
+/**
+ * `.agents/skills/.openspec-target` lists every tool set up in the project,
+ * one id per line. Every tool's skills live in that one folder, so the list is
+ * how `update` still knows which tools to keep. Releases before 2.0 wrote a
+ * single id there (the one tool that rendered the shared folder); a one-line
+ * file reads the same way.
+ */
+const TOOL_LIST_FILE = '.openspec-target';
 
-/** Returns the ownership-marker path for one shared skills root. */
-function markerPath(projectPath: string, skillsDir: string): string {
-  return path.join(projectPath, skillsDir, 'skills', TARGET_MARKER);
+/** Path of the list of tools set up in the project. */
+export function skillToolListPath(projectPath: string): string {
+  return path.join(projectPath, SHARED_SKILLS_ROOT, 'skills', TOOL_LIST_FILE);
 }
 
-/** Reads a valid-looking marker value without letting linked roots escape. */
-export function readSharedSkillTarget(
-  projectPath: string,
-  skillsDir: string
-): string | undefined {
+function readMarker(projectPath: string, view: FileView): string {
+  const marker = skillToolListPath(projectPath);
+  FileSystemUtils.assertProjectArtifactPath(projectPath, marker);
+  return view.exists(marker) ? view.read(marker) : '';
+}
+
+/** Sorted public tool IDs, with the 2.0 own-files marker where applicable. */
+export function formatSkillToolList(
+  toolIds: Iterable<string>,
+  toolsWithOwnFiles: ReadonlySet<string> = new Set()
+): string {
+  return [
+    // `own-files`: OpenSpec gave the tool files of its own (commands or
+    // links), so deleting them all removes the tool.
+    ...[...new Set(toolIds)].sort().map((id) => (toolsWithOwnFiles.has(id) ? `${id} own-files` : id)),
+  ].map((line) => `${line}\n`).join('');
+}
+
+/** The listed tools OpenSpec gave files of their own (commands or links). */
+export function readListedToolsWithOwnFiles(projectPath: string, view: FileView = DISK_VIEW): Set<string> {
   try {
-    const target = markerPath(projectPath, skillsDir);
-    FileSystemUtils.assertProjectArtifactPath(projectPath, target);
-    return fs.readFileSync(target, 'utf-8').trim() || undefined;
+    return new Set(
+      readMarker(projectPath, view)
+        .split(/\r?\n/)
+        .map((line) => line.trim().split(/\s+/))
+        .filter((tokens) => tokens[1] === 'own-files')
+        .map((tokens) => resolveToolIdAlias(tokens[0]))
+    );
+  } catch {
+    return new Set();
+  }
+}
+
+/**
+ * Infers the tool that rendered a shared folder written before any list file
+ * existed, from its invocation syntax. Preserves generic `.agents` trees and
+ * Codex trees users moved there by hand.
+ */
+function inferPreListTool(projectPath: string, view: FileView): string | undefined {
+  // Asked for every tool on every check: leave early, before any path
+  // check, when there is nothing to read.
+  if (!view.exists(path.join(projectPath, SHARED_SKILLS_ROOT, 'skills'))) return undefined;
+  let foundGenericReference = false;
+  for (const skillName of OPENSPEC_SKILL_NAMES) {
+    const skillFile = path.join(projectPath, SHARED_SKILLS_ROOT, 'skills', skillName, 'SKILL.md');
+    if (!view.exists(skillFile)) continue;
+    try {
+      FileSystemUtils.assertProjectArtifactPath(projectPath, skillFile);
+      const content = view.read(skillFile);
+      // Only a release's own output says which tool wrote the folder; a skill
+      // the user wrote (or `npx skills` installed) says nothing.
+      if (!isReleasedGeneratedContent(content)) continue;
+      if (content.includes('$openspec-')) return 'codex';
+      if (content.includes('/openspec-')) foundGenericReference = true;
+    } catch {
+      // Missing, unreadable, or out-of-project files give no signal.
+    }
+  }
+  return foundGenericReference ? 'agents' : undefined;
+}
+
+/** The known tools the list file names, or none when there is no such file. */
+function readListFileTools(projectPath: string, view: FileView): string[] {
+  try {
+    const known = new Set(AI_TOOLS.map((tool) => tool.value));
+    return readMarker(projectPath, view)
+      .split(/\r?\n/)
+      .map((line) => resolveToolIdAlias(line.trim().split(/\s+/)[0]))
+      .filter((id) => known.has(id));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Whether a list file names a tool. Only then is `.agents/skills` known to be
+ * OpenSpec's; guessing from skill wording never decides whose a skill is.
+ */
+export function hasSkillToolList(projectPath: string, view: FileView = DISK_VIEW): boolean {
+  return readListFileTools(projectPath, view).length > 0;
+}
+
+/**
+ * The tools listed as set up in this project. A project from before the list
+ * existed yields the one tool its shared folder was written for, if any.
+ */
+export function readSkillToolList(projectPath: string, view: FileView = DISK_VIEW): string[] {
+  const listed = readListFileTools(projectPath, view);
+  // An empty or unrecognized file (an older release's, or hand-edited) says
+  // nothing: fall back to the folder's wording, as before.
+  if (listed.length > 0) return listed;
+  const inferred = inferPreListTool(projectPath, view) ?? inferSkillsLockTool(projectPath, view);
+  return inferred ? [inferred] : [];
+}
+
+/**
+ * `npx skills add Fission-AI/OpenSpec` puts OpenSpec's skills in
+ * `.agents/skills` with no list file, and records where each came from in
+ * `skills-lock.json`. That record, not the skill's wording, says the folder
+ * holds OpenSpec's skills, set up for the agents that read it.
+ */
+function inferSkillsLockTool(projectPath: string, view: FileView): string | undefined {
+  try {
+    const lockFile = path.join(projectPath, 'skills-lock.json');
+    FileSystemUtils.assertProjectArtifactPath(projectPath, lockFile);
+    if (!view.exists(lockFile)) return undefined;
+    const skills = (JSON.parse(view.read(lockFile)) as { skills?: Record<string, { source?: unknown }> }).skills ?? {};
+    const fromOpenSpec = OPENSPEC_SKILL_NAMES.filter((name) => isOpenSpecSource(skills[name]?.source));
+    const sharedDir = path.join(projectPath, SHARED_SKILLS_ROOT, 'skills');
+    return fromOpenSpec.length > 0 && hasOpenSpecSkillIn(projectPath, sharedDir, view, fromOpenSpec) ? 'agents' : undefined;
   } catch {
     return undefined;
   }
 }
 
-/** Whether a tool still has an allowlisted managed skill under an old root. */
-export function hasLegacySkills(projectPath: string, tool: AIToolOption): boolean {
-  return (tool.legacySkillsDirs ?? []).some((root) => {
-    const skillsDir = path.join(projectPath, root, 'skills');
-    return OPENSPEC_SKILL_NAMES.some((skillName) => {
-      try {
-        const skillFile = path.join(skillsDir, skillName, 'SKILL.md');
-        FileSystemUtils.assertProjectArtifactPath(projectPath, skillFile);
-        return fs.existsSync(skillFile);
-      } catch {
-        return false;
-      }
-    });
-  });
+/** `Fission-AI/OpenSpec`, as a shorthand or a GitHub URL, optionally its skills/ folder. */
+function isOpenSpecSource(source: unknown): boolean {
+  if (typeof source !== 'string') return false;
+  const repo = source
+    .trim()
+    .toLowerCase()
+    .replace(/^(?:https?:\/\/|git@)github\.com[/:]/, '')
+    .replace(/\/+$/, '')
+    .replace(/\/skills$/, '')
+    .replace(/\.git$/, '');
+  return repo === 'fission-ai/openspec';
 }
 
-/**
- * Infers pre-marker ownership from generated invocation syntax. This preserves
- * both existing generic `.agents` trees and Codex trees users moved manually.
- */
-function inferSharedSkillTarget(projectPath: string, skillsDir: string): string | undefined {
-  let foundGenericReference = false;
-
-  for (const skillName of OPENSPEC_SKILL_NAMES) {
-    const skillFile = path.join(projectPath, skillsDir, 'skills', skillName, 'SKILL.md');
-    try {
-      FileSystemUtils.assertProjectArtifactPath(projectPath, skillFile);
-      const content = fs.readFileSync(skillFile, 'utf-8');
-      if (content.includes('$openspec-')) return 'codex';
-      if (content.includes('/openspec-')) foundGenericReference = true;
-    } catch {
-      // Missing, unreadable, or out-of-project files provide no ownership signal.
-    }
-  }
-
-  return foundGenericReference ? 'agents' : undefined;
+/** Whether a tool is listed as set up in this project. */
+export function isToolListed(projectPath: string, toolId: string, view: FileView = DISK_VIEW): boolean {
+  return readSkillToolList(projectPath, view).includes(toolId);
 }
 
-/** Whether the canonical shared root already contains an OpenSpec skill. */
-function hasCurrentSkills(projectPath: string, skillsDir: string): boolean {
-  return OPENSPEC_SKILL_NAMES.some((skillName) => {
-    const skillFile = path.join(projectPath, skillsDir, 'skills', skillName, 'SKILL.md');
+function hasOpenSpecSkillIn(
+  projectPath: string,
+  skillsDir: string,
+  view: FileView,
+  names: readonly string[] = OPENSPEC_SKILL_NAMES
+): boolean {
+  return names.some((skillName) => {
     try {
+      const skillFile = path.join(skillsDir, skillName, 'SKILL.md');
       FileSystemUtils.assertProjectArtifactPath(projectPath, skillFile);
-      return fs.existsSync(skillFile);
+      return view.exists(skillFile);
     } catch {
       return false;
     }
   });
 }
 
-/**
- * Chooses the one selected tool that may render each physical skills root.
- * Command files are not part of this arbitration: tools that share a skills
- * root can still write their own command surface elsewhere under that root.
- *
- * Existing compatible owners win. On a new root, prefer a skills-native
- * renderer over an adapter-backed renderer because its references remain
- * usable by every consumer of the shared tree. Codex is the best fresh owner
- * because its renderer includes both Codex and generic skill invocation forms.
- */
-export function resolveSharedSkillWriters(
+/** Whether a tool still has an allowlisted managed skill under an old root. */
+export function hasLegacySkills(
   projectPath: string,
-  tools: AIToolOption[]
-): Set<string> {
-  const byRoot = new Map<string, AIToolOption[]>();
-  const writers = new Set<string>();
-
-  for (const tool of tools) {
-    if (!tool.skillsDir) continue;
-    const group = byRoot.get(tool.skillsDir) ?? [];
-    group.push(tool);
-    byRoot.set(tool.skillsDir, group);
-  }
-
-  for (const [root, unsortedGroup] of byRoot) {
-    const group = [...unsortedGroup].sort(
-      (left, right) => AI_TOOLS.indexOf(left) - AI_TOOLS.indexOf(right)
-    );
-    if (group.length === 1) {
-      writers.add(group[0].value);
-      continue;
-    }
-
-    const skillsNative = group.filter(
-      (tool) => resolveCommandSurfaceCapability(tool.value) !== 'adapter-backed'
-    );
-    const preferredPool = skillsNative.length > 0 ? skillsNative : group;
-    const marked = readSharedSkillTarget(projectPath, root);
-    const inferred = inferSharedSkillTarget(projectPath, root);
-    const owner =
-      preferredPool.find((tool) => tool.value === marked) ??
-      preferredPool.find((tool) => tool.value === inferred) ??
-      (hasCurrentSkills(projectPath, root)
-        ? preferredPool.find((tool) => tool.value === 'agents')
-        : undefined) ??
-      preferredPool.find((tool) => tool.value === 'codex') ??
-      preferredPool[0];
-
-    writers.add(owner.value);
-  }
-
-  return writers;
+  tool: AIToolOption,
+  view: FileView = DISK_VIEW
+): boolean {
+  return (tool.legacySkillsDirs ?? []).some((root) =>
+    hasOpenSpecSkillIn(projectPath, path.join(projectPath, root, 'skills'), view)
+  );
 }
 
 /**
- * A shared skill root can only hold one rendered variant of each skill.
- * Keep the writer recorded so later updates do not infer every tool that
- * happens to use the same directory.
+ * Whether a tool has OpenSpec skills in its own `skills/` folder: copies an
+ * earlier release wrote there, or, for a tool that gets links, its links.
  */
-export function reconcileSharedSkillTargets(
+export function hasOwnFolderSkills(
   projectPath: string,
-  tools: AIToolOption[]
-): AIToolOption[] {
-  const byRoot = new Map<string, AIToolOption[]>();
-  for (const tool of tools) {
-    if (!tool.skillsDir) continue;
-    const group = byRoot.get(tool.skillsDir) ?? [];
-    group.push(tool);
-    byRoot.set(tool.skillsDir, group);
-  }
-
-  const reconciled: AIToolOption[] = [];
-  for (const group of byRoot.values()) {
-    if (group.length === 1) {
-      reconciled.push(group[0]);
-      continue;
-    }
-
-    const root = group[0].skillsDir!;
-    const marked = readSharedSkillTarget(projectPath, root);
-    const markedTool = group.find((tool) => tool.value === marked);
-    if (markedTool) {
-      reconciled.push(markedTool);
-      continue;
-    }
-
-    const inferred = inferSharedSkillTarget(projectPath, root);
-    const legacyCodex = group.find(
-      (tool) => tool.value === 'codex' && hasLegacySkills(projectPath, tool)
-    );
-    if (inferred === 'agents' && legacyCodex) {
-      // Before ownership markers existed, selecting both targets produced a
-      // generic canonical tree plus a Codex-only legacy tree. Codex now emits
-      // a dual-syntax canonical tree, so it can safely consolidate that state.
-      reconciled.push(legacyCodex);
-      continue;
-    }
-    const inferredTool = group.find((tool) => tool.value === inferred);
-    if (inferredTool) {
-      reconciled.push(inferredTool);
-      continue;
-    }
-
-    // An unmarked canonical tree predates Codex's move into `.agents`; keep
-    // that established agents target instead of overwriting it from `.codex`.
-    if (hasCurrentSkills(projectPath, root)) {
-      reconciled.push(group.find((tool) => tool.value === 'agents') ?? group[0]);
-      continue;
-    }
-
-    const legacyTool = group.find((tool) => hasLegacySkills(projectPath, tool));
-    if (legacyTool) {
-      reconciled.push(legacyTool);
-      continue;
-    }
-
-    // `.agents` existed as the vendor-neutral target before Codex adopted it.
-    // Unmarked trees therefore retain that established meaning.
-    reconciled.push(group.find((tool) => tool.value === 'agents') ?? group[0]);
-  }
-
-  return reconciled;
-}
-
-/**
- * Returns whether a tool is the active writer for its physical skills root.
- * Non-shared roots are always active.
- */
-export function isSharedSkillTargetActive(projectPath: string, toolId: string): boolean {
-  const tool = AI_TOOLS.find((candidate) => candidate.value === toolId);
-  if (!tool?.skillsDir) return false;
-  const sharingRoot = AI_TOOLS.filter((candidate) => candidate.skillsDir === tool.skillsDir);
-  if (sharingRoot.length < 2) return true;
-  return reconcileSharedSkillTargets(projectPath, sharingRoot)
-    .some((candidate) => candidate.value === toolId);
-}
-
-/**
- * The tool that already owns `toolId`'s shared skills root, when a DIFFERENT
- * one does. Returns the owner's tool id only when the root already carries an
- * ownership signal (a marker or generated skills) AND reconciliation resolves
- * it to another tool. An empty or unclaimed root returns undefined, so a
- * genuine first-time legacy upgrade — e.g. a Codex-only user with no `.agents`
- * yet — is never reported as owned.
- */
-export function sharedSkillRootOwner(projectPath: string, toolId: string): string | undefined {
-  const tool = AI_TOOLS.find((candidate) => candidate.value === toolId);
-  if (!tool?.skillsDir) return undefined;
-  const sharingRoot = AI_TOOLS.filter((candidate) => candidate.skillsDir === tool.skillsDir);
-  if (sharingRoot.length < 2) return undefined;
-
-  const hasOwnerSignal =
-    readSharedSkillTarget(projectPath, tool.skillsDir) !== undefined ||
-    hasCurrentSkills(projectPath, tool.skillsDir);
-  if (!hasOwnerSignal) return undefined;
-
-  const owner = reconcileSharedSkillTargets(projectPath, sharingRoot)[0]?.value;
-  return owner && owner !== toolId ? owner : undefined;
-}
-
-/**
- * Whether generating `toolId` into its shared skills root would clobber a tree
- * a DIFFERENT tool already owns — the guard the legacy-upgrade path uses before
- * writing skills. See {@link sharedSkillRootOwner} for the ownership rules.
- */
-export function sharedSkillRootOwnedByOther(projectPath: string, toolId: string): boolean {
-  return sharedSkillRootOwner(projectPath, toolId) !== undefined;
-}
-
-export function writeSharedSkillTarget(projectPath: string, toolId: string): void {
-  const tool = AI_TOOLS.find((candidate) => candidate.value === toolId);
-  if (!tool?.skillsDir) return;
-  const sharingRoot = AI_TOOLS.filter((candidate) => candidate.skillsDir === tool.skillsDir);
-  if (sharingRoot.length < 2) return;
-
-  const target = markerPath(projectPath, tool.skillsDir);
-  FileSystemUtils.assertProjectArtifactPath(projectPath, target);
-  fs.mkdirSync(path.dirname(target), { recursive: true });
-  fs.writeFileSync(target, `${toolId}\n`, 'utf-8');
+  tool: AIToolOption,
+  view: FileView = DISK_VIEW
+): boolean {
+  const ownDir = resolveFormerOwnSkillsDir(projectPath, tool);
+  return ownDir !== undefined && hasOpenSpecSkillIn(projectPath, ownDir, view);
 }

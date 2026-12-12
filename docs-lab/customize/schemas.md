@@ -151,7 +151,7 @@ Validate after every hand-edit. A broken schema otherwise surfaces in the middle
 
 ## A fork is a snapshot
 
-`openspec update` refreshes the installed skills and commands, and it never touches `openspec/schemas/`. Your fork keeps working exactly as you left it, which also means it stops receiving improvements when the built-in schema evolves. To pick those up later, fork the built-in again under a new name and port the differences across.
+`openspec update` refreshes the installed skills, and it never touches `openspec/schemas/`. Your fork keeps working exactly as you left it, which also means it stops receiving improvements when the built-in schema evolves. To pick those up later, fork the built-in again under a new name and port the differences across.
 
 ## Sharing schemas
 
@@ -159,6 +159,6 @@ Sharing a schema means copying its folder.
 
 - **With your team**: commit `openspec/schemas/` and everyone on the repo uses it.
 - **Across your projects**: put the folder in the user-level directory from [Where schemas live](#where-schemas-live).
-- **From the community**: the [community catalog](https://github.com/Fission-AI/OpenSpec/blob/main/docs/customization.md#community-schemas) lists shared schemas. Copy one into `openspec/schemas/<name>` and it works like your own.
+- **From the community**: browse [custom schema examples](../community/index.md#custom-schema-examples). Copy one into `openspec/schemas/<name>` and it works like your own.
 
 We're working on a schema registry, public and private, so schemas can be installed by name instead of copied by hand.

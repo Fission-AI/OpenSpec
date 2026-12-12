@@ -2,7 +2,9 @@
 
 ## Purpose
 Define project-local schema resolution behavior, including precedence order (project-local, then user override, then package built-in) and backward-compatible fallback when `projectRoot` is not provided.
+
 ## Requirements
+
 ### Requirement: Project-local schema resolution
 
 The system SHALL resolve schemas from the project-local directory (`./openspec/schemas/<name>/`) with highest priority when a `projectRoot` is provided.
@@ -92,14 +94,14 @@ The `openspec schemas` command SHALL display the source of each schema.
 
 ### Requirement: Use config schema as default for new changes
 
-The system SHALL use the schema field from `openspec/config.yaml` as the default when creating new changes without explicit `--schema` flag and no planning-home default applies.
+The system SHALL use the schema field from `openspec/config.yaml` as the default when creating new changes without an explicit `--schema` flag, and SHALL fall back to the planning-home default when the config supplies no schema.
 
 #### Scenario: Create change without --schema flag and config exists
-- **WHEN** user runs `openspec new change foo`, no planning-home default applies, and config contains `schema: "tdd"`
-- **THEN** system creates change with schema "tdd"
+- **WHEN** user runs `openspec new change foo` and config contains `schema: "tdd"`
+- **THEN** system creates change with schema "tdd", even when a planning-home default applies
 
 #### Scenario: Create change without --schema flag and no config
-- **WHEN** user runs `openspec new change foo`, no planning-home default applies, and no config file exists
+- **WHEN** user runs `openspec new change foo`, no config file exists, and no planning-home default applies
 - **THEN** system creates change with default schema "spec-driven"
 
 #### Scenario: Create change with explicit --schema flag
@@ -108,7 +110,7 @@ The system SHALL use the schema field from `openspec/config.yaml` as the default
 
 ### Requirement: Resolve schema with updated precedence order
 
-The system SHALL resolve the schema for a change using the following precedence order: CLI flag, change metadata, planning-home default, project config, hardcoded default.
+The system SHALL resolve the schema for a change using the following precedence order: CLI flag, change metadata, project config, planning-home default, hardcoded default.
 
 #### Scenario: CLI flag is provided
 - **WHEN** user runs command with `--schema custom`
@@ -119,11 +121,11 @@ The system SHALL resolve the schema for a change using the following precedence 
 - **THEN** system uses "bound" from change metadata
 
 #### Scenario: Only project config specifies schema
-- **WHEN** no CLI flag, change metadata, or planning-home default exists, but config has `schema: tdd`
-- **THEN** system uses "tdd" from project config
+- **WHEN** no CLI flag or change metadata exists, but config has `schema: tdd`
+- **THEN** system uses "tdd" from project config, even when a planning-home default applies
 
 #### Scenario: No schema specified anywhere
-- **WHEN** no CLI flag, change metadata, planning-home default, or project config
+- **WHEN** no CLI flag, change metadata, project config, or planning-home default
 - **THEN** system uses hardcoded default "spec-driven"
 
 ### Requirement: Support project-local schema names in config
@@ -169,3 +171,82 @@ The system SHALL continue to work with existing changes that do not have project
 #### Scenario: Existing change with config added later
 - **WHEN** config file is added to project with existing changes
 - **THEN** existing changes continue to use their bound schema from `.openspec.yaml`
+
+### Requirement: Schemas command SHALL honor authoritative root selection
+
+`openspec schemas` SHALL resolve the authoritative OpenSpec root with the same precedence and diagnostics as other root-scoped commands, then list schemas using that root. The command SHALL accept `--store <id>` for explicit registered-store selection. Successful human output and successful `--json` output SHALL retain their existing formats.
+
+#### Scenario: Nearest project root supplies schemas
+
+- **GIVEN** the current directory is inside an OpenSpec root containing a project-local schema
+- **WHEN** the user runs `openspec schemas --json`
+- **THEN** the result SHALL include that root's project-local schema
+
+#### Scenario: Explicit store overrides the current project
+
+- **GIVEN** the current project and a registered store contain different project-local schemas
+- **WHEN** the user runs `openspec schemas --json --store <id>`
+- **THEN** the result SHALL include schemas from the selected store root
+- **AND** it SHALL NOT include schemas that exist only in the current project
+
+#### Scenario: Local store pointer supplies schemas
+
+- **GIVEN** the nearest `openspec/config.yaml` is a config-only root declaring `store: <id>`
+- **WHEN** the user runs `openspec schemas --json` without an explicit store flag
+- **THEN** the result SHALL include schemas from the declared store root
+
+#### Scenario: Global default store supplies schemas
+
+- **GIVEN** no nearer OpenSpec root or pointer exists
+- **AND** global configuration declares `defaultStore: <id>`
+- **WHEN** the user runs `openspec schemas --json`
+- **THEN** the result SHALL include schemas from the default store root
+
+#### Scenario: Explicit store preserves root-selection precedence
+
+- **GIVEN** a nearest project root, a global default store, and an explicitly selected registered store all exist
+- **WHEN** the user runs `openspec schemas --json --store <id>`
+- **THEN** the explicitly selected store SHALL supply the project-local schemas
+
+#### Scenario: Nearest root precedes the global default
+
+- **GIVEN** a nearest project root and a global default store contain different schemas
+- **WHEN** the user runs `openspec schemas --json` without `--store`
+- **THEN** the nearest project root SHALL supply the project-local schemas
+
+#### Scenario: Rootless listing remains available without registered stores
+
+- **GIVEN** no OpenSpec root, pointer, global default, or registered store exists
+- **WHEN** the user runs `openspec schemas --json`
+- **THEN** the command SHALL list user and package schemas using the current directory as its implicit root, as before
+
+#### Scenario: Registered stores require an authoritative selection
+
+- **GIVEN** no OpenSpec root, pointer, or global default exists
+- **AND** one or more stores are registered
+- **WHEN** the user runs `openspec schemas --json` without `--store`
+- **THEN** the command SHALL fail with the standard root-selection diagnostic that asks the user to select a registered store
+- **AND** it SHALL NOT silently list schemas from the current directory
+
+#### Scenario: Invalid or unavailable store fails closed
+
+- **WHEN** explicit, declared, or global-default store resolution fails
+- **THEN** `openspec schemas` SHALL report the existing root-selection diagnostic and exit non-zero
+- **AND** it SHALL NOT fall back to schemas from the current directory
+
+#### Scenario: Removed store-path option is rejected deliberately
+
+- **WHEN** the user runs `openspec schemas --store-path <path>`
+- **THEN** the command SHALL reject the removed option with the standard instruction to register the store and use `--store <id>`
+
+#### Scenario: Success output remains compatible
+
+- **WHEN** root resolution succeeds
+- **THEN** human output SHALL retain the existing schema listing and source labels
+- **AND** `--json` output SHALL remain the existing top-level array of schema information
+
+#### Scenario: Store path works across supported platforms
+
+- **GIVEN** the selected store root uses a valid platform-native path, including a path containing spaces
+- **WHEN** the user runs `openspec schemas --json --store <id>`
+- **THEN** the command SHALL list schemas from that store without requiring the user or an Agent to compose a shell `cd` command

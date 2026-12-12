@@ -1,6 +1,6 @@
 {
   "name": "@fission-ai/openspec",
-  "version": "1.13.1",
+  "version": "2.4.0",
   "description": "AI-native system for spec-driven development",
   "keywords": [
     "openspec",
@@ -15,7 +15,7 @@
     "url": "https://github.com/Fission-AI/OpenSpec"
   },
   "license": "MIT",
-  "author": "OpenSpec Contributors",
+  "author": "FISSION AI INC",
   "type": "module",
   "packageManager": "pnpm@10.34.5",
   "publishConfig": {
@@ -57,28 +57,33 @@
     "changeset": "changeset"
   },
   "engines": {
-    "node": ">=20.19.0"
+    "node": ">=22.20.0"
   },
   "devDependencies": {
     "@changesets/changelog-github": "^1.0.0",
     "@changesets/cli": "^3.0.1",
-    "@types/node": "^20.19.43",
-    "@vitest/ui": "^4.1.11",
+    "@types/node": "^22.12.0",
+    "@types/picomatch": "^4.0.3",
+    "@vitest/ui": "^5.0.3",
     "eslint": "^10.5.0",
     "smol-toml": "^1.7.1",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.65.0",
-    "vitest": "^4.1.11"
+    "vite": "^8.3.5",
+    "vitest": "^5.0.3"
   },
   "dependencies": {
-    "@inquirer/core": "^11.2.1",
+    "@inquirer/core": "^12.0.0",
     "@inquirer/prompts": "^8.5.2",
-    "chalk": "^5.6.2",
+    "brace-expansion": "^5.0.12",
+    "chalk": "^6.0.1",
     "commander": "^14.0.0",
-    "cross-spawn": "7.0.6",
+    "cross-spawn": "7.1.2",
     "diff": "^9.0.0",
-    "fast-glob": "^3.3.3",
     "ora": "^9.4.1",
+    "picomatch": "^4.0.4",
+    "skills": "1.9.0",
+    "tinyglobby": "^0.2.17",
     "yaml": "^2.8.3",
     "zod": "^4.4.3"
   }

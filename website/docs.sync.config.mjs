@@ -86,7 +86,9 @@ export const sections = [
       { source: 'customize/overview.md', slug: 'customize' },
       { source: 'customize/profiles.md', slug: 'profiles' },
       { source: 'customize/project-config.md', slug: 'project-config' },
+      { source: 'customize/lifecycle-actions.md', slug: 'lifecycle-actions' },
       { source: 'customize/schemas.md', slug: 'customize-schemas' },
+      { source: 'customize/presets.md', slug: 'presets' },
     ],
   },
   {
@@ -146,6 +148,20 @@ export const sections = [
       },
       */
     ],
+  },
+  // One page per release that needs action, newest first.
+  {
+    label: 'Upgrading',
+    pages: [
+      // Not `upgrade-to-2-1`: the search index names each section of a page
+      // `<url>-<n>`, so that slug collides with the first section of `upgrade-to-2`.
+      { source: 'help/upgrade-to-2-1.md', slug: 'upgrade-2-1' },
+      { source: 'help/upgrade-to-2.md', slug: 'upgrade-to-2' },
+    ],
+  },
+  {
+    label: 'Community',
+    pages: [{ source: 'community/index.md', slug: 'community' }],
   },
   // TODO (held back 2026-08-21): Help and Legacy are not written yet (FAQ has one
   // answer, Troubleshooting and Migration are headings only), so both sections

@@ -35,8 +35,8 @@ For example, with a `context` field and the rule from the top of this page, here
 
   <!-- From your config.yaml: context -->
   <project_context>
-    Tech stack: TypeScript, Node.js
-    Domain: e-commerce platform
+    Designs and tasks must cover Windows, macOS, and Linux
+    Write all artifacts in Spanish
   </project_context>
 
   <!-- From your config.yaml: rules for tasks -->
@@ -60,13 +60,14 @@ Your config arrives first, then OpenSpec's built-in instruction and template. Ru
 
 ## The fields
 
-Three fields shape what the agent receives. Each field's exact contract (types, limits, validation) is in [Project configuration (config.yaml)](../reference/configuration/config-yaml.md).
+Four fields shape what the agent receives. Each field's exact contract (types, limits, validation) is in [Project configuration (config.yaml)](../reference/configuration/config-yaml.md).
 
 | Field | What it does | Injected into |
 |---|---|---|
 | `context` | Instructions the agent always receives | Everything: every artifact, `apply`, `archive` |
 | `rules` | Extra instructions for one artifact | Only that artifact's creation |
 | `operations` | Guidance for how a workflow step is carried out | Only `apply` and `archive` |
+| `lifecycle` | Add reusable, discrete actions at specific checkpoints. See [Lifecycle actions](lifecycle-actions.md). | Initial instructions for `create`, `apply`, and `archive` when actions match their hooks; custom hooks your own workflow retrieves |
 
 config.yaml's other fields (`schema`, `store`, `references`) select which schema and which OpenSpec root a project uses. The contract page covers them.
 
@@ -74,18 +75,17 @@ The last column is exact, so a field reaches only the steps listed there. In par
 
 ### context
 
-`context` is what the agent should know up front when planning a change, whether it's creating an artifact, applying tasks, or archiving:
+`context` is background the agent receives when it creates an artifact, applies tasks, or archives a change.
 
 ```yaml
 context: |
-  We ship cross-platform; designs and tasks must cover Windows, macOS, and Linux
-  Tech stack: TypeScript, Node.js, Commander.js
-  We use conventional commits
+  We ship cross-platform. Designs and tasks must cover Windows, macOS, and Linux
+  Write all artifacts in Spanish
 ```
 
-This is planning context, not project documentation. Add a fact when it should shape every plan, like the cross-platform line above. Leave out anything the agent can learn by reading the code.
+Use `context` for facts and constraints that should shape workflow output. Keep durable project documentation in the project's documentation files, and leave out anything the agent can learn by reading the code.
 
-**Another language**: because context reaches every artifact, it's also how you change the output language. One line, like `Write all artifacts in Spanish.`, switches every proposal, spec, and tasks file the workflows write.
+**Another language**: because context reaches every artifact, you can add `Write all artifacts in Spanish.` to instruct the agent to write proposal, spec, design, and tasks artifacts in Spanish.
 
 ### rules
 

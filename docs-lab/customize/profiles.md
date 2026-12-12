@@ -1,8 +1,8 @@
 # Profiles
 
-> Choose which workflows are installed, and whether they install as skills, commands, or both.
+> Choose which workflows are installed.
 
-A profile is your preference for which OpenSpec workflows (the [skills and commands](../start/setup.md#the-workflow-files-skills-and-commands) in your AI tool) are installed across your machine. The default profile is `core`. Include or exclude workflows and your selection is saved as the `custom` profile.
+A profile is your preference for which OpenSpec workflows (the [skills](../start/setup.md#the-workflow-files-skills) in your AI tool) are installed across your machine. The default profile is `core`. Include or exclude workflows and your selection is saved as the `custom` profile.
 
 ## The core set
 
@@ -18,6 +18,8 @@ The `core` profile installs six workflows, covering the whole loop from idea to 
 | [`archive`](../reference/skills.md#openspec-archive-change) | Move a finished change proposal to the archive |
 
 Each links to its full contract: arguments, what it creates, and what it responds with.
+
+Every profile also gets the [`openspec`](../reference/skills.md#openspec) skill, the router you can ask for anything. It isn't a workflow you pick, so it isn't in the list or the picker. It's installed as long as the profile has at least one workflow.
 
 ## Expanding the set: optional workflows
 
@@ -38,35 +40,13 @@ To change the set, run the interactive picker:
 openspec config profile
 ```
 
-The picker asks what to configure ([delivery](#delivery-skills-commands-or-both), workflows, or both), then lists all twelve workflows as checkboxes, with the installed ones checked. Any selection that isn't exactly the core six is saved as the `custom` profile, so you can also uncheck core workflows you don't use.
+The picker lists all twelve workflows as checkboxes, with the installed ones checked. Any selection that isn't exactly the core six is saved as the `custom` profile, so you can also uncheck core workflows you don't use.
 
-## Delivery: skills, commands, or both
+## Delivery (retired in 2.0)
 
-Delivery is a profile setting that lets you choose to have only skills or only commands installed. The default is `both`. [Set up your project](../start/setup.md#the-workflow-files-skills-and-commands) explains the two forms and why both exist. The field's exact contract is in [CLI settings (config.json)](../reference/configuration/config-json.md#delivery).
+OpenSpec 2.0 installs skills only, so the `delivery` setting no longer changes anything. An existing value is kept. `openspec config set delivery <value>` still saves the value, and prints a note that it has no effect.
 
-Two ways to change it:
-
-**Interactively**: run `openspec config profile` and choose "Delivery only". Here's switching to skills only:
-
-```
-Current profile settings
-  Delivery: both
-
-? What do you want to configure? Delivery only
-? Delivery mode (how workflows are installed): Skills only
-
-Config changes:
-  delivery: both -> skills
-? Apply changes to this project now? (Y/n) y
-```
-
-**Directly**: one command, no prompts:
-
-```bash
-openspec config set delivery skills   # or: both, commands
-```
-
-Delivery never changes the profile name. `core` and `custom` describe the workflow set only, and switching back to `core` keeps your delivery setting.
+In 1.x, delivery chose between skills, commands, or both. [Upgrade to 2.0](../help/upgrade-to-2.md) covers what happens to command files.
 
 ## Switching profiles
 
@@ -76,7 +56,7 @@ Switching is two steps: change the profile on your machine, then update each pro
 
    ```bash
    openspec config profile        # interactive
-   openspec config profile core   # reset to the core six (keeps delivery)
+   openspec config profile core   # reset to the core six
    ```
 
 2. Run the update in each project you work in:

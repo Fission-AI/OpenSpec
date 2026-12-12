@@ -16,7 +16,12 @@ import {
   foldRequirementName,
   normalizeRequirementName,
   extractRequirementsSection,
-  findMissingCurrentScenarios,
+  diffScenarioNames,
+  describeScenarioBalance,
+  parseScenarioBlocks,
+  isScenarioLabeledHeader,
+  describeUnappliedContent,
+  isUnrecognizedDeltaSection,
   type RequirementBlock,
 } from '../parsers/requirement-blocks.js';
 import {
@@ -24,20 +29,25 @@ import {
   containsShallOrMust as containsShallOrMustShared,
   countScenarios as countScenariosShared,
   countEmptyScenarios,
+  hasScenarioBody,
+  scenarioStepCoverage,
 } from '../parsers/requirement-text.js';
 import { findMainSpecStructureIssues } from '../parsers/spec-structure.js';
 import { FileSystemUtils } from '../../utils/file-system.js';
+import { assertDiscoveredSpecFile } from '../../utils/spec-path-containment.js';
 import { discoverSpecFiles, findUnreadDeltaFiles, hasAnyFileUnder } from '../../utils/spec-discovery.js';
 import {
   METADATA_FILENAME,
+  formatUnknownChangeMetadataKeysMessage,
   readSkipSpecsMarker,
-  resolveSchemaForChange,
+  readUnknownChangeMetadataKeys,
+  resolveChangeSchema,
 } from '../../utils/change-metadata.js';
 import { resolveTaskFilesForChange } from '../../utils/task-progress.js';
 import { findTaskNumberingIssues } from './task-numbering.js';
 import { findMissingTaskCheckboxIssues } from './task-checkboxes.js';
 import { findPurposePlaceholderIssue } from './purpose-placeholder.js';
-import { getPackageSchemasDir, getSchemaDir } from '../artifact-graph/index.js';
+import { getPackageSchemasDir } from '../artifact-graph/index.js';
 
 export class Validator {
   private strictMode: boolean;
@@ -147,8 +157,10 @@ export class Validator {
    * Validate delta-formatted spec files under a change directory.
    * Enforces:
    * - At least one delta across all files
-   * - ADDED/MODIFIED: each requirement has at least one scenario; missing
-   *   English SHALL/MUST keywords are guidance unless strict mode is enabled
+   * - ADDED/MODIFIED: each requirement has at least one scenario; a scenario
+   *   with no WHEN/GIVEN or THEN step is guidance (WARNING) unless strict mode
+   *   is enabled; missing English SHALL/MUST keywords are guidance unless
+   *   strict mode is enabled
    * - REMOVED: names only; no scenario/description required
    * - RENAMED: pairs well-formed
    * - No duplicates within sections; no cross-section conflicts per spec
@@ -242,15 +254,29 @@ export class Validator {
         // ignored - reported as a WARNING rather than an ERROR because a
         // handful of pre-format archived changes still carry this shape, and
         // the fix is to move the block, not to reject the change outright.
+        // Under an unrecognized `## ... Requirements` header it is an ERROR:
+        // that header reads as a delta operation, so the requirement was meant
+        // to be applied and archive refuses it too (#2195).
         for (const orphan of plan.orphanedRequirements) {
           const where = orphan.section
             ? `under "## ${orphan.section}"`
             : 'above the first "## " section';
           issues.push({
-            level: 'WARNING',
+            level: isUnrecognizedDeltaSection(orphan.section) ? 'ERROR' : 'WARNING',
             path: entryPath,
             line: orphan.line,
             message: `Requirement "${orphan.name}" is ${where}, which is not a delta section, so it is ignored. Move it under "## ADDED Requirements", "## MODIFIED Requirements", "## REMOVED Requirements", or "## RENAMED Requirements".`,
+          });
+        }
+
+        // Archive carries requirement blocks only, by design. Warn so text
+        // written elsewhere is moved rather than lost without notice.
+        for (const lost of plan.unappliedContent) {
+          issues.push({
+            level: 'WARNING',
+            path: entryPath,
+            line: lost.line,
+            message: `${describeUnappliedContent(lost, true)} is not carried into the main spec by archive. Move it into a requirement, or into proposal.md or design.md.`,
           });
         }
 
@@ -301,10 +327,22 @@ export class Validator {
               ),
             });
           }
+          // Same limit the main spec enforces after archive (#1976), so
+          // `validate <change> --strict` catches a new overlong requirement
+          // before it lands. MODIFIED is checked against the main spec below
+          // so only replacements that grow past the limit are warned (#2216).
+          if (requirementText && requirementText.length > MAX_REQUIREMENT_TEXT_LENGTH) {
+            issues.push({
+              level: 'WARNING',
+              path: entryPath,
+              message: `ADDED "${block.name}": ${VALIDATION_MESSAGES.REQUIREMENT_TOO_LONG}`,
+            });
+          }
           const scenarioCount = this.countScenarios(block.raw);
           if (scenarioCount < 1) {
             issues.push({ level: 'ERROR', path: entryPath, message: `ADDED "${block.name}" must include at least one scenario${this.emptyScenarioHint(block.raw)}` });
           }
+          issues.push(...this.findScenarioStepIssues(block.raw, `ADDED "${block.name}"`, entryPath));
         }
 
         // Validate MODIFIED
@@ -340,24 +378,25 @@ export class Validator {
           if (scenarioCount < 1) {
             issues.push({ level: 'ERROR', path: entryPath, message: `MODIFIED "${block.name}" must include at least one scenario${this.emptyScenarioHint(block.raw)}` });
           }
+          issues.push(...this.findScenarioStepIssues(block.raw, `MODIFIED "${block.name}"`, entryPath));
         }
 
-        // Run archive's scenario-loss check here too, so the change fails at
-        // authoring time instead of days later at archive time (#1477).
+        // Run archive's scenario-loss check (#1477) and MODIFIED length-growth
+        // check (#2216) here too, so issues surface at validation time rather
+        // than only after archive.
         if (options.mainSpecsDir && plan.modified.length > 0) {
           const mainSpecFile = path.join(
             options.mainSpecsDir,
             ...specId.split('/'),
             'spec.md'
           );
-          FileSystemUtils.assertPathWithin(path.dirname(mainSpecFile), mainSpecFile);
           issues.push(
-            ...(await this.findScenarioLossIssues(
+            ...(await this.findMainSpecModifiedIssues(
               plan.modified,
               plan.renamed,
               mainSpecFile,
               entryPath,
-              path.dirname(mainSpecFile)
+              options.mainSpecsDir
             ))
           );
         }
@@ -488,6 +527,15 @@ export class Validator {
     const marker = readSkipSpecsMarker(changeDir);
     if (marker.invalidReason) {
       issues.push({ level: 'ERROR', path: METADATA_FILENAME, message: this.formatInvalidMarkerMessage(marker.invalidReason) });
+    }
+
+    const unknownMetadataKeys = readUnknownChangeMetadataKeys(changeDir);
+    if (unknownMetadataKeys.length > 0) {
+      issues.push({
+        level: 'WARNING',
+        path: METADATA_FILENAME,
+        message: formatUnknownChangeMetadataKeysMessage(unknownMetadataKeys),
+      });
     }
 
     // ANY file under specs/ contradicts the marker - not just parsed deltas.
@@ -639,13 +687,8 @@ export class Validator {
    */
   private usesBuiltInSpecDrivenSchema(changeDir: string, projectRoot: string): boolean {
     try {
-      const schemaName = resolveSchemaForChange(changeDir, undefined, projectRoot).replace(
-        /\.ya?ml$/,
-        ''
-      );
-      if (schemaName !== 'spec-driven') return false;
-      const schemaDir = getSchemaDir(schemaName, projectRoot);
-      if (schemaDir === null) return false;
+      const { name, dir: schemaDir } = resolveChangeSchema(changeDir, undefined, projectRoot);
+      if (name.replace(/\.ya?ml$/, '') !== 'spec-driven') return false;
       const builtInSchemaDir = path.join(getPackageSchemasDir(), 'spec-driven');
       return (
         FileSystemUtils.canonicalizeExistingPath(schemaDir) ===
@@ -657,9 +700,8 @@ export class Validator {
   }
 
   /**
-   * Report MODIFIED requirements whose block omits a scenario the main spec
-   * still carries. Uses the same comparison archive applies, so validate can
-   * only report what archive would refuse.
+   * Check MODIFIED requirements against the main spec for dropped scenarios
+   * (#1477) and replacements that grow past the length limit (#2216).
    *
    * Silent when the main spec or the requirement header is absent: applying a
    * MODIFIED against a base that is not there yet is a different failure (a
@@ -667,7 +709,7 @@ export class Validator {
    * gate for it. A spec that exists but cannot be read is not absent, though —
    * archive aborts on it, so reporting it beats calling the change valid.
    */
-  private async findScenarioLossIssues(
+  private async findMainSpecModifiedIssues(
     modified: RequirementBlock[],
     renamed: Array<{ from: string; to: string }>,
     mainSpecFile: string,
@@ -675,7 +717,7 @@ export class Validator {
     mainSpecRoot: string
   ): Promise<ValidationIssue[]> {
     let mainContent: string;
-    FileSystemUtils.assertPathWithin(mainSpecRoot, mainSpecFile);
+    assertDiscoveredSpecFile(mainSpecRoot, mainSpecFile);
     try {
       mainContent = await fs.readFile(mainSpecFile, 'utf-8');
     } catch (error) {
@@ -739,15 +781,29 @@ export class Validator {
       if (renamedAway.has(key)) continue;
       const current = currentBlockFor(key);
       if (!current) continue;
-      const missing = findMissingCurrentScenarios(current, block);
-      if (missing.length === 0) continue;
+      const nextText = this.extractRequirementText(block.raw);
+      const currentTextLength = this.extractRequirementText(current.raw)?.length ?? 0;
+      if (
+        nextText &&
+        nextText.length > MAX_REQUIREMENT_TEXT_LENGTH &&
+        nextText.length > currentTextLength
+      ) {
+        issues.push({
+          level: 'WARNING',
+          path: entryPath,
+          message: `MODIFIED "${block.name}": ${VALIDATION_MESSAGES.REQUIREMENT_TOO_LONG}`,
+        });
+      }
+      const diff = diffScenarioNames(current, block);
+      if (diff.missing.length === 0) continue;
       issues.push({
         level: 'ERROR',
         path: entryPath,
         message:
           `MODIFIED "${block.name}" omits scenario(s) the current spec still has: ` +
-          `${missing.map(name => `"${name}"`).join(', ')}. ` +
-          'Copy them into the MODIFIED block (a MODIFIED requirement replaces the whole block, so archive refuses to drop them).',
+          `${diff.missing.map(name => `"${name}"`).join(', ')}. ` +
+          `${describeScenarioBalance(diff)} ` +
+          'Copy the omitted scenarios into the MODIFIED block (a MODIFIED requirement replaces the whole block, so archive refuses to drop them).',
       });
     }
     return issues;
@@ -771,6 +827,14 @@ export class Validator {
     });
   }
 
+  /**
+   * Every guidance and error the main-spec path emits about one spec file
+   * (#1156, #243): structure, a placeholder or too-brief Purpose, requirement
+   * length, a requirement with no scenario, a missing English SHALL/MUST in the
+   * body, and a counted scenario with no trigger or outcome. The step check is
+   * the same one the delta path runs, on the same `#### ` blocks, so a scenario
+   * that asserts nothing is reported wherever it lives.
+   */
   private applySpecRules(spec: Spec, content: string): ValidationIssue[] {
     const issues: ValidationIssue[] = [];
 
@@ -807,7 +871,7 @@ export class Validator {
     spec.requirements.forEach((req, index) => {
       if (req.text.length > MAX_REQUIREMENT_TEXT_LENGTH) {
         issues.push({
-          level: 'INFO',
+          level: 'WARNING',
           path: `requirements[${index}]`,
           message: VALIDATION_MESSAGES.REQUIREMENT_TOO_LONG,
         });
@@ -847,6 +911,15 @@ export class Validator {
           ),
         });
       }
+      // Same step check the delta path runs, on the same blocks, so a scenario
+      // that asserts nothing is reported wherever it lives.
+      issues.push(
+        ...this.findScenarioStepIssues(
+          block.raw,
+          `Requirement "${block.name}"`,
+          `requirements[${index}].scenarios`
+        )
+      );
     });
 
     return issues;
@@ -1053,6 +1126,43 @@ export class Validator {
     return ' (a scenario header with no body under it does not count; add its steps, e.g. "- **WHEN** ..." and "- **THEN** ...")';
   }
 
+  /**
+   * A counted scenario whose body carries neither a **WHEN** (or **GIVEN**)
+   * step nor a **THEN** step can never fail: nothing triggers it and nothing
+   * is asserted (#2078). Read from the same blocks the scenario-loss comparison
+   * walks, so the two checks cannot disagree about what a scenario is.
+   * Only `Scenario:`-labeled blocks are checked: any level-4 child counts as a
+   * scenario for loss purposes, but an unlabeled `#### Notes` child is prose
+   * on purpose, and a missing WHEN/THEN there is noise, not a finding.
+   *
+   * A WARNING, like the missing SHALL/MUST keyword: plain `validate` and
+   * `archive` keep agreeing, and `--strict` — which already fails on any
+   * warning — is the bar that enforces it.
+   */
+  private findScenarioStepIssues(blockRaw: string, label: string, issuePath: string): ValidationIssue[] {
+    const issues: ValidationIssue[] = [];
+    for (const scenario of parseScenarioBlocks(blockRaw)) {
+      // A header with no body is already an ERROR with its own hint; a step
+      // complaint on top of it would say nothing new. parseScenarioBlocks keeps
+      // the header line in `raw`, and hasScenarioBody takes the body alone.
+      const bodyLines = scenario.raw.split('\n').slice(1).join('\n');
+      if (!hasScenarioBody(bodyLines)) continue;
+      if (!isScenarioLabeledHeader(scenario.raw.split('\n')[0])) continue;
+      const { hasTrigger, hasOutcome } = scenarioStepCoverage(scenario.raw);
+      if (hasTrigger && hasOutcome) continue;
+      const missing = [!hasTrigger && 'a WHEN/GIVEN step', !hasOutcome && 'a THEN step']
+        .filter((part): part is string => part !== false)
+        .join(' and ');
+      issues.push({
+        level: 'WARNING',
+        path: issuePath,
+        message: `${label}: scenario "${scenario.name}" is missing ${missing}. A scenario needs a trigger and an outcome, e.g. "- **WHEN** an invoice is voided" and "- **THEN** a credit note is issued".`,
+      });
+    }
+    return issues;
+  }
+
+  /** Render a list of section names as prose: `a`, `a and b`, `a, b and c`. */
   private formatSectionList(sections: string[]): string {
     if (sections.length === 0) return '';
     if (sections.length === 1) return sections[0];

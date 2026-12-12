@@ -5,14 +5,13 @@
  * Includes both artifact instructions and apply instructions.
  */
 
-import ora from 'ora';
+import type { Ora } from 'ora';
 import path from 'path';
 import * as fs from 'fs';
 import {
   loadChangeContext,
   generateInstructions,
-  resolveSchema,
-  resolveArtifactOutputPath,
+  loadSchemaFromDir,
   resolveArtifactOutputs,
   type ArtifactInstructions,
 } from '../../core/artifact-graph/index.js';
@@ -40,20 +39,27 @@ import {
   type ReferenceIndexEntry,
 } from '../../core/references.js';
 import { readRegistrySnapshot } from '../../core/store/registry.js';
+import { loadOperationLifecycle, type OperationLifecycleFields } from '../../core/lifecycle.js';
 import {
   loadOperationInputs,
   readProjectConfig,
   type ProjectConfig,
 } from '../../core/project-config.js';
 import {
+  choosePresetForNewChange,
+  printJson,
+  statusFromError,
   validateChangeExists,
   validateSchemaExists,
   type TaskItem,
   type ApplyInstructions,
   type ArchiveInstructions,
+  type CreateInstructions,
 } from './shared.js';
-import { parseTaskLines, type ParsedTask } from '../../utils/task-progress.js';
-import { METADATA_FILENAME } from '../../utils/change-metadata.js';
+import { parseLocatedTaskLines, type ParsedTask } from '../../utils/task-progress.js';
+import { loadChangePreset, METADATA_FILENAME } from '../../utils/change-metadata.js';
+import type { Preset } from '../../core/presets/preset.js';
+import { combineSettings } from '../../core/presets/settings.js';
 
 // -----------------------------------------------------------------------------
 // Types
@@ -62,6 +68,7 @@ import { METADATA_FILENAME } from '../../utils/change-metadata.js';
 export interface InstructionsOptions {
   change?: string;
   schema?: string;
+  preset?: string;
   store?: string;
   storePath?: string;
   json?: boolean;
@@ -122,7 +129,11 @@ export async function instructionsCommand(
     return;
   }
 
-  const spinner = options.json ? undefined : ora('Generating instructions...').start();
+  let spinner: Ora | undefined;
+  if (!options.json) {
+    const { default: ora } = await import('ora');
+    spinner = ora('Generating instructions...').start();
+  }
 
   try {
     const planningHome = toPlanningHome(root);
@@ -211,6 +222,16 @@ export function printInstructionsText(instructions: ArtifactInstructions, isBloc
       ` schema="${escapeEnvelopeAttribute(schemaName)}">`
   );
   console.log();
+  printPresetLine(instructions);
+
+  if (instructions.warnings) {
+    for (const warning of instructions.warnings) {
+      console.log('<warning>');
+      console.log(escapeEnvelopeTags(warning));
+      console.log('</warning>');
+      console.log();
+    }
+  }
 
   // Artifacts skipped via skip_specs get no creation directive: emitting the
   // task/template anyway would prompt an agent to write spec files that
@@ -343,6 +364,16 @@ export function printInstructionsText(instructions: ArtifactInstructions, isBloc
 // Apply Instructions Command
 // -----------------------------------------------------------------------------
 
+interface LocatedTask extends ParsedTask {
+  sourcePath: string;
+  line: number;
+}
+
+/** Adds one-based source locations to parsed tasks without changing task parsing. */
+function parseLocatedTasks(content: string, sourcePath: string): LocatedTask[] {
+  return parseLocatedTaskLines(content).map((task) => ({ ...task, sourcePath }));
+}
+
 /**
  * Turns parsed task lines into the listed task items.
  *
@@ -354,7 +385,7 @@ export function printInstructionsText(instructions: ArtifactInstructions, isBloc
  * what puts apply in its "nothing to work on" state, so a file of nothing but
  * text-less checkboxes asks to be rewritten instead of being called done.
  */
-function toTaskItems(parsed: ParsedTask[]): TaskItem[] {
+function toTaskItems(parsed: LocatedTask[]): TaskItem[] {
   const tasks: TaskItem[] = [];
 
   for (const task of parsed) {
@@ -363,6 +394,8 @@ function toTaskItems(parsed: ParsedTask[]): TaskItem[] {
       id: `${tasks.length + 1}`,
       description: task.description,
       done: task.done,
+      sourcePath: task.sourcePath,
+      line: task.line,
     });
   }
 
@@ -528,7 +561,7 @@ export async function generateApplyInstructions(
   const changeDir = context.changeDir;
 
   // Get the full schema to access the apply phase configuration
-  const schema = resolveSchema(context.schemaName, projectRoot);
+  const schema = loadSchemaFromDir(context.schemaDir);
   const applyConfig = schema.apply;
 
   // Determine required artifacts and tracking file from schema
@@ -536,7 +569,10 @@ export async function generateApplyInstructions(
   const requiredArtifactIds = applyConfig?.requires ?? schema.artifacts.map((a) => a.id);
   const tracksFile = applyConfig?.tracks ?? null;
   const schemaInstruction = applyConfig?.instruction ?? null;
-  const operationInputs = loadOperationInputs(options.projectConfig ?? null, 'apply');
+  const operationInputs = loadOperationInputs(
+    combineSettings(context.preset, options.projectConfig ?? null),
+    'apply'
+  );
 
   // Check which required artifacts are missing. Artifacts the change skips
   // via skip_specs count as present - their files must not exist, and
@@ -569,15 +605,27 @@ export async function generateApplyInstructions(
     }
   }
 
-  // Parse tasks if tracking file exists
-  let parsedTasks: ParsedTask[] = [];
+  // Parse every concrete file matched by apply.tracks. A tracking path may be
+  // a glob owned by an artifact with any ID, so treating it as one literal
+  // path loses task evidence for valid custom schemas.
+  let parsedTasks: LocatedTask[] = [];
+  const unavailableTrackingFiles: Array<{ path: string; reason: string }> = [];
   let tracksFileExists = false;
   if (tracksFile) {
-    const tracksPath = resolveArtifactOutputPath(changeDir, tracksFile);
-    tracksFileExists = fs.existsSync(tracksPath);
-    if (tracksFileExists) {
-      const tasksContent = await fs.promises.readFile(tracksPath, 'utf-8');
-      parsedTasks = parseTaskLines(tasksContent);
+    const tracksPaths = resolveArtifactOutputs(changeDir, tracksFile);
+    tracksFileExists = tracksPaths.length > 0;
+    for (const tracksPath of tracksPaths) {
+      try {
+        const tasksContent = await fs.promises.readFile(tracksPath, 'utf-8');
+        parsedTasks.push(...parseLocatedTasks(tasksContent, tracksPath));
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException)?.code;
+        const message = error instanceof Error ? error.message : String(error);
+        unavailableTrackingFiles.push({
+          path: tracksPath,
+          reason: code && !message.includes(code) ? `${code}: ${message}` : message,
+        });
+      }
     }
   }
   const tasks = toTaskItems(parsedTasks);
@@ -615,6 +663,9 @@ export async function generateApplyInstructions(
     instruction =
       `The ${tracksFilename} file is missing and must be created.` +
       `\n${describeArtifactRemedy(changeName, findArtifactIdFor(schema, tracksFile))}`;
+  } else if (tracksFile && unavailableTrackingFiles.length > 0 && tasks.length === 0) {
+    state = 'blocked';
+    instruction = 'No readable task descriptions are available.';
   } else if (tracksFile && tracksFileExists && tasks.length === 0) {
     // Tracking file exists but lists nothing an agent can work on: either no
     // checkboxes at all, or only checkboxes with no text after them.
@@ -623,9 +674,14 @@ export async function generateApplyInstructions(
     instruction =
       `The ${tracksFilename} file exists but contains no tasks to work on.` +
       `\nAdd tasks to ${tracksFilename}, or rebuild it: ${describeArtifactRemedy(changeName, findArtifactIdFor(schema, tracksFile))}`;
-  } else if (tracksFile && remaining === 0 && total > 0) {
+  } else if (
+    tracksFile &&
+    unavailableTrackingFiles.length === 0 &&
+    remaining === 0 &&
+    total > 0
+  ) {
     state = 'all_done';
-    instruction = 'All tasks are complete! This change is ready to be archived.\nConsider running tests and reviewing the changes before archiving.';
+    instruction = 'All tracked tasks are complete.\nReview or verify the change as appropriate before archiving.';
   } else if (!tracksFile) {
     // No tracking file configured in schema - ready to apply
     state = 'ready';
@@ -635,21 +691,34 @@ export async function generateApplyInstructions(
     instruction = schemaInstruction?.trim() ?? 'Read context files, work through pending tasks, mark complete as you go.\nPause if you hit blockers or need clarification.';
   }
 
-  const warnings = await collectApplyWarnings({
-    state,
-    schema,
-    changeDir,
-    changeName,
-    skippedArtifacts: context.skippedArtifacts,
-  });
+  if (unavailableTrackingFiles.length > 0) {
+    const unavailableDetails = unavailableTrackingFiles
+      .map((file) => `- ${file.path}: ${file.reason}`)
+      .join('\n');
+    instruction += `\nTask completion is not verified because tracking evidence was unavailable:\n${unavailableDetails}`;
+  }
+
+  const warnings = [
+    ...(context.warnings ?? []),
+    ...(await collectApplyWarnings({
+      state,
+      schema,
+      changeDir,
+      changeName,
+      skippedArtifacts: context.skippedArtifacts,
+    })),
+  ];
 
   return {
     changeName,
     changeDir,
     schemaName: context.schemaName,
+    ...(context.preset ? { preset: context.preset.name } : {}),
     contextFiles,
     progress: { total, complete, remaining },
     tasks,
+    taskTrackingConfigured: tracksFile !== null,
+    ...(unavailableTrackingFiles.length > 0 ? { unavailableTrackingFiles } : {}),
     state,
     missingArtifacts: missingArtifacts.length > 0 ? missingArtifacts : undefined,
     ...(missingPrerequisites.length > 0 ? { missingPrerequisites } : {}),
@@ -667,7 +736,11 @@ export async function applyInstructionsCommand(options: ApplyInstructionsOptions
     return;
   }
 
-  const spinner = options.json ? undefined : ora('Generating apply instructions...').start();
+  let spinner: Ora | undefined;
+  if (!options.json) {
+    const { default: ora } = await import('ora');
+    spinner = ora('Generating apply instructions...').start();
+  }
 
   try {
     const planningHome = toPlanningHome(root);
@@ -687,11 +760,15 @@ export async function applyInstructionsCommand(options: ApplyInstructionsOptions
     // One parsed config snapshot supplies schema fallback, references, context,
     // and operation guidance for this command.
     const { projectConfig, references } = await loadRootConfigContext(root);
-    const instructions = await generateApplyInstructions(projectRoot, changeName, options.schema, {
-      planningHome,
-      references,
-      projectConfig,
-    });
+    const preset = loadChangePreset(getChangeDir(planningHome, changeName), projectRoot);
+    const instructions: ApplyInstructions = {
+      ...(await generateApplyInstructions(projectRoot, changeName, options.schema, {
+        planningHome,
+        references,
+        projectConfig,
+      })),
+      ...loadOperationLifecycle(root, 'apply', process.cwd(), preset),
+    };
 
     spinner?.stop();
 
@@ -712,6 +789,9 @@ export function printApplyInstructionsText(instructions: ApplyInstructions): voi
 
   console.log(`## Apply: ${changeName}`);
   console.log(`Schema: ${schemaName}`);
+  if (instructions.preset) {
+    console.log(`Preset: ${instructions.preset}`);
+  }
   console.log();
 
   if (instructions.references && instructions.references.length > 0) {
@@ -783,15 +863,26 @@ export function printApplyInstructionsText(instructions: ApplyInstructions): voi
   console.log();
 
   printOperationInputsText(instructions);
+  printLifecycleText(instructions);
+}
+
+/** Names the preset in use, on a line of its own. */
+function printPresetLine({ preset }: { preset?: string }): void {
+  if (preset) {
+    console.log(`Preset: ${preset}`);
+    console.log();
+  }
 }
 
 export function generateArchiveInstructions(
   changeName: string,
-  projectConfig: ProjectConfig | null
+  projectConfig: ProjectConfig | null,
+  preset?: Preset
 ): ArchiveInstructions {
   return {
     changeName,
-    ...loadOperationInputs(projectConfig, 'archive'),
+    ...(preset ? { preset: preset.name } : {}),
+    ...loadOperationInputs(combineSettings(preset, projectConfig), 'archive'),
   };
 }
 
@@ -803,7 +894,11 @@ export async function archiveInstructionsCommand(
     return;
   }
 
-  const spinner = options.json ? undefined : ora('Loading archive inputs...').start();
+  let spinner: Ora | undefined;
+  if (!options.json) {
+    const { default: ora } = await import('ora');
+    spinner = ora('Loading archive inputs...').start();
+  }
 
   try {
     const changeName = await validateChangeExists(
@@ -812,8 +907,12 @@ export async function archiveInstructionsCommand(
       root.changesDir,
       { newChangeHint: withStoreFlag(root, 'openspec new change <name>') }
     );
+    const preset = loadChangePreset(path.join(root.changesDir, changeName), root.path);
     const projectConfig = readProjectConfig(root.path);
-    const instructions = generateArchiveInstructions(changeName, projectConfig);
+    const instructions: ArchiveInstructions = {
+      ...generateArchiveInstructions(changeName, projectConfig, preset),
+      ...loadOperationLifecycle(root, 'archive', process.cwd(), preset),
+    };
 
     spinner?.stop();
 
@@ -832,7 +931,93 @@ export async function archiveInstructionsCommand(
 export function printArchiveInstructionsText(instructions: ArchiveInstructions): void {
   console.log(`## Archive Inputs: ${instructions.changeName}`);
   console.log();
+  printPresetLine(instructions);
   printOperationInputsText(instructions);
+  printLifecycleText(instructions);
+}
+
+/**
+ * `openspec instructions create`: inputs for creating a new change. Needs no
+ * change, only the resolved root's context and Create lifecycle actions.
+ */
+export async function createInstructionsCommand(
+  options: Omit<InstructionsOptions, 'change'>
+): Promise<void> {
+  // Like `openspec context`, report a missing root instead of resolving an
+  // implicit one: create workflows use this read as their project check.
+  const root = await resolveRootForCommand(options, {
+    json: options.json,
+    failurePayload: { root: null },
+    allowImplicitRoot: false,
+  });
+  if (!root) {
+    return;
+  }
+
+  let preset: Preset | undefined;
+  try {
+    preset = choosePresetForNewChange(options, root.path);
+    if (options.schema) {
+      validateSchemaExists(options.schema, root.path);
+    }
+  } catch (error) {
+    if (!options.json) {
+      throw error;
+    }
+    // `root` shows that the project is set up, so this isn't the project check failing.
+    printJson({ root: toRootOutput(root), status: [statusFromError(error)] });
+    process.exitCode = 1;
+    return;
+  }
+
+  // Create has no operation guidance; it shares only the project context.
+  const context = combineSettings(preset, readProjectConfig(root.path))?.context;
+  const instructions: CreateInstructions = {
+    ...(preset ? { preset: preset.name } : {}),
+    ...(context !== undefined && context.trim().length > 0 ? { context } : {}),
+    ...loadOperationLifecycle(root, 'create', process.cwd(), preset),
+  };
+
+  if (options.json) {
+    console.log(JSON.stringify({ ...instructions, root: toRootOutput(root) }, null, 2));
+    return;
+  }
+
+  console.log('## Create Inputs');
+  console.log();
+  printPresetLine(instructions);
+  printOperationInputsText(instructions);
+  printLifecycleText(instructions);
+}
+
+function printLifecycleText(fields: OperationLifecycleFields): void {
+  if (fields.lifecycleError) {
+    console.log('### Lifecycle Config Error');
+    for (const issue of fields.lifecycleError.issues) {
+      console.log(`- ${issue}`);
+    }
+    console.log(`Fix: ${fields.lifecycleError.fix}`);
+    console.log();
+    return;
+  }
+  if (!fields.lifecycle) {
+    return;
+  }
+  console.log('### Lifecycle Actions');
+  for (const checkpoint of ['before', 'completed'] as const) {
+    for (const action of fields.lifecycle[checkpoint] ?? []) {
+      console.log(`- ${checkpoint}: ${action.id} (${action.mode}): ${sanitizeInline(action.title, Infinity)}`);
+      if (action.description) {
+        console.log(`  ${sanitizeInline(action.description, Infinity)}`);
+      }
+      for (const line of action.instructions.split('\n')) {
+        console.log(`  | ${line}`);
+      }
+    }
+  }
+  console.log();
+  console.log(fields.lifecycle.handling);
+  console.log();
 }
 
 function printOperationInputsText(inputs: {

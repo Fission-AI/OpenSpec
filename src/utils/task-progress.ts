@@ -1,8 +1,8 @@
 import { promises as fs } from 'fs';
 import path from 'path';
 import type { Artifact, SchemaYaml } from '../core/artifact-graph/index.js';
-import { resolveArtifactOutputs, resolveSchema } from '../core/artifact-graph/index.js';
-import { resolveSchemaForChange } from './change-metadata.js';
+import { loadSchemaFromDir, resolveArtifactOutputs } from '../core/artifact-graph/index.js';
+import { resolveChangeSchema } from './change-metadata.js';
 
 /**
  * A Markdown task line: a list item carrying a checkbox that holds at most one
@@ -72,12 +72,77 @@ export interface ParsedTask {
  * losing a real task is a silent one.
  */
 export function parseTaskLines(content: string): ParsedTask[] {
-  const tasks: ParsedTask[] = [];
+  return parseLocatedTaskLines(content).map(({ done, description }) => ({ done, description }));
+}
 
-  for (const line of content.split('\n')) {
+/** A parsed task plus the one-based line its checkbox sits on. */
+export interface LocatedParsedTask extends ParsedTask {
+  line: number;
+}
+
+/**
+ * A line that ends the task above it instead of continuing its text: the
+ * Markdown constructs that close a paragraph. Each alternative, in order:
+ * a blank line; an ATX heading (`#` then a space, so a wrapped `#2227` still
+ * continues); a code fence; a block quote; an HTML comment or declaration
+ * (`<!--`, `<!X`, `<?`, so wrapped `<Widget>` or `<= 5` text still continues);
+ * a setext underline (`===` or `--`) or thematic break (`***`, `- - -`); or
+ * any list item - a sibling task, a sub-task, or a plain note bullet.
+ *
+ * Narrower than a full Markdown parser on purpose. Any numbered line ends the
+ * task, though a renderer would sometimes continue it: telling a wrapped
+ * `2. ...` from a sibling list item needs list nesting this parser does not
+ * track, and cutting a rare wrap short is safer than merging another item in.
+ */
+const TASK_TEXT_BREAK_PATTERN = new RegExp(
+  [
+    /^\s*$/,
+    /^\s*#{1,6}(?:\s|$)/,
+    /^\s*(?:```|~~~)/,
+    /^\s*>/,
+    /^\s*<[!?]/,
+    /^\s*(?:=+|-+)\s*$/,
+    /^\s*([-*_])(?:\s*\1){2,}\s*$/,
+    /^\s*(?:[-*+]|\d{1,9}[.)])(?:\s|$)/,
+  ]
+    .map((part) => part.source)
+    .join('|')
+);
+
+/** A trailing odd run of `\` is a Markdown hard line break; an even run is escaped text. */
+const HARD_BREAK_PATTERN = /(?<!\\)(?:\\\\)*\\$/;
+
+/**
+ * Same as `parseTaskLines`, with each task's line number.
+ *
+ * A task's text is its whole first paragraph, the way Markdown renders a
+ * wrapped list item: each following line that does not end the paragraph is
+ * joined onto the description with a single space. Reading the checkbox line
+ * alone cut a wrapped task off at its first newline, so `openspec instructions
+ * apply` handed the agent half a sentence while the count still looked right
+ * (#2227). A hard line break's trailing `\` is dropped before the join.
+ * Counting is unaffected: a continuation line is never itself a task.
+ */
+export function parseLocatedTaskLines(content: string): LocatedParsedTask[] {
+  const tasks: LocatedParsedTask[] = [];
+  let current: LocatedParsedTask | undefined;
+
+  for (const [index, line] of content.split('\n').entries()) {
     const match = line.match(TASK_LINE_PATTERN);
     if (match) {
-      tasks.push({ done: (match[1] ?? '').toLowerCase() === 'x', description: match[2].trim() });
+      current = {
+        done: (match[1] ?? '').toLowerCase() === 'x',
+        description: match[2].trim(),
+        line: index + 1,
+      };
+      tasks.push(current);
+    } else if (current && !TASK_TEXT_BREAK_PATTERN.test(line)) {
+      const head = HARD_BREAK_PATTERN.test(current.description)
+        ? current.description.slice(0, -1).trimEnd()
+        : current.description;
+      current.description = head ? `${head} ${line.trim()}` : line.trim();
+    } else {
+      current = undefined;
     }
   }
 
@@ -112,21 +177,20 @@ function findTrackedTasksArtifact(schema: SchemaYaml): Artifact | undefined {
 }
 
 /**
- * Run-scoped memo mapping a schema name to its tracked-tasks `generates` glob.
+ * Run-scoped memo mapping a schema's folder to its tracked-tasks `generates` glob.
  * When one command resolves progress for many changes under a constant
  * `projectRoot` — e.g. `validate --archived` over an append-only archive — this
  * avoids re-reading and re-parsing (YAML + Zod) the same `schema.yaml` once per
- * change. Keyed by schema name alone, which is safe *only* because a single run
- * holds `projectRoot` constant; never reuse one cache across differing roots.
+ * change. Keyed by folder, because different schemas can share a name.
  */
 export type SchemaGlobCache = Map<string, string | undefined>;
 
 /**
  * Resolves the tracked-tasks artifact's output glob for a change, or undefined
  * when the schema cannot be resolved or no tracked-tasks artifact exists.
- * `resolveSchema` throws on an unresolvable/misnamed schema; we swallow that so
+ * `resolveChangeSchema` throws on an unresolvable/misnamed schema; we swallow that so
  * the caller falls back to a single top-level `tasks.md` and never crashes.
- * A `schemaGlobCache`, when supplied, memoizes the schema-name → glob lookup for
+ * A `schemaGlobCache`, when supplied, memoizes the schema-folder → glob lookup for
  * the duration of one run.
  */
 function resolveTrackedTasksGlob(
@@ -135,11 +199,10 @@ function resolveTrackedTasksGlob(
   schemaGlobCache?: SchemaGlobCache
 ): string | undefined {
   try {
-    const schemaName = resolveSchemaForChange(changeDir, undefined, projectRoot);
-    if (schemaGlobCache?.has(schemaName)) return schemaGlobCache.get(schemaName);
-    const schema = resolveSchema(schemaName, projectRoot);
-    const generates = findTrackedTasksArtifact(schema)?.generates;
-    schemaGlobCache?.set(schemaName, generates);
+    const { dir } = resolveChangeSchema(changeDir, undefined, projectRoot);
+    if (schemaGlobCache?.has(dir)) return schemaGlobCache.get(dir);
+    const generates = findTrackedTasksArtifact(loadSchemaFromDir(dir))?.generates;
+    schemaGlobCache?.set(dir, generates);
     return generates;
   } catch {
     return undefined;

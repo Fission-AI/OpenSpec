@@ -255,6 +255,42 @@ Some general description of changes without specific deltas`;
   });
 
   describe('section parsing', () => {
+    it('finds Purpose and Requirements headings written with a closing # run', () => {
+      const content = `# Test Spec
+
+## Purpose ##
+This spec covers closed ATX headings in detail.
+
+## Requirements #
+
+### Requirement: Closed headings
+The system SHALL read closed headings.
+
+#### Scenario: Closed
+- **WHEN** a heading ends in #
+- **THEN** it is read`;
+
+      const spec = new MarkdownParser(content).parseSpec('test');
+
+      expect(spec.overview).toBe('This spec covers closed ATX headings in detail.');
+      expect(spec.requirements.map((r) => r.name)).toEqual(['Closed headings']);
+    });
+
+    it('finds Why and What Changes headings written with a closing # run', () => {
+      const content = `# Change
+
+## Why ##
+Because closed headings are valid Markdown and must be read.
+
+## What Changes ##
+- **auth:** Add closed heading support`;
+
+      const change = new MarkdownParser(content).parseChange('closed');
+
+      expect(change.why).toBe('Because closed headings are valid Markdown and must be read.');
+      expect(change.deltas).toHaveLength(1);
+    });
+
     it('should handle nested sections correctly', () => {
       const content = `# Test Spec
 
@@ -554,6 +590,53 @@ Widgets are the one thing this product cannot assemble today.
       );
 
       expect(titled).toEqual(untitled);
+    });
+  });
+
+  describe('requirement and scenario names', () => {
+    const spec = (requirements: string) =>
+      `## Purpose\nNames for JSON readers.\n\n## Requirements\n\n${requirements}`;
+
+    it('names a requirement and its scenarios without the header prefixes', () => {
+      const parsed = new MarkdownParser(spec(`### Requirement: User Login
+The system SHALL log users in.
+
+#### Scenario: Valid credentials
+- **WHEN** a user signs in
+- **THEN** a session starts
+
+#### Scenario: Wrong password
+- **WHEN** the password is wrong
+- **THEN** no session starts`)).parseSpec('auth');
+
+      expect(parsed.requirements[0].name).toBe('User Login');
+      expect(parsed.requirements[0].scenarios.map((s) => s.name)).toEqual([
+        'Valid credentials',
+        'Wrong password',
+      ]);
+    });
+
+    it('drops a closing # run the way archive does, but keeps a # inside the name', () => {
+      const parsed = new MarkdownParser(spec(`### Requirement: Supports C# ###
+The system SHALL compile C#.
+
+#### Scenario: Builds a C# project ##
+- **WHEN** a project is built
+- **THEN** it compiles`)).parseSpec('lang');
+
+      expect(parsed.requirements[0].name).toBe('Supports C#');
+      expect(parsed.requirements[0].scenarios[0].name).toBe('Builds a C# project');
+    });
+
+    it('names a level-4 header without the Scenario: prefix by its text', () => {
+      const parsed = new MarkdownParser(spec(`### Requirement: Retries
+The system SHALL retry failed calls.
+
+#### Edge case: zero retries
+- **WHEN** retries are set to 0
+- **THEN** the call runs once`)).parseSpec('net');
+
+      expect(parsed.requirements[0].scenarios[0].name).toBe('Edge case: zero retries');
     });
   });
 });

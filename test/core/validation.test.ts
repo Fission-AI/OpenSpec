@@ -2,6 +2,10 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { promises as fs } from 'fs';
 import path from 'path';
 import { Validator } from '../../src/core/validation/validator.js';
+import {
+  MAX_REQUIREMENT_TEXT_LENGTH,
+  VALIDATION_MESSAGES,
+} from '../../src/core/validation/constants.js';
 import { 
   ScenarioSchema, 
   RequirementSchema, 
@@ -226,6 +230,63 @@ Then they see an error message`;
       expect(report.summary.errors).toBe(0);
     });
 
+    it('flags requirement descriptions only after the documented length limit', async () => {
+      const requirementPrefix = 'The system SHALL ';
+      const validateLength = (length: number) => new Validator().validateSpecContent(
+        'requirement-length-boundary',
+        `# Requirement length boundary
+
+## Purpose
+This specification checks the exact requirement description length boundary.
+
+## Requirements
+
+### Requirement: Boundary
+${requirementPrefix}${'x'.repeat(length - requirementPrefix.length)}
+
+#### Scenario: Boundary is checked
+- **WHEN** the requirement is validated
+- **THEN** the configured length boundary is applied`
+      );
+
+      const atLimit = await validateLength(MAX_REQUIREMENT_TEXT_LENGTH);
+      const overLimit = await validateLength(MAX_REQUIREMENT_TEXT_LENGTH + 1);
+
+      expect(atLimit.issues).not.toContainEqual(
+        expect.objectContaining({ message: VALIDATION_MESSAGES.REQUIREMENT_TOO_LONG })
+      );
+      expect(overLimit.issues).toContainEqual({
+        level: 'WARNING',
+        path: 'requirements[0]',
+        message: VALIDATION_MESSAGES.REQUIREMENT_TOO_LONG,
+      });
+    });
+
+    it('fails strict validation, but not normal validation, on an overlong requirement (#1976)', async () => {
+      const spec = `# Overlong requirement
+
+## Purpose
+This specification checks how strict mode treats an overlong requirement description.
+
+## Requirements
+
+### Requirement: Overlong
+The system SHALL ${'x'.repeat(MAX_REQUIREMENT_TEXT_LENGTH)}
+
+#### Scenario: Overlong is checked
+- **WHEN** the requirement is validated
+- **THEN** the length finding is reported`;
+
+      const normal = await new Validator().validateSpecContent('overlong', spec);
+      const strict = await new Validator(true).validateSpecContent('overlong', spec);
+
+      expect(normal.valid).toBe(true);
+      expect(strict.valid).toBe(false);
+      expect(strict.issues).toEqual([
+        expect.objectContaining({ level: 'WARNING', message: VALIDATION_MESSAGES.REQUIREMENT_TOO_LONG }),
+      ]);
+    });
+
     it('should detect missing overview section', async () => {
       const specContent = `# User Authentication Spec
 
@@ -444,6 +505,170 @@ Then result`;
 
       expect(report.valid).toBe(true); // Should pass despite warnings
       expect(report.summary.warnings).toBeGreaterThan(0);
+    });
+  });
+
+  describe('validateChangeDeltaSpecs requirement length (#1976)', () => {
+    const requirementPrefix = 'The system SHALL ';
+    const writeDelta = async (name: string, section: 'ADDED' | 'MODIFIED', length: number) => {
+      const changeDir = path.join(testDir, name);
+      const specsDir = path.join(changeDir, 'specs', 'test-spec');
+      await fs.mkdir(specsDir, { recursive: true });
+      await fs.writeFile(
+        path.join(specsDir, 'spec.md'),
+        `## ${section} Requirements
+
+### Requirement: Long
+${requirementPrefix}${'x'.repeat(length - requirementPrefix.length)}
+
+#### Scenario: Long is checked
+- **WHEN** the change is validated
+- **THEN** the length finding is reported`
+      );
+      return changeDir;
+    };
+
+    it('fails strict, but not normal, validation on an overlong ADDED requirement', async () => {
+      const changeDir = await writeDelta('added-long', 'ADDED', MAX_REQUIREMENT_TEXT_LENGTH + 1);
+
+      const normal = await new Validator().validateChangeDeltaSpecs(changeDir);
+      const strict = await new Validator(true).validateChangeDeltaSpecs(changeDir);
+
+      expect(normal.valid).toBe(true);
+      expect(strict.valid).toBe(false);
+      expect(strict.issues).toEqual([
+        expect.objectContaining({
+          level: 'WARNING',
+          message: `ADDED "Long": ${VALIDATION_MESSAGES.REQUIREMENT_TOO_LONG}`,
+        }),
+      ]);
+    });
+
+    it('accepts an ADDED requirement at the limit', async () => {
+      const changeDir = await writeDelta('added-at-limit', 'ADDED', MAX_REQUIREMENT_TEXT_LENGTH);
+
+      const strict = await new Validator(true).validateChangeDeltaSpecs(changeDir);
+
+      expect(strict.valid).toBe(true);
+      expect(strict.issues).toEqual([]);
+    });
+
+    it('does not flag an overlong MODIFIED requirement, which keeps the existing text whole', async () => {
+      const changeDir = await writeDelta('modified-long', 'MODIFIED', MAX_REQUIREMENT_TEXT_LENGTH + 1);
+
+      const strict = await new Validator(true).validateChangeDeltaSpecs(changeDir);
+
+      expect(strict.issues.map((i) => i.message)).not.toContainEqual(
+        expect.stringContaining(VALIDATION_MESSAGES.REQUIREMENT_TOO_LONG)
+      );
+    });
+
+    describe('MODIFIED requirement length against main spec (#2216)', () => {
+      const writeMainSpec = async (dir: string, length: number, reqName = 'Long') => {
+        const specsDir = path.join(dir, 'test-spec');
+        await fs.mkdir(specsDir, { recursive: true });
+        await fs.writeFile(
+          path.join(specsDir, 'spec.md'),
+          `# test-spec Specification
+
+## Purpose
+Define requirement length boundary behavior for validation tests.
+
+## Requirements
+
+### Requirement: ${reqName}
+${requirementPrefix}${'x'.repeat(length - requirementPrefix.length)}
+
+#### Scenario: Long is checked
+- **WHEN** the change is validated
+- **THEN** the length finding is reported
+`
+        );
+      };
+
+      it('fails strict, but not normal, validation when MODIFIED grows past the limit', async () => {
+        const mainSpecsDir = path.join(testDir, 'main-grows', 'specs');
+        await writeMainSpec(mainSpecsDir, MAX_REQUIREMENT_TEXT_LENGTH);
+        const changeDir = await writeDelta('modified-grows', 'MODIFIED', MAX_REQUIREMENT_TEXT_LENGTH + 1);
+
+        const normal = await new Validator(false).validateChangeDeltaSpecs(changeDir, { mainSpecsDir });
+        const strict = await new Validator(true).validateChangeDeltaSpecs(changeDir, { mainSpecsDir });
+
+        expect(normal.valid).toBe(true);
+        expect(strict.valid).toBe(false);
+        expect(strict.issues).toEqual([
+          expect.objectContaining({
+            level: 'WARNING',
+            message: `MODIFIED "Long": ${VALIDATION_MESSAGES.REQUIREMENT_TOO_LONG}`,
+          }),
+        ]);
+      });
+
+      it('keeps an already-overlong MODIFIED requirement valid when kept unchanged or shortened', async () => {
+        for (const [label, nextLength] of [
+          ['unchanged', MAX_REQUIREMENT_TEXT_LENGTH + 100],
+          ['shortened', MAX_REQUIREMENT_TEXT_LENGTH + 50],
+        ] as const) {
+          const mainSpecsDir = path.join(testDir, `main-${label}`, 'specs');
+          await writeMainSpec(mainSpecsDir, MAX_REQUIREMENT_TEXT_LENGTH + 100);
+          const changeDir = await writeDelta(`modified-${label}`, 'MODIFIED', nextLength);
+
+          const strict = await new Validator(true).validateChangeDeltaSpecs(changeDir, { mainSpecsDir });
+
+          expect(strict.valid).toBe(true);
+          expect(strict.issues).toEqual([]);
+        }
+      });
+
+      it('warns when an already-overlong MODIFIED requirement is expanded further', async () => {
+        const mainSpecsDir = path.join(testDir, 'main-expands', 'specs');
+        await writeMainSpec(mainSpecsDir, MAX_REQUIREMENT_TEXT_LENGTH + 50);
+        const changeDir = await writeDelta('modified-expands', 'MODIFIED', MAX_REQUIREMENT_TEXT_LENGTH + 60);
+
+        const strict = await new Validator(true).validateChangeDeltaSpecs(changeDir, { mainSpecsDir });
+
+        expect(strict.valid).toBe(false);
+        expect(strict.issues).toEqual([
+          expect.objectContaining({
+            level: 'WARNING',
+            message: `MODIFIED "Long": ${VALIDATION_MESSAGES.REQUIREMENT_TOO_LONG}`,
+          }),
+        ]);
+      });
+
+      it('follows a RENAMED requirement to check MODIFIED length growth against the baseline', async () => {
+        const mainSpecsDir = path.join(testDir, 'main-renamed', 'specs');
+        await writeMainSpec(mainSpecsDir, MAX_REQUIREMENT_TEXT_LENGTH - 20, 'Before');
+        const changeDir = path.join(testDir, 'modified-renamed');
+        const specsDir = path.join(changeDir, 'specs', 'test-spec');
+        await fs.mkdir(specsDir, { recursive: true });
+        await fs.writeFile(
+          path.join(specsDir, 'spec.md'),
+          `## RENAMED Requirements
+
+- FROM: \`### Requirement: Before\`
+- TO: \`### Requirement: After\`
+
+## MODIFIED Requirements
+
+### Requirement: After
+${requirementPrefix}${'x'.repeat(MAX_REQUIREMENT_TEXT_LENGTH + 1 - requirementPrefix.length)}
+
+#### Scenario: Long is checked
+- **WHEN** the change is validated
+- **THEN** the length finding is reported`
+        );
+
+        const strict = await new Validator(true).validateChangeDeltaSpecs(changeDir, { mainSpecsDir });
+
+        expect(strict.valid).toBe(false);
+        expect(strict.issues).toEqual([
+          expect.objectContaining({
+            level: 'WARNING',
+            message: `MODIFIED "After": ${VALIDATION_MESSAGES.REQUIREMENT_TOO_LONG}`,
+          }),
+        ]);
+      });
     });
   });
 

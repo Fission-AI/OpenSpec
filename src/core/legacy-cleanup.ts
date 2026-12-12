@@ -5,11 +5,13 @@
 
 import path from 'path';
 import os from 'os';
-import { promises as fs } from 'fs';
+import { promises as fs, constants as fsConstants } from 'fs';
+import type { FileHandle } from 'fs/promises';
 import chalk from 'chalk';
 import { FileSystemUtils, removeMarkerBlock as removeMarkerBlockUtil } from '../utils/file-system.js';
-import { OPENSPEC_MARKERS } from './config.js';
-import type { WorkflowId } from './profiles.js';
+import { OPENSPEC_MARKERS, findRetiredTool } from './config.js';
+import { hasReleasedOpenSpecBlock, isReleasedGeneratedContent } from './shared/generated-fingerprint.js';
+import { ALL_WORKFLOWS, type WorkflowId } from './profiles.js';
 
 /**
  * Legacy config file names from the old ToolRegistry.
@@ -28,6 +30,17 @@ export const LEGACY_CONFIG_FILES = [
 
 /** The three commands the old SlashCommandRegistry wrote into each directory. */
 const LEGACY_DIRECTORY_COMMAND_FILES = ['proposal.md', 'apply.md', 'archive.md'] as const;
+
+/** The three commands every pre-opsx release wrote. */
+const LEGACY_THREE_COMMAND_NAMES = ['proposal', 'apply', 'archive'] as const;
+
+/** Exact Kilo workflow files written by OpenSpec before the command path moved. */
+const LEGACY_KILOCODE_COMMAND_FILES = [
+  ...ALL_WORKFLOWS.map(workflow => `.kilocode/workflows/opsx-${workflow}.md`),
+  '.kilocode/workflows/openspec-proposal.md',
+  '.kilocode/workflows/openspec-apply.md',
+  '.kilocode/workflows/openspec-archive.md',
+];
 
 /**
  * Legacy slash command patterns from the old SlashCommandRegistry.
@@ -54,11 +67,25 @@ export const LEGACY_SLASH_COMMAND_PATHS: Record<string, LegacySlashCommandPatter
   // belong to `devin` — the id Windsurf became. Only `.windsurf/` is listed:
   // `.devin/` postdates the opsx rename and never held `openspec-*` files.
   'devin': { type: 'files', pattern: '.windsurf/workflows/openspec-*.md' },
-  'kilocode': { type: 'files', pattern: '.kilocode/workflows/openspec-*.md' },
+  // Kilo now writes commands under `.kilo/command/`. Clean up both generations
+  // of OpenSpec workflows from Kilo's legacy `.kilocode/workflows/` folder.
+  'kilocode': {
+    type: 'files',
+    pattern: LEGACY_KILOCODE_COMMAND_FILES,
+  },
   'kiro': { type: 'files', pattern: '.kiro/prompts/openspec-*.prompt.md' },
   'github-copilot': { type: 'files', pattern: '.github/prompts/openspec-*.prompt.md' },
   'amazon-q': { type: 'files', pattern: '.amazonq/prompts/openspec-*.md' },
-  'cline': { type: 'files', pattern: '.clinerules/workflows/openspec-*.md' },
+  // Before 0.15, Cline's and Qwen's three commands sat one level up, as
+  // Markdown. `.clinerules/` also holds the user's own rules, so those
+  // releases' exact filenames are listed rather than a wildcard.
+  'cline': {
+    type: 'files',
+    pattern: [
+      '.clinerules/workflows/openspec-*.md',
+      ...LEGACY_THREE_COMMAND_NAMES.map((name) => `.clinerules/openspec-${name}.md`),
+    ],
+  },
   'roocode': { type: 'files', pattern: '.roo/commands/openspec-*.md' },
   'auggie': { type: 'files', pattern: '.augment/commands/openspec-*.md' },
   'factory': { type: 'files', pattern: '.factory/commands/openspec-*.md' },
@@ -72,7 +99,14 @@ export const LEGACY_SLASH_COMMAND_PATHS: Record<string, LegacySlashCommandPatter
   // OpenSpec never wrote `openspec-*` files there, and a user might have.
   'antigravity': { type: 'files', pattern: '.agent/workflows/openspec-*.md' },
   'iflow': { type: 'files', pattern: '.iflow/commands/openspec-*.md' },
-  'qwen': { type: 'files', pattern: ['.qwen/commands/opsx-*.toml', '.qwen/commands/openspec-*.toml'] },
+  'qwen': {
+    type: 'files',
+    pattern: [
+      '.qwen/commands/opsx-*.toml',
+      '.qwen/commands/openspec-*.toml',
+      ...LEGACY_THREE_COMMAND_NAMES.map((name) => `.qwen/commands/openspec-${name}.md`),
+    ],
+  },
   'codex': { type: 'files', pattern: '.codex/prompts/openspec-*.md' },
   // Keep this file-scoped: the CoStrict adapter writes `opsx-*.md` into the
   // same folder, so a directory entry removes the live command files — and
@@ -333,6 +367,10 @@ export async function detectLegacySlashCommands(
       if (!(await FileSystemUtils.directoryExists(dirPath))) {
         continue;
       }
+      // A folder reached through a link may be another project's: not ours.
+      if (!(await reachesWithoutLink(projectPath, pattern.path))) {
+        continue;
+      }
       const entries = await readLegacyCommandDir(dirPath, pattern.managedFileNames ?? []);
       if (!entries) {
         continue;
@@ -420,7 +458,8 @@ function legacyCommandDirForFile(file: string): { toolId: string; dir: string } 
 async function settleLegacyCommandDir(
   projectPath: string,
   dirPath: string,
-  result: CleanupResult
+  result: CleanupResult,
+  ops: LegacyCleanupOps = DIRECT_CLEANUP_OPS
 ): Promise<boolean> {
   const fullPath = FileSystemUtils.joinPath(projectPath, dirPath);
   const remaining = await readLegacyCommandDir(fullPath, []);
@@ -428,7 +467,7 @@ async function settleLegacyCommandDir(
     return false;
   }
   if (remaining.others.length === 0) {
-    await fs.rmdir(fullPath);
+    await ops.removeEmptyDirectory(fullPath);
     result.deletedDirs.push(dirPath);
     return true;
   }
@@ -443,13 +482,56 @@ async function settleLegacyCommandDir(
  * a same-named file without them is the user's.
  */
 async function isGeneratedLegacyCommand(filePath: string): Promise<boolean> {
-  try {
-    if (!(await fs.lstat(filePath)).isFile()) {
-      return false;
+  const content = await readRegularFileNoFollow(filePath);
+  return content !== undefined && hasOpenSpecMarkers(content);
+}
+
+/**
+ * Whether a project-relative path is reached from the project root with no
+ * link on the way, the path itself included. Legacy cleanup finds, judges and
+ * deletes files by joining folder names, so a linked folder anywhere along the
+ * path (`.clinerules/workflows` pointing at another project) would otherwise
+ * lead it to files outside the project. Starts from the project's real
+ * location, so a project opened through a link of its own is still checked
+ * from where it actually lives. A missing component ends the walk: there is
+ * nothing beyond it to reach.
+ */
+export async function reachesWithoutLink(projectPath: string, relativePath: string): Promise<boolean> {
+  let current = FileSystemUtils.canonicalizeExistingPath(projectPath);
+  for (const segment of relativePath.split(/[\\/]+/).filter(Boolean)) {
+    if (segment === '..' || segment === '.') return false;
+    current = path.join(current, segment);
+    try {
+      if ((await fs.lstat(current)).isSymbolicLink()) return false;
+    } catch {
+      return true;
     }
-    return hasOpenSpecMarkers(await fs.readFile(filePath, 'utf-8'));
+  }
+  return true;
+}
+
+/**
+ * Reads a regular file without following a link, or returns undefined.
+ * Judges the opened handle, not the path, so the file checked is the file
+ * read. O_NOFOLLOW refuses a link and O_NONBLOCK keeps a FIFO from hanging;
+ * Windows has neither flag, so a link is refused there by lstat instead.
+ */
+async function readRegularFileNoFollow(filePath: string): Promise<string | undefined> {
+  const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fsConstants;
+  let handle: FileHandle | undefined;
+  try {
+    handle = await fs.open(filePath, O_RDONLY | (O_NOFOLLOW ?? 0) | (O_NONBLOCK ?? 0));
+    if (O_NOFOLLOW === undefined && (await fs.lstat(filePath)).isSymbolicLink()) {
+      return undefined;
+    }
+    if (!(await handle.stat()).isFile()) {
+      return undefined;
+    }
+    return await handle.readFile('utf-8');
   } catch {
-    return false;
+    return undefined;
+  } finally {
+    await handle?.close();
   }
 }
 
@@ -474,7 +556,11 @@ async function detectLegacyGlobalPromptFiles(): Promise<LegacyGlobalPromptMatch[
         if (entry.isFile() && pattern.managedFileNames.includes(entry.name)) {
           const fullPath = path.join(promptDir, entry.name);
           const match = getManagedGlobalLegacyPromptMetadata(fullPath);
-          if (match) {
+          // Shared by every project on the machine: only a prompt exactly as
+          // a release wrote it is OpenSpec's to remove. One the user edited is
+          // theirs, and is neither offered for cleanup nor removed by --force.
+          const content = match ? await readRegularFileNoFollow(fullPath) : undefined;
+          if (match && content !== undefined && isReleasedGeneratedContent(content)) {
             foundFiles.push(match);
           }
         }
@@ -485,6 +571,30 @@ async function detectLegacyGlobalPromptFiles(): Promise<LegacyGlobalPromptMatch[
   }
 
   return foundFiles;
+}
+
+/**
+ * Home-folder prompts with OpenSpec's file names whose text no release wrote:
+ * edited, so kept. Listed when update cleans up the others.
+ */
+export async function findEditedLegacyGlobalPrompts(): Promise<string[]> {
+  const edited: string[] = [];
+  for (const pattern of Object.values(LEGACY_GLOBAL_SLASH_COMMAND_PATHS)) {
+    const promptDir = pattern.resolvePromptDir();
+    try {
+      const entries = await fs.readdir(promptDir, { withFileTypes: true });
+      for (const entry of entries) {
+        if (!entry.isFile() || !pattern.managedFileNames.includes(entry.name)) continue;
+        const fullPath = path.join(promptDir, entry.name);
+        if (!getManagedGlobalLegacyPromptMetadata(fullPath)) continue;
+        const content = await readRegularFileNoFollow(fullPath);
+        if (content !== undefined && !isReleasedGeneratedContent(content)) edited.push(fullPath);
+      }
+    } catch {
+      // Directory does not exist or cannot be read.
+    }
+  }
+  return edited;
 }
 
 /**
@@ -513,13 +623,20 @@ async function findLegacySlashCommandFiles(
   if (!(await FileSystemUtils.directoryExists(dirPath))) {
     return foundFiles;
   }
+  // A folder reached through a link may be another project's: not ours.
+  if (!(await reachesWithoutLink(projectPath, dirPart))) {
+    return foundFiles;
+  }
 
   try {
-    const entries = await fs.readdir(dirPath);
+    const entries = await fs.readdir(dirPath, { withFileTypes: true });
 
     const regex = globToRegex(filePart);
 
-    for (const entry of entries) {
+    for (const dirent of entries) {
+      const entry = dirent.name;
+      // Only a regular file can be OpenSpec's; a link is the user's.
+      if (!dirent.isFile()) continue;
       if (regex.test(entry)) {
         // Use forward slashes for consistency in relative paths (cross-platform)
         const normalizedDir = dirPart.replace(/\\/g, '/');
@@ -552,7 +669,9 @@ export async function detectLegacyStructureFiles(
 
   // Check for openspec/AGENTS.md
   const openspecAgentsPath = FileSystemUtils.joinPath(projectPath, 'openspec', 'AGENTS.md');
-  hasOpenspecAgents = await FileSystemUtils.fileExists(openspecAgentsPath);
+  hasOpenspecAgents =
+    (await FileSystemUtils.fileExists(openspecAgentsPath)) &&
+    (await reachesWithoutLink(projectPath, 'openspec/AGENTS.md'));
 
   // Check for openspec/project.md (for migration messaging, not deleted)
   const projectMdPath = FileSystemUtils.joinPath(projectPath, 'openspec', 'project.md');
@@ -640,9 +759,27 @@ export interface CleanupResult {
  * @param detection - Detection result from detectLegacyArtifacts
  * @returns Cleanup result with summary of actions taken
  */
+/**
+ * Every change cleanup makes on disk. `update --dry-run` passes a recorder, so
+ * the plan comes from this same code rather than a description of it.
+ */
+export interface LegacyCleanupOps {
+  writeFile(filePath: string, content: string): Promise<void>;
+  removeFile(filePath: string): Promise<void>;
+  /** Removes a directory already known to be empty. */
+  removeEmptyDirectory(dirPath: string): Promise<void>;
+}
+
+const DIRECT_CLEANUP_OPS: LegacyCleanupOps = {
+  writeFile: (filePath, content) => FileSystemUtils.writeFile(filePath, content),
+  removeFile: (filePath) => fs.unlink(filePath),
+  removeEmptyDirectory: (dirPath) => fs.rmdir(dirPath),
+};
+
 export async function cleanupLegacyArtifacts(
   projectPath: string,
-  detection: LegacyDetectionResult
+  detection: LegacyDetectionResult,
+  ops: LegacyCleanupOps = DIRECT_CLEANUP_OPS
 ): Promise<CleanupResult> {
   const result: CleanupResult = {
     deletedFiles: [],
@@ -662,7 +799,7 @@ export async function cleanupLegacyArtifacts(
       const content = await FileSystemUtils.readFile(filePath);
       const newContent = removeMarkerBlock(content);
       // Always write the file, even if empty - never delete user config files
-      await FileSystemUtils.writeFile(filePath, newContent);
+      await ops.writeFile(filePath, newContent);
       result.modifiedFiles.push(fileName);
     } catch (error: any) {
       result.errors.push(`Failed to modify ${fileName}: ${error.message}`);
@@ -674,6 +811,12 @@ export async function cleanupLegacyArtifacts(
   // when it holds nothing else, but a file the user added since is still kept.
   for (const dirPath of detection.slashCommandDirs) {
     const fullPath = FileSystemUtils.joinPath(projectPath, dirPath);
+    // Checked again here, not only at detection: nothing is ever deleted
+    // through a link, whoever built the detection.
+    if (!(await reachesWithoutLink(projectPath, dirPath))) {
+      result.keptFiles!.push(dirPath);
+      continue;
+    }
     try {
       const managedFileNames = legacyManagedFileNamesForDir(dirPath);
       const entries = await readLegacyCommandDir(fullPath, managedFileNames);
@@ -688,10 +831,10 @@ export async function cleanupLegacyArtifacts(
         if (!(await isGeneratedLegacyCommand(filePath))) {
           continue;
         }
-        await fs.unlink(filePath);
+        await ops.removeFile(filePath);
         deleted.push(name);
       }
-      if (!(await settleLegacyCommandDir(projectPath, dirPath, result))) {
+      if (!(await settleLegacyCommandDir(projectPath, dirPath, result, ops))) {
         result.deletedFiles.push(...deleted.map((name) => `${dirPath}/${name}`));
       }
     } catch (error: any) {
@@ -703,6 +846,10 @@ export async function cleanupLegacyArtifacts(
   const partlyCleanedDirs = new Set<string>();
   for (const filePath of detection.slashCommandFiles) {
     const fullPath = FileSystemUtils.joinPath(projectPath, filePath);
+    if (!(await reachesWithoutLink(projectPath, filePath))) {
+      result.keptFiles!.push(filePath);
+      continue;
+    }
     try {
       const commandDir = legacyCommandDirForFile(filePath);
       if (commandDir) {
@@ -713,7 +860,7 @@ export async function cleanupLegacyArtifacts(
           continue;
         }
       }
-      await fs.unlink(fullPath);
+      await ops.removeFile(fullPath);
       result.deletedFiles.push(filePath);
     } catch (error: any) {
       result.errors.push(`Failed to delete ${filePath}: ${error.message}`);
@@ -724,7 +871,7 @@ export async function cleanupLegacyArtifacts(
   // file by file above; record what was left in it.
   for (const dirPath of partlyCleanedDirs) {
     try {
-      await settleLegacyCommandDir(projectPath, dirPath, result);
+      await settleLegacyCommandDir(projectPath, dirPath, result, ops);
     } catch (error: any) {
       result.errors.push(`Failed to delete directory ${dirPath}: ${error.message}`);
     }
@@ -741,7 +888,7 @@ export async function cleanupLegacyArtifacts(
     }
 
     try {
-      await fs.unlink(filePath);
+      await ops.removeFile(filePath);
       result.deletedFiles.push(filePath);
       const promptMatch = globalPromptMatchesByPath.get(filePath);
       if (promptMatch?.replacementLabel) {
@@ -755,9 +902,11 @@ export async function cleanupLegacyArtifacts(
   // Delete openspec/AGENTS.md (this is inside openspec/, it's OpenSpec-managed)
   if (detection.hasOpenspecAgents) {
     const agentsPath = FileSystemUtils.joinPath(projectPath, 'openspec', 'AGENTS.md');
-    if (await FileSystemUtils.fileExists(agentsPath)) {
+    if (!(await reachesWithoutLink(projectPath, 'openspec/AGENTS.md'))) {
+      result.keptFiles!.push('openspec/AGENTS.md');
+    } else if (await FileSystemUtils.fileExists(agentsPath)) {
       try {
-        await fs.unlink(agentsPath);
+        await ops.removeFile(agentsPath);
         result.deletedFiles.push('openspec/AGENTS.md');
       } catch (error: any) {
         result.errors.push(`Failed to delete openspec/AGENTS.md: ${error.message}`);
@@ -801,7 +950,7 @@ export function formatCleanupSummary(result: CleanupResult): string {
     }
 
     for (const dir of result.deletedDirs) {
-      lines.push(`  ✓ Removed ${dir}/ (replaced by OpenSpec skills and commands)`);
+      lines.push(`  ✓ Removed ${dir}/ (replaced by OpenSpec skills)`);
     }
 
     for (const entry of keptFiles) {
@@ -876,6 +1025,43 @@ function buildRemovalsList(detection: LegacyDetectionResult): Array<{ path: stri
 }
 
 /**
+ * Whether everything legacy cleanup would remove inside the project is
+ * untouched output of a released OpenSpec version, so cleaning up cannot lose a user's edit: every
+ * file it deletes outright, and every OpenSpec block it strips from a user's
+ * own file (CLAUDE.md, AGENTS.md). Any file that cannot be read as a regular
+ * file counts as unrecognized.
+ */
+export async function legacyCleanupDeletesOnlyReleasedOutput(
+  projectPath: string,
+  detection: LegacyDetectionResult
+): Promise<boolean> {
+  // Prompts in the home folder are not judged here: they are shared by every
+  // project on the machine, so a cleanup without --force leaves them alone.
+  const files: string[] = [];
+  for (const dirPath of detection.slashCommandDirs) {
+    const fullPath = FileSystemUtils.joinPath(projectPath, dirPath);
+    const entries = await readLegacyCommandDir(fullPath, legacyManagedFileNamesForDir(dirPath));
+    if (!entries) return false;
+    files.push(...entries.managed.map((name) => path.join(fullPath, name)));
+  }
+  files.push(...detection.slashCommandFiles.map((file) => FileSystemUtils.joinPath(projectPath, file)));
+  if (detection.hasOpenspecAgents) {
+    files.push(FileSystemUtils.joinPath(projectPath, 'openspec', 'AGENTS.md'));
+  }
+
+  for (const file of files) {
+    if (!(await reachesWithoutLink(projectPath, path.relative(projectPath, file)))) return false;
+    const content = await readRegularFileNoFollow(file);
+    if (content === undefined || !isReleasedGeneratedContent(content)) return false;
+  }
+  for (const file of detection.configFilesToUpdate) {
+    const content = await readRegularFileNoFollow(FileSystemUtils.joinPath(projectPath, file));
+    if (content === undefined || !hasReleasedOpenSpecBlock(content)) return false;
+  }
+  return true;
+}
+
+/**
  * Build list of files to be updated with explanations.
  * Includes ALL config files with markers - markers are removed, file is never deleted.
  *
@@ -919,10 +1105,10 @@ export function formatDetectionSummary(detection: LegacyDetectionResult): string
   lines.push('as before.');
   lines.push('');
 
-  // Section 1: Files to remove (no user content to preserve)
+  // Section 1: Files to remove entirely
   if (removals.length > 0) {
     lines.push(chalk.bold('Files to remove'));
-    lines.push(chalk.dim('No user content to preserve:'));
+    lines.push(chalk.dim('These files will be deleted entirely. Back up any custom content before proceeding:'));
     for (const { path } of removals) {
       lines.push(`  • ${path}`);
     }
@@ -992,7 +1178,9 @@ export function getToolsFromLegacyArtifacts(detection: LegacyDetectionResult): s
     tools.add(prompt.toolId);
   }
 
-  return Array.from(tools);
+  // A retired tool's old files are still cleaned up, but the tool is not set
+  // up again (src/core/retired-tools.ts).
+  return Array.from(tools).filter((toolId) => !findRetiredTool(toolId));
 }
 
 /** The tool that owns a repo-local legacy slash-command directory, if any. */
@@ -1081,6 +1269,20 @@ function hasLegacyArtifacts(detection: LegacyDetectionResult): boolean {
 }
 
 /**
+ * Whether legacy cleanup would remove or change anything inside the project.
+ * `openspec/project.md` is only a migration hint, and prompts in the home
+ * folder are not the project's, so neither counts.
+ */
+export function hasRepoLocalLegacyRemovals(detection: LegacyDetectionResult): boolean {
+  return (
+    detection.slashCommandDirs.length > 0 ||
+    detection.slashCommandFiles.length > 0 ||
+    detection.hasOpenspecAgents ||
+    detection.configFilesToUpdate.length > 0
+  );
+}
+
+/**
  * Returns a detection snapshot with global Codex prompt cleanup removed so
  * callers can safely perform the immediate, non-deferred cleanup pass.
  */
@@ -1160,11 +1362,15 @@ export function formatProjectMdMigrationHint(): string {
   lines.push('  • openspec/project.md');
   lines.push(chalk.dim('    We won\'t delete this file. It may contain useful project context.'));
   lines.push('');
-  lines.push(chalk.dim('    The new openspec/config.yaml has a "context:" section for planning'));
-  lines.push(chalk.dim('    context. This is included in every OpenSpec request and works more'));
-  lines.push(chalk.dim('    reliably than the old project.md approach.'));
+  lines.push(chalk.dim('    Ask your AI assistant:'));
   lines.push('');
-  lines.push(chalk.dim('    Review project.md, move any useful content to config.yaml\'s context'));
-  lines.push(chalk.dim('    section, then delete the file when ready.'));
+  lines.push(chalk.dim('    Review openspec/project.md and migrate its useful content to'));
+  lines.push(chalk.dim('    openspec/config.yaml. Keep context concise: include only project-wide'));
+  lines.push(chalk.dim('    facts needed during artifact creation, apply, and archive. Move'));
+  lines.push(chalk.dim('    artifact-specific guidance into rules for the matching artifacts.'));
+  lines.push(chalk.dim('    Move guidance for apply or archive into the matching operations entry.'));
+  lines.push(chalk.dim('    Leave out generic, outdated, or verbose material. Do not delete project.md.'));
+  lines.push('');
+  lines.push(chalk.dim('    Review config.yaml, then delete project.md when ready.'));
   return lines.join('\n');
 }

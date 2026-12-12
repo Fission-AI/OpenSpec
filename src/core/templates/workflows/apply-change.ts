@@ -5,27 +5,15 @@
  * templates file into workflow-focused modules.
  */
 import type { SkillTemplate, CommandTemplate } from '../types.js';
-import { optionalWorkflow } from '../optional-workflow.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
 
-/**
- * `/opsx:continue` is not in the `core` profile, so the blocked-state handoff
- * is authored with a CLI fallback and resolved at generation time (see
- * optional-workflow.ts).
- */
-const BLOCKED_STATE_HANDOFF = optionalWorkflow(
-  'continue',
-  'suggest using `/opsx:continue` to create them.',
-  'suggest completing the missing artifacts. Run `openspec status --change "<name>" --json`, select the next `ready` artifact (not `skipped` or `blocked`), and use `openspec instructions "<artifact-id>" --change "<name>" --json` for its rules and template. Keep the selected `--store <id>` on both commands.'
-);
+const BLOCKED_STATE_HANDOFF =
+  'show the missing artifacts and the recovery step from the CLI’s `instruction` field. Keep the selected store on any follow-up command.';
 
 /** The archive handoff shown once every task is done. */
-const ARCHIVE_HANDOFF = optionalWorkflow(
-  'archive',
-  'You can archive this change with `/opsx:archive`.',
-  'You can archive this change by running `openspec archive "<name>"`.'
-);
+const ARCHIVE_HANDOFF =
+  'Review the completed work, then ask to archive this change.';
 
 /**
  * The apply workflow instructions, authored once and rendered by both the
@@ -74,17 +62,18 @@ ${PROJECT_ROOT_GUARD}
    This returns:
    - \`contextFiles\`: artifact ID -> array of concrete file paths (varies by schema - could be proposal/specs/design/tasks or spec/tests/implementation/docs)
    - Progress (total, complete, remaining)
-   - Task list with status
+   - Task list with status, source path, and source line
    - Dynamic instruction based on current state
    - Optional \`context\`: current required project instruction input from the selected root
    - Optional \`operationGuidance\`: current advisory guidance for apply
    - \`missingArtifacts\` (when present): required artifact ids with no output
+   - Optional \`lifecycle\` (\`before\`, \`completed\`, \`handling\`) or \`lifecycleError\`: project lifecycle actions for this run. Older CLIs omit both. When both are absent, skip every lifecycle step below.
 
    **Handle states:**
-   - If \`state: "blocked"\`: show the message and pause implementation.
+   - If \`state: "blocked"\`: show the message and pause implementation. Skip lifecycle actions.
      - If \`missingArtifacts\` is non-empty: ${BLOCKED_STATE_HANDOFF}
      - Otherwise, follow the CLI instruction to create or repair the schema-configured tracking file from existing planning artifacts. Do not assume another artifact is ready or start implementation while blocked.
-   - If \`state: "all_done"\`: congratulate, suggest archive
+   - If \`state: "all_done"\`: report that all tracked tasks are complete and suggest review or verification as appropriate before archiving. Skip \`lifecycle.before\`. If \`lifecycle.completed\` is present, read every \`contextFiles\` path first, then handle it following \`lifecycle.handling\`. If \`lifecycleError\` is present, report it and finish.
    - Otherwise: proceed to implementation
 
    Treat \`context\` as a required prompt-level input. Read and consider it, and
@@ -112,6 +101,10 @@ ${PROJECT_ROOT_GUARD}
    Do not copy \`context\` or \`operationGuidance\` verbatim into implementation
    files or planning artifacts unless the user separately asks for that content.
 
+   When ready to implement, once per start or resume and before any edits:
+   - If \`lifecycleError\` is present: report its \`issues\` and \`fix\`, and stop before editing anything.
+   - If \`lifecycle.before\` is present: handle it following \`lifecycle.handling\`.
+
 5. **Show current progress**
 
    Display:
@@ -126,8 +119,12 @@ ${PROJECT_ROOT_GUARD}
    - Show which task is being worked on
    - Make the code changes required
    - Keep changes minimal and focused
-   - Mark task complete in the tasks file: \`- [ ]\` → \`- [x]\`
+   - Before editing, confirm the checkbox at the returned \`sourcePath\` and \`line\` still matches the task description; if it does not, rerun the apply instructions and use the refreshed location
+   - Mark the task complete at its returned \`sourcePath\` and \`line\`: \`- [ ]\` → \`- [x]\`
+   - Rerun the apply instructions and confirm that task is now done and progress changed
    - Continue to next task
+
+   Ignore \`lifecycle\` and \`lifecycleError\` on these reruns. Lifecycle actions come only from the Step 3 read.
 
    **Pause if:**
    - Task is unclear → ask for clarification
@@ -141,8 +138,8 @@ ${PROJECT_ROOT_GUARD}
    Display:
    - Tasks completed this session
    - Overall progress: "N/M tasks complete"
-   - If all done: suggest archive
-   - If paused: explain why and wait for guidance
+   - If all done (the latest apply response has \`state: "all_done"\` on tracked schemas, or implementation finished without pausing on schemas without task tracking): report completion and suggest review or verification as appropriate before archiving. Then, if \`lifecycle.completed\` from Step 3 is present, handle it once following \`lifecycle.handling\`. If \`lifecycleError\` is present, report it and finish.
+   - If paused: explain why and wait for guidance. Do not handle \`lifecycle.completed\`.
 
 **Output During Implementation**
 
@@ -172,7 +169,8 @@ Working on task 4/7: <task description>
 - [x] Task 2
 ...
 
-All tasks complete! ${ARCHIVE_HANDOFF}
+All tracked tasks are complete. Review or verify the change as appropriate
+before archiving. ${ARCHIVE_HANDOFF}
 \`\`\`
 
 **Output On Pause (Issue Encountered)**
@@ -206,11 +204,15 @@ What would you like to do?
 - When a task needs work beyond what the spec describes, surface the added scope and pause - never silently narrow, defer, or simplify away specified behavior
 - Only mark a task \`- [x]\` when its specified behavior is fully implemented, not when it is partially done or deferred
 - Use contextFiles from CLI output, don't assume specific file names
+- Use each task's sourcePath and line to update its exact checkbox
 - Do not use context or operation guidance as proof that a task is complete
 - Apply relevant project context; report conflicts with controlling workflow inputs
 - Consider every guidance entry; explain any inapplicable or conflicting advice
 - Do not copy runtime context or operation guidance into implementation files or planning artifacts
 - Preserve CLI-controlled blocked/ready/all-done behavior and completion criteria
+- Take lifecycle actions only from the Step 3 read, never from \`openspec lifecycle actions\`
+- Handle \`lifecycle.before\` once before edits and \`lifecycle.completed\` once when Apply finishes implementing (\`state: "all_done"\` on tracked schemas, or after finishing without pausing on schemas without task tracking), never when blocked or paused
+- What an action does, including pausing for input, comes from its own \`instructions\`
 
 **Fluid Workflow Integration**
 

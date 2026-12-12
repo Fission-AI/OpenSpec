@@ -1,5 +1,468 @@
 # @fission-ai/openspec
 
+## 2.4.0
+
+### Minor Changes
+
+- [#2394](https://github.com/Fission-AI/OpenSpec/pull/2394) [`a065e50`](https://github.com/Fission-AI/OpenSpec/commit/a065e5089659a5f32262ba9d9e7ccddb823d5be6) Thanks [@ChrisPaliqaw](https://github.com/ChrisPaliqaw)! - Added presets, for using the same OpenSpec setup in many projects. A preset holds a schema, plus any context, rules, operation guidance and lifecycle actions. Link one from a git repo or a local folder with `openspec preset add`, move to its latest version with `openspec preset update`, and turn a project's own setup into a preset with `openspec preset extract`. Update OpenSpec everywhere before you link a preset: older versions ignore the link without a warning.
+
+- [#2392](https://github.com/Fission-AI/OpenSpec/pull/2392) [`e6dd0c8`](https://github.com/Fission-AI/OpenSpec/commit/e6dd0c847fca55c3569f7c95a814fc7933ea4c0d) Thanks [@TabishB](https://github.com/TabishB)! - Worktrees and clones can now use separate store checkouts, allowing agents to work in parallel without writing to the same planning files.
+  
+  Set `checkout: dedicated` in your store configuration. Agents using the updated OpenSpec skills set up a checkout when needed and reuse it in future sessions.
+  
+  Use `openspec store bind` and `openspec store unbind` to manage checkouts manually. Shared checkouts remain the default. Older CLI versions do not support the new configuration.
+  
+  `--store <id>` run from inside a checkout of that store now uses that checkout instead of the registered one.
+
+- [#2373](https://github.com/Fission-AI/OpenSpec/pull/2373) [`4c2da48`](https://github.com/Fission-AI/OpenSpec/commit/4c2da48f1e439ebb8666a2c13c96f7252a3b1cfb) Thanks [@TabishB](https://github.com/TabishB)! - `openspec update --dry-run --json` now includes an `asks` boolean that reports whether an interactive update would prompt the user. Scripts and apps can use it to open a terminal only for the projects that need one and update the rest directly. `asks` is always `false` with `--force` and excludes the CLI upgrade prompt.
+
+### Patch Changes
+
+- [#2365](https://github.com/Fission-AI/OpenSpec/pull/2365) [`21851d6`](https://github.com/Fission-AI/OpenSpec/commit/21851d6c767da89fce91c75ab036749720725feb) Thanks [@TabishB](https://github.com/TabishB)! - When a project declares a missing or misconfigured store, `/openspec` now reports the error and how to fix it instead of silently skipping OpenSpec.
+
+## 2.3.0
+
+### Minor Changes
+
+- [#2333](https://github.com/Fission-AI/OpenSpec/pull/2333) [`5ef1c35`](https://github.com/Fission-AI/OpenSpec/commit/5ef1c351f2e66fff6a15a39d61b352746afd57b0) Thanks [@TabishB](https://github.com/TabishB)! - Run custom actions before and after creating a change in any OpenSpec workflow that creates changes. The new `change.create.completed` hook runs as soon as the change exists, before planning artifacts are written. Continuing an existing change skips both creation hooks.
+  
+  Onboard follows Apply during implementation. Cancelling a single Archive skips its before actions. Run `openspec update` after upgrading to refresh your installed skills.
+
+- [#2305](https://github.com/Fission-AI/OpenSpec/pull/2305) [`dff0188`](https://github.com/Fission-AI/OpenSpec/commit/dff0188f8bfb526cd19390331fc3dfb10381fb88) Thanks [@TabishB](https://github.com/TabishB)! - Lifecycle actions (foundation): declare named agent instructions under `lifecycle:` in `openspec/config.yaml` and attach them to workflow hooks (`change.create.before`, `change.apply.before`, `change.apply.completed`, `change.archive.before`, `change.archive.completed`, or your own `custom.*` hooks) with a `suggest` or `auto` mode. OpenSpec only resolves which actions apply. Your agent handles them.
+  
+  Run `openspec lifecycle actions` to see what is configured, or `openspec lifecycle actions --at <hook> --json` from a custom skill or orchestrator. `openspec instructions create|apply|archive --json` now return the matching actions in an optional `lifecycle` field, and `openspec validate --all` checks the `lifecycle:` block. Projects without `lifecycle:` see no change, and an invalid `lifecycle:` block never blocks other commands.
+
+- [#2306](https://github.com/Fission-AI/OpenSpec/pull/2306) [`cd541a0`](https://github.com/Fission-AI/OpenSpec/commit/cd541a0ca084522f178e95e18ba250b21fb3a7f7) Thanks [@TabishB](https://github.com/TabishB)! - Lifecycle actions (Apply checkpoints): the Apply skill and `/opsx:apply` now handle `change.apply.before` actions once before editing code, and `change.apply.completed` actions when Apply finishes implementing (when tracked tasks reach `all_done`, or when implementation finishes without pausing on schemas without task tracking). Actions arrive on Apply's existing `openspec instructions apply` read, so projects without lifecycle triggers see no extra CLI calls. Verify ignores them. Run `openspec update` to refresh installed skills.
+
+- [#2307](https://github.com/Fission-AI/OpenSpec/pull/2307) [`c56078d`](https://github.com/Fission-AI/OpenSpec/commit/c56078dc268933df5675017d4f9628b1aee609dd) Thanks [@TabishB](https://github.com/TabishB)! - Lifecycle actions (Create and Archive checkpoints): propose and new (skills and `/opsx:propose`, `/opsx:new`) handle `change.create.before` actions before creating a change, and archive and bulk-archive handle `change.archive.before` before syncing specs or moving each change and `change.archive.completed` after each change moves to the archive. Propose now takes project context from `openspec instructions create` instead of reading `config.yaml`, and new uses that read as its project check, so projects without lifecycle triggers see no extra CLI calls. `openspec instructions create` now reports a missing OpenSpec root instead of resolving an implicit one. Run `openspec update` to refresh installed skills.
+
+### Patch Changes
+
+- [#2326](https://github.com/Fission-AI/OpenSpec/pull/2326) [`2e45309`](https://github.com/Fission-AI/OpenSpec/commit/2e4530942fc7f252e38bd03ff28c7e0b830aeb3c) Thanks [@TabishB](https://github.com/TabishB)! - Fixed a regression where the update skill recommended `openspec archive` instead of the archive workflow. The CLI can reject spec changes that the archive skill can reconcile.
+  
+  Deterministic spec merging in `openspec archive` is now in maintenance mode. We'll continue fixing bugs, but don't plan to add new merge features. Existing workflows remain supported and require no changes.
+  
+  See [#2033](https://github.com/Fission-AI/OpenSpec/issues/2033) for our future direction.
+
+- [#2338](https://github.com/Fission-AI/OpenSpec/pull/2338) [`a7b03e9`](https://github.com/Fission-AI/OpenSpec/commit/a7b03e92479017589765907c5570360f68fa5031) Thanks [@TabishB](https://github.com/TabishB)! - Updated `cross-spawn` to 7.1.2, which fixes a command injection advisory on Windows ([GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m)).
+
+- [#2328](https://github.com/Fission-AI/OpenSpec/pull/2328) [`7b4b1d3`](https://github.com/Fission-AI/OpenSpec/commit/7b4b1d3b73d2c2c897b8245333b4954d3ed88192) Thanks [@TabishB](https://github.com/TabishB)! - When `/openspec` needs a skill you haven't installed, it now tells you how to add it instead of trying to perform the workflow another way.
+  
+  Requests with multiple steps run in order and stop at the first missing skill, preserving any work already completed.
+  
+  Onboarding now uses the same archive workflow as regular changes and accurately summarizes what was completed.
+  
+  Run `openspec update` to get the latest skill instructions. CLI commands and profiles remain unchanged.
+
+- [#2332](https://github.com/Fission-AI/OpenSpec/pull/2332) [`0671026`](https://github.com/Fission-AI/OpenSpec/commit/0671026bfce6d03f511d7efbf375bd54692bf397) Thanks [@TabishB](https://github.com/TabishB)! - ### Bug Fixes
+  
+  - **`openspec update` no longer changes global skills when run in a project with its own skills.** To update global skills, run `openspec update` outside that project.
+
+## 2.2.0
+
+### Minor Changes
+
+- [#2287](https://github.com/Fission-AI/OpenSpec/pull/2287) [`8ad4406`](https://github.com/Fission-AI/OpenSpec/commit/8ad4406a7f47b7d66b66b3b52ed4eef1de7a2a7f) Thanks [@clay-good](https://github.com/clay-good)! - New `openspec` router skill: one entry point for anything OpenSpec. Type `/openspec` (or `$openspec` in Codex) and ask for anything, such as "where does add-auth stand?", "how do I add a schema?", or "verify add-auth, then archive it". It answers, or routes the request to the skill that does the work, so you no longer need to know which of the 12 workflow skills to call.
+  
+  Use it when you're not sure how to do something in OpenSpec, want to know where a change stands, or want several steps done together. A model on its own doesn't know OpenSpec's folders, commands, or which workflow fits, so it guesses. The router gives it that map and has it check your project's real state first. If the skill a step needs isn't installed, it does that step with the CLI. The workflow skills still tab-complete for when you know what you want.
+  
+  The router comes with every profile, core or custom, so `openspec update` adds it for everyone. It isn't a workflow you pick, so it doesn't appear in `openspec config profile`.
+  
+  Skills can now keep extra detail in a `references/` folder next to `SKILL.md`. The agent reads `SKILL.md` first and opens a reference only when the task needs it, which is how agents already load skills. OpenSpec installs, updates, and removes reference files along with their skill. The router is the first skill to use them.
+
+## 2.1.1
+
+### Patch Changes
+
+- [#2267](https://github.com/Fission-AI/OpenSpec/pull/2267) [`168a5ea`](https://github.com/Fission-AI/OpenSpec/commit/168a5eacc639f9625f6c151613bcb5c46cb2c236) Thanks [@clay-good](https://github.com/clay-good)! - `openspec archive` now writes a blank line after `## Purpose` when it creates a new main spec, so the spec passes Prettier and markdownlint (MD022) without a reformat.
+
+- [#2277](https://github.com/Fission-AI/OpenSpec/pull/2277) [`e6539de`](https://github.com/Fission-AI/OpenSpec/commit/e6539de023915e36848b351ea737ca8e192e8538) Thanks [@clay-good](https://github.com/clay-good)! - Fix `openspec-archive-change` so it finds an existing archive folder before it writes any main spec.
+
+- [#2264](https://github.com/Fission-AI/OpenSpec/pull/2264) [`efdf531`](https://github.com/Fission-AI/OpenSpec/commit/efdf5319b58bcba3ea113528168793d2610ce5a4) Thanks [@clay-good](https://github.com/clay-good)! - `openspec version --check` and `openspec update` no longer tell a Homebrew or Nix install to update with `npm install -g`, and no longer offer to run it. A Homebrew copy is reported as `homebrew` and told to run `brew upgrade openspec`; a Nix copy is reported as `nix` and gets no npm command.
+
+- [#2274](https://github.com/Fission-AI/OpenSpec/pull/2274) [`ad0579d`](https://github.com/Fission-AI/OpenSpec/commit/ad0579d3ff89459154220b68a834aed125d9c1f2) Thanks [@clay-good](https://github.com/clay-good)! - The continue skill again tells you to apply the change once planning is complete.
+
+- [#2273](https://github.com/Fission-AI/OpenSpec/pull/2273) [`e0fdff3`](https://github.com/Fission-AI/OpenSpec/commit/e0fdff34466f1adf93d90cdb0e4382bcf0b6fd3d) Thanks [@clay-good](https://github.com/clay-good)! - `openspec validate --strict` no longer fails on a delta spec that starts with a frontmatter block. Archive still leaves that block in the archived change, and now says so by name.
+
+- [#2283](https://github.com/Fission-AI/OpenSpec/pull/2283) [`4ff226b`](https://github.com/Fission-AI/OpenSpec/commit/4ff226bbd11645b7c6ae48332f8c87ff94212aa1) Thanks [@clay-good](https://github.com/clay-good)! - `openspec init` and `openspec update` install skills from the npm package, so they work offline, need no Git, and always match the installed version.
+
+- [#2266](https://github.com/Fission-AI/OpenSpec/pull/2266) [`a1213fc`](https://github.com/Fission-AI/OpenSpec/commit/a1213fcdc768948034a48d8837c9e0543d124e16) Thanks [@clay-good](https://github.com/clay-good)! - Retiring a capability no longer refuses when a wrapped requirement or scenario line starts with `<` and continues as text (such as `<args> are passed on`). Raw HTML, and a tag alone on its line, are still reported as content outside the requirement.
+
+- [#2269](https://github.com/Fission-AI/OpenSpec/pull/2269) [`a0993e9`](https://github.com/Fission-AI/OpenSpec/commit/a0993e9d56d503148f13b10ea0e8f4eec2f8ce68) Thanks [@clay-good](https://github.com/clay-good)! - `openspec update` now finds and refreshes the skills `npx skills add` put in a project.
+
+- [#2265](https://github.com/Fission-AI/OpenSpec/pull/2265) [`499602e`](https://github.com/Fission-AI/OpenSpec/commit/499602e82cd2e389586a8b781f27deb8737d8537) Thanks [@clay-good](https://github.com/clay-good)! - Warn when a MODIFIED requirement grows past the 500-character length limit relative to its main-spec baseline so `validate <change> --strict` catches overlong edits before archive.
+
+## 2.1.0
+
+### Minor Changes
+
+- [#2241](https://github.com/Fission-AI/OpenSpec/pull/2241) [`ee9038a`](https://github.com/Fission-AI/OpenSpec/commit/ee9038a09e0e8275d6889479f75b692c9305a980) Thanks [@clay-good](https://github.com/clay-good)! - # OpenSpec now supports global skills for coding agents
+  
+  As more teams adopt Vercel’s `skills` installer, it’s becoming a common way to install skills across coding tools. OpenSpec is adopting it too, so we can spend less time maintaining installer code and more time improving the skills themselves.
+  
+  Moving to Vercel’s installer gives OpenSpec native support for **global skill installation**. Your coding agent can use the same OpenSpec skills across projects. Vercel’s installer handles the location for each supported agent, whether it reads `~/.agents/skills/` or uses its own folder.
+  
+  ## What you’ll see when you upgrade
+  
+  With the new CLI, the next time you run `openspec update` from a repo that has its own OpenSpec skills, you’ll see this choice:
+  
+  ```text
+  Where should OpenSpec keep this project’s skills?
+  
+  ❯ Keep in this project   Keep the skills in this repo.
+    Switch to global       Install the skills globally, for every project on this machine.
+  ```
+  
+  Nothing changes until you choose. In CI or from an agent there is no question: update refreshes the skills where they are.
+  
+  ### Keep in this project
+  
+  Press Enter. The skills stay in your repo.
+  
+  1. Commit `openspec/config.yaml`. It records your choice, so your teammates aren’t asked.
+  
+  Choose this if GitHub’s hosted Copilot agent reads the skills from the repo. You can switch later with `openspec init --scope global`.
+  
+  ### Switch to global
+  
+  We recommend this for most teams. The skills are installed globally on your machine, and the copies in the repo are removed.
+  
+  1. Commit the removed files.
+  2. Each teammate pulls, runs `openspec update`, and answers **Yes** when it offers to set up skills on their machine.
+  
+  In a script, run `openspec init --tools <ids>` in place of step 2. Upgrade everyone’s CLI before you switch a repo: earlier versions only know project skills.
+  
+  ## If a script sets up your repos
+  
+  In 2.0, `openspec init --tools claude` in a new repo wrote the skills into that repo. It now installs them globally. To keep them in your project repo, add `--scope project`:
+  
+  ```sh
+  openspec init --scope project --tools claude
+  ```
+  
+  Existing repos don’t change until someone answers the question above.
+  
+  ## Before you update
+  
+  - **Edited a built-in skill?** Update replaces the built-in skill folders. Save your edits first, along with any file you added inside one. `openspec update --dry-run` shows what will change.
+  - **Git.** Installing or refreshing skills needs Git and access to GitHub.
+  - **Node.** An npm install needs Node 22.20.0 or newer. The standalone executable needs nothing.
+  - **Already ran `npx skills add`?** Keep that install and run `openspec update`.
+  
+  The [upgrade guide](https://openspec.dev/docs/upgrade-2-1) has the same steps on one page.
+
+## 2.0.0
+
+### Major Changes
+
+- [#2223](https://github.com/Fission-AI/OpenSpec/pull/2223) [`d97d7e2`](https://github.com/Fission-AI/OpenSpec/commit/d97d7e2dfdf5919b0017da220158ede1be464660) Thanks [@clay-good](https://github.com/clay-good)! - OpenSpec 2.0 installs skills only, in one shared folder. Run `openspec update` in each project to move it over. Old command files and old skill copies you edited are kept. An edit inside a skill OpenSpec installs in `.agents/skills/` is replaced, as in 1.x, so save those first. See [Upgrade to 2.0](https://openspec.dev/docs/upgrade-to-2).
+  
+  - **Skills only.** OpenSpec no longer writes `/opsx:*` command files. Each command has a skill with the same instructions. For example, `/opsx:propose` becomes `openspec-propose`, which you invoke as `/openspec-propose` (`$openspec-propose` in Codex). `openspec update` removes the command files earlier versions generated, and keeps and lists any you edited.
+  - **One shared copy.** Skills are written once, to `.agents/skills/`, instead of a copy per tool. Claude Code, Continue, ForgeCode, Kiro, CodeBuddy, EasyCode, iFlow, CodeArts, Lingma, GigaCode, Veai, Rovo Dev, Code Studio and Hermes Agent get a link to each skill in their own `skills/` folder (a plain copy where a link can't be made). MiniMax Code is the exception: its skills go to `~/.minimax/skills/`. Old per-tool copies are removed, or kept and reported if you edited them.
+  - **`delivery` is retired.** It is still accepted, so older configs and scripts keep working, but it no longer changes anything.
+  - **Amazon Q Developer is retired.** It can't load skills. `openspec update` removes the files OpenSpec wrote in `.amazonq/` (keeping any you edited), and `--tools amazon-q` now points you to Kiro.
+  - **Windows.** To check out committed links, run `git config --global core.symlinks true` (or clone with `git clone -c core.symlinks=true <url>`) and enable Developer Mode so links can be created. Otherwise each link checks out as a small text file, which `openspec update` replaces with a plain copy of the skill.
+
+### Patch Changes
+
+- [#2229](https://github.com/Fission-AI/OpenSpec/pull/2229) [`5cd4f7f`](https://github.com/Fission-AI/OpenSpec/commit/5cd4f7f27050a9cf2ad0edeab87cc250caaa1852) Thanks [@clay-good](https://github.com/clay-good)! - On Windows, `openspec completion install` run from cmd.exe no longer edits your PowerShell profiles. OpenSpec now tells cmd.exe and PowerShell apart, says cmd.exe isn't supported, and stops suggesting the completion tip there.
+
+- [#2228](https://github.com/Fission-AI/OpenSpec/pull/2228) [`a959be7`](https://github.com/Fission-AI/OpenSpec/commit/a959be77cf045ea3156dc5089c9e2f1d6ce9ce70) Thanks [@clay-good](https://github.com/clay-good)! - Read a task that wraps onto several lines in tasks.md as one task. `openspec instructions apply` used to cut a wrapped task off at its first line break; it now returns the full text, including lines continued with a trailing `\`.
+
+## 1.17.0
+
+### Minor Changes
+
+- [#2213](https://github.com/Fission-AI/OpenSpec/pull/2213) [`9ca6b77`](https://github.com/Fission-AI/OpenSpec/commit/9ca6b77cd250dcf0e0a5038d3e4b99244ef18053) Thanks [@clay-good](https://github.com/clay-good)! - Command files are deprecated and go away in OpenSpec 2.0; your skills stay and do the same work. `openspec update` now says so, with the one command to switch early: `openspec config set delivery skills && openspec update`. Details in [#2022](https://github.com/Fission-AI/OpenSpec/issues/2022).
+
+### Patch Changes
+
+- [#2213](https://github.com/Fission-AI/OpenSpec/pull/2213) [`9ca6b77`](https://github.com/Fission-AI/OpenSpec/commit/9ca6b77cd250dcf0e0a5038d3e4b99244ef18053) Thanks [@clay-good](https://github.com/clay-good)! - Switching to skills only (`openspec config set delivery skills`) no longer deletes command files you edited. Only files OpenSpec generated are removed; edited ones are kept and listed.
+
+- [#2213](https://github.com/Fission-AI/OpenSpec/pull/2213) [`9ca6b77`](https://github.com/Fission-AI/OpenSpec/commit/9ca6b77cd250dcf0e0a5038d3e4b99244ef18053) Thanks [@clay-good](https://github.com/clay-good)! - `openspec update` now upgrades a project from any release since 0.12 in one run. It removes old OpenSpec files nobody edited, without needing `--force`, and keeps any you changed. It never touches files outside the project, even through a linked folder.
+
+## 1.16.1
+
+### Patch Changes
+
+- [#2205](https://github.com/Fission-AI/OpenSpec/pull/2205) [`c887ab0`](https://github.com/Fission-AI/OpenSpec/commit/c887ab073e0fd27dbce28e51aff078efe238e457) Thanks [@clay-good](https://github.com/clay-good)! - `validate`, `show`, `list`, `view` and `archive` now read section headings written with a CommonMark closing `#` run (`## Purpose ##`, `## Why ##`, `## What Changes ##`, `## Requirements ##`, `## ADDED Requirements ##`) the same as their unclosed forms.
+
+- [#2206](https://github.com/Fission-AI/OpenSpec/pull/2206) [`a1ae536`](https://github.com/Fission-AI/OpenSpec/commit/a1ae53669d25e7ffc6946f623f18abb7fecd3bce) Thanks [@clay-good](https://github.com/clay-good)! - `openspec version --check` on the standalone binary now offers only a release whose files are attached on GitHub, the same one `openspec install` would install, instead of a version npm has but the installer cannot get yet.
+
+- [#2207](https://github.com/Fission-AI/OpenSpec/pull/2207) [`83053dd`](https://github.com/Fission-AI/OpenSpec/commit/83053dd821f03fbc63374d793aa5dfa185ac5600) Thanks [@clay-good](https://github.com/clay-good)! - `validate` now fails, and `archive` refuses, when a delta spec puts a requirement under an unrecognized `## ... Requirements` section such as `## DEPRECATED Requirements`, instead of passing with a warning and silently dropping that requirement.
+
+- [#2204](https://github.com/Fission-AI/OpenSpec/pull/2204) [`ef170fa`](https://github.com/Fission-AI/OpenSpec/commit/ef170faa2912fc642d59b9e82e7932d4aa9e71c3) Thanks [@clay-good](https://github.com/clay-good)! - `openspec version --check` now checks for a newer version even when telemetry is turned off or it runs in CI; only `OPENSPEC_NO_UPDATE_CHECK` skips it, and the background check in `openspec update` still honors the telemetry opt-out and CI.
+
+## 1.16.0
+
+### Minor Changes
+
+- [#2159](https://github.com/Fission-AI/OpenSpec/pull/2159) [`33c6f93`](https://github.com/Fission-AI/OpenSpec/commit/33c6f93e3deeb6f26f0526f0f8577e30241db40f) Thanks [@clay-good](https://github.com/clay-good)! - **Breaking:** the npm package now needs Node.js 22.12.0 or newer. Node 20 reached end-of-life on April 30, 2026. Only npm installs on Node 20 are affected: the standalone binary, the default install since v1.15.0, doesn't use Node, and nothing else about the CLI changes. If you can't upgrade, install the standalone binary (`curl -fsSL https://raw.githubusercontent.com/Fission-AI/OpenSpec/main/scripts/binary/install.sh | sh`, or `irm https://raw.githubusercontent.com/Fission-AI/OpenSpec/main/scripts/binary/install.ps1 | iex` on Windows). Homebrew (`brew install openspec`) still runs on Node, but installs and manages a current Node.js for you as a dependency.
+
+- [#2079](https://github.com/Fission-AI/OpenSpec/pull/2079) [`dc37609`](https://github.com/Fission-AI/OpenSpec/commit/dc37609827c8c3aba49e49347745f47aaa65cb1b) Thanks [@artemasmith](https://github.com/artemasmith)! - `openspec validate` now warns when a `Scenario:` has no WHEN/GIVEN step or no THEN step, in change deltas and main specs. It is a warning, so plain `validate` and `archive` are unchanged; `--strict` fails on it.
+
+- [#2077](https://github.com/Fission-AI/OpenSpec/pull/2077) [`18a75a5`](https://github.com/Fission-AI/OpenSpec/commit/18a75a5d17c0711586dee1af171033dd632a4f78) Thanks [@micromagicman](https://github.com/micromagicman)! - ### Features
+  
+  - When a command finds no OpenSpec root and you have registered stores, the error now names the store whose id matches your repo's name in its `origin` remote, with the `--store` flag and the `store:` line that select it. OpenSpec only suggests it and never picks a store by name, because repos in different organizations can share a name.
+
+### Patch Changes
+
+- [#2131](https://github.com/Fission-AI/OpenSpec/pull/2131) [`a6cd3bc`](https://github.com/Fission-AI/OpenSpec/commit/a6cd3bc926c6151b89d3e0fbdf3676f8fc416ecb) Thanks [@kevin9327](https://github.com/kevin9327)! - Stop treating a line that starts with triple-backtick inline code (```` ```npm test``` ````) as a code fence opener, which hid every requirement after it.
+
+- [#2160](https://github.com/Fission-AI/OpenSpec/pull/2160) [`d68fc51`](https://github.com/Fission-AI/OpenSpec/commit/d68fc51262a95957e4280756b10c61843ecb900b) Thanks [@clay-good](https://github.com/clay-good)! - Install from openspec.dev: `curl -fsSL https://openspec.dev/cli/install.sh | sh` (Windows: `irm https://openspec.dev/cli/install.ps1 | iex`). Release files are now `.tar.gz` archives (`.zip` on Windows).
+
+- [#2133](https://github.com/Fission-AI/OpenSpec/pull/2133) [`cb1adee`](https://github.com/Fission-AI/OpenSpec/commit/cb1adee51a472f872999afdafb68e0cc348b7935) Thanks [@kevin9327](https://github.com/kevin9327)! - `validate` now reports duplicate or misplaced main-spec requirements written as `###Requirement:` (no space), matching how archive reads them.
+
+- [#2127](https://github.com/Fission-AI/OpenSpec/pull/2127) [`ae7ad75`](https://github.com/Fission-AI/OpenSpec/commit/ae7ad75025b5b84f605e9616692ec97f9fb09f28) Thanks [@clay-good](https://github.com/clay-good)! - ### Bug Fixes
+  
+  - `openspec validate` now exits 1 when `openspec/config.yaml` cannot be read or is not valid YAML, instead of passing while every rule in it is ignored. Other commands still warn and carry on.
+
+- [#2172](https://github.com/Fission-AI/OpenSpec/pull/2172) [`05cc75f`](https://github.com/Fission-AI/OpenSpec/commit/05cc75f265d9233814f83364e390e54d5c2c8a3d) Thanks [@clay-good](https://github.com/clay-good)! - ### Bug Fixes
+  
+  - `openspec completion install zsh` now writes its setup to `$ZDOTDIR/.zshrc` when `ZDOTDIR` is set to an absolute path, which is the file zsh actually reads. A relative or `~`-prefixed `ZDOTDIR` is ignored rather than written relative to the current directory. Before, it created a `~/.zshrc` that zsh never loaded, so completion silently didn't work in XDG-style setups such as Home Manager with `xdg.enable`. `completion uninstall zsh` cleans the same file, and also removes a block an earlier install left in `~/.zshrc`. If you were affected, run `openspec completion install zsh` again: it now adds the block to the right file even when the completion script is already current.
+
+## 1.15.0
+
+### Minor Changes
+
+- [#2137](https://github.com/Fission-AI/OpenSpec/pull/2137) [`31c6d1c`](https://github.com/Fission-AI/OpenSpec/commit/31c6d1c43468754332d1ab16de6dff1e1e92419c) Thanks [@clay-good](https://github.com/clay-good)! - OpenSpec now installs as a single file with no Node.js needed: `curl -fsSL https://raw.githubusercontent.com/Fission-AI/OpenSpec/main/scripts/binary/install.sh | sh` on macOS and Linux, or `irm https://raw.githubusercontent.com/Fission-AI/OpenSpec/main/scripts/binary/install.ps1 | iex` on Windows. Every release now includes binaries for macOS, Linux (glibc and musl) and Windows on x64 and arm64, with `SHA256SUMS`. npm and the other package managers keep working as before.
+
+- [#2109](https://github.com/Fission-AI/OpenSpec/pull/2109) [`c230424`](https://github.com/Fission-AI/OpenSpec/commit/c2304240c5b671d86eb6756743ab921fe20270e1) Thanks [@clay-good](https://github.com/clay-good)! - Add `openspec update --dry-run` (with `--json`) to report the files an update would add, change or delete without writing anything.
+
+### Patch Changes
+
+- [#2044](https://github.com/Fission-AI/OpenSpec/pull/2044) [`f988c52`](https://github.com/Fission-AI/OpenSpec/commit/f988c526edfe9748ced5d18512976974ac10e089) Thanks [@clay-good](https://github.com/clay-good)! - `openspec feedback` now files issues that match the bug form: the body uses the form's headings and spells out the missing repro steps, and the manual-submission link opens the bug form itself with the message, version, and environment prefilled.
+
+- [#2116](https://github.com/Fission-AI/OpenSpec/pull/2116) [`15b3b50`](https://github.com/Fission-AI/OpenSpec/commit/15b3b50f15dc7210b2ae6189b5d76f74fd528b0f) Thanks [@surlymochan](https://github.com/surlymochan)! - Commands run with `--json` start a little faster. `status`, `instructions`, `new change`, `templates`, `validate` and `schema` no longer load the `ora` spinner package when they are run with `--json`, which never shows a spinner. `openspec status --json` now loads 163 modules instead of 186. Output is unchanged.
+
+- [#2120](https://github.com/Fission-AI/OpenSpec/pull/2120) [`832e2cf`](https://github.com/Fission-AI/OpenSpec/commit/832e2cf836b8c8cdefa2f5e500145bd55323ea06) Thanks [@surlymochan](https://github.com/surlymochan)! - ### Bug Fixes
+  
+  - `openspec new change` no longer announces `with schema 'spec-driven'` in its progress line when `openspec/config.yaml` selects a different schema; the progress line now names the same schema the change is created with.
+
+- [#2114](https://github.com/Fission-AI/OpenSpec/pull/2114) [`6b15619`](https://github.com/Fission-AI/OpenSpec/commit/6b15619931472f4b6bf9c91cafd4c76bd72d72b5) Thanks [@surlymochan](https://github.com/surlymochan)! - ### Bug Fixes
+  
+  - `/opsx:verify` now matches a REMOVED requirement's baseline by its exact name. After a sync, a similarly named ADDED requirement that replaced it is no longer read as the removed one, so the removal is not reported as still implemented.
+
+## 1.14.3
+
+### Patch Changes
+
+- [#2101](https://github.com/Fission-AI/OpenSpec/pull/2101) [`87a69a2`](https://github.com/Fission-AI/OpenSpec/commit/87a69a2bf8eb3315a8c042d001520eb7766ab580) Thanks [@clay-good](https://github.com/clay-good)! - ### Bug Fixes
+  
+  - **Symlinked spec files no longer refused** — `list --specs`, `show`, `validate` and `archive` no longer error out when `openspec/specs/<capability>/spec.md` is a symlink inside the project. Symlinked layouts are not officially supported. A link that resolves outside the project is still refused.
+
+- [#2103](https://github.com/Fission-AI/OpenSpec/pull/2103) [`e33245d`](https://github.com/Fission-AI/OpenSpec/commit/e33245d22ba6f994596a1747baf17130fe04515d) Thanks [@surlymochan](https://github.com/surlymochan)! - ### Bug Fixes
+  
+  - Installing OpenSpec no longer pulls in the unpatched `braces` package, so a consumer audit does not report GHSA-vfj7-8cjw-p6xm through this package. A `generates` brace pattern that nests deeply, or expands to more than 1024 paths, is now rejected with a clear message instead of crashing `openspec status` with a stack overflow or an out-of-memory error.
+
+- [#2104](https://github.com/Fission-AI/OpenSpec/pull/2104) [`276d015`](https://github.com/Fission-AI/OpenSpec/commit/276d015090965791d8be3d02daf6bfd71de884c3) Thanks [@CRYPTONIKAV](https://github.com/CRYPTONIKAV)! - Keep glob artifact paths inside the change directory in the propose, ff-change and continue-change workflows
+
+- [#2108](https://github.com/Fission-AI/OpenSpec/pull/2108) [`5251f2e`](https://github.com/Fission-AI/OpenSpec/commit/5251f2ef5e9e83eac68dd6950091928c4324b127) Thanks [@clay-good](https://github.com/clay-good)! - Stop `openspec validate --all` hanging on a zero-width TTY. Some hosts hand the
+  process a terminal that reports `columns === 0` — a pty inherited from a
+  pre-commit runner such as lefthook, or `script -qec`. ora computes how many
+  lines to erase as `ceil(width / columns)`, so zero columns makes that count
+  `Infinity` and the clear loop never ends: the command burned a core and wrote
+  hundreds of megabytes of cursor escapes without finishing. The spinner is now
+  skipped when nothing can be drawn, and validate falls back to its plain output.
+  `OPEN_SPEC_INTERACTIVE=0` and `CI` now disable the spinner too, the same way
+  `--no-interactive` already did.
+
+- [#2110](https://github.com/Fission-AI/OpenSpec/pull/2110) [`c9a8ade`](https://github.com/Fission-AI/OpenSpec/commit/c9a8adef5021e9793ed9e104f65834fce0fb16cb) Thanks [@clay-good](https://github.com/clay-good)! - Preview the built docs site with a first-party static server instead of `serve`.
+  `pnpm start` in `website/` now runs `scripts/preview.mjs`, a dependency-free
+  server that resolves routes in a Next static export (it does not apply
+  `out/_redirects`). This
+  drops the `serve` dev dependency whose transitive tree kept publishing
+  advisories (brace-expansion x3, fast-uri, compression) that had to be pinned by
+  hand even though none of that code ever reached the published site.
+
+## 1.14.2
+
+### Patch Changes
+
+- [#2052](https://github.com/Fission-AI/OpenSpec/pull/2052) [`90c95c2`](https://github.com/Fission-AI/OpenSpec/commit/90c95c2a235e0d4088006a879c19cd1febff2a9e) Thanks [@drakeo338](https://github.com/drakeo338)! - ### Bug Fixes
+  
+  - **Archive no longer refuses a symlinked `openspec/`, `openspec/changes` or `openspec/specs`** — `openspec archive` no longer errors out when one of these is a project-owned symlink to another directory. Symlinked layouts are not officially supported. An `archive/` directory that resolves outside the changes directory is still refused.
+
+- [#2061](https://github.com/Fission-AI/OpenSpec/pull/2061) [`7acf282`](https://github.com/Fission-AI/OpenSpec/commit/7acf282050c0b2a27bd18f30c48fbcc0986bfc45) Thanks [@clay-good](https://github.com/clay-good)! - ### Bug Fixes
+  
+  - **Guard against deeply nested brace patterns** — An artifact `generates` or `apply.tracks` pattern that nests braces or parentheses more than 16 levels deep is now rejected with a clear error before glob matching, so a schema cannot overflow the stack through the unpatched `braces` advisory GHSA-vfj7-8cjw-p6xm.
+
+- [#2086](https://github.com/Fission-AI/OpenSpec/pull/2086) [`9cb5ba8`](https://github.com/Fission-AI/OpenSpec/commit/9cb5ba8cec4bc47227dcac4974a74b4adf1819f6) Thanks [@clay-good](https://github.com/clay-good)! - ### Bug Fixes
+  
+  - **Explore no longer offers to write default-schema files under a custom schema** — The explore workflow's "where to capture" table and example offers now say they describe the default spec-driven schema. With another schema, the agent captures each insight in an artifact that schema defines, names it in the offer, and never creates a file such as `design.md` that the schema does not have.
+
+- [#2064](https://github.com/Fission-AI/OpenSpec/pull/2064) [`76d49a1`](https://github.com/Fission-AI/OpenSpec/commit/76d49a1d8176ad2bdb3696e29c4ffe222402f2da) Thanks [@ryandemelo](https://github.com/ryandemelo)! - Shell Tab completion is faster. `openspec __complete`, which the completion scripts run on every Tab press, now loads 48 modules instead of 344 when completing changes or specs, and no longer records usage, so a press never waits on the telemetry request and can't use up the first-run telemetry notice where nobody sees it. Completion output is unchanged.
+
+- [#2083](https://github.com/Fission-AI/OpenSpec/pull/2083) [`3fea2a9`](https://github.com/Fission-AI/OpenSpec/commit/3fea2a96b2e04e01097f4617573734c47a57589b) Thanks [@clay-good](https://github.com/clay-good)! - The update workflow now states the glob new-file exception at both places that state the scope rule (step 2 and the guardrails), not only where the rule is restated. It said to edit only the concrete files in `existingOutputPaths`, while the file step 4 creates to fill a gap under a partly written glob artifact is by definition not in that list, so an agent applying the blanket rule refused the operation the flow exists to perform.
+
+- [#2083](https://github.com/Fission-AI/OpenSpec/pull/2083) [`3fea2a9`](https://github.com/Fission-AI/OpenSpec/commit/3fea2a96b2e04e01097f4617573734c47a57589b) Thanks [@clay-good](https://github.com/clay-good)! - The verify workflow now reads a REMOVED requirement's baseline from the main spec before searching the codebase for it. A REMOVED delta block carries only the requirement name plus its Reason and Migration notes, so the search started from the heading alone - and because finding nothing is the passing result for a removal, an implementation written in different vocabulary read as a clean removal. When the baseline cannot be recovered from the main spec or that file's history - including a baseline that only restates its own title - Spec Coverage is now reported as not verified for that entry and the search is skipped, instead of passing.
+
+- [#2054](https://github.com/Fission-AI/OpenSpec/pull/2054) [`1bce87f`](https://github.com/Fission-AI/OpenSpec/commit/1bce87f858c2591b2cb58108597ae6f0a9bb5d7c) Thanks [@runsonmypc](https://github.com/runsonmypc)! - `openspec validate` and `openspec archive` now warn when a delta spec holds text archive does not carry into the main spec: a `## ` section other than Purpose and the four delta sections, text above the first `## ` header, or prose before the first requirement in ADDED or MODIFIED. That text was dropped without notice before. Like other validation warnings, these fail `openspec validate --strict`. What archive carries is unchanged.
+
+- [#2063](https://github.com/Fission-AI/OpenSpec/pull/2063) [`e0a2f00`](https://github.com/Fission-AI/OpenSpec/commit/e0a2f00f95731af7cf22a30c2c4a8b7ff910b509) Thanks [@gkinter](https://github.com/gkinter)! - Keys in a change's `.openspec.yaml` that start with a lowercase `x-` (for example `x-goal: G-12` or `x-jiraKey`) are now treated as your own extension metadata: OpenSpec no longer reports them as unknown, so `openspec validate --strict` passes on a change that carries them. Any other unrecognized key, including `X-Tracker` or a bare `x-`, is still reported.
+
+## 1.14.1
+
+### Patch Changes
+
+- [#2047](https://github.com/Fission-AI/OpenSpec/pull/2047) [`7358306`](https://github.com/Fission-AI/OpenSpec/commit/73583067dd6d5e774a2567741e37b2ccc3334395) Thanks [@clay-good](https://github.com/clay-good)! - ### Bug Fixes
+  
+  - **Apply no longer calls a change ready to archive too early** — When every tracked task is checked, `openspec instructions apply` now says the tracked tasks are complete and asks you to review or verify the change before archiving. The task guidance keeps steps that can only happen after archive in an optional `## Workflow follow-up` section of plain bullets, so they no longer block task completion.
+  - **Accurate archive cleanup errors** — When a change is archived but cleaning up a capability retirement fails, the error now says the change was archived and cleanup did not complete, instead of claiming every backup was kept. `--json` reports the new code `archive_retirement_cleanup_failed` instead of the generic `archive_error`.
+
+- [#2025](https://github.com/Fission-AI/OpenSpec/pull/2025) [`bfa670e`](https://github.com/Fission-AI/OpenSpec/commit/bfa670eda91c6cd998d42248ceab2b565db932ff) Thanks [@TabishB](https://github.com/TabishB)! - The CLI starts faster: each command now loads its implementation only when it runs. `openspec --version` and `--help` load 24 modules instead of 485, and commands such as `config list`, `store list` and `doctor` load only what they use, which matters most where Node loads modules slowly, such as Windows. Output, help text, shell completions, exit codes and telemetry are unchanged.
+
+- [#2020](https://github.com/Fission-AI/OpenSpec/pull/2020) [`760584b`](https://github.com/Fission-AI/OpenSpec/commit/760584ba9a6e2aa5906edf082ecd465a53cf6618) Thanks [@clay-good](https://github.com/clay-good)! - A requirement description over 500 characters is now a warning instead of an informational hint, so `openspec validate --strict` fails on it and CI can enforce the limit. The check also covers ADDED requirements in a change, so `openspec validate <change> --strict` catches a new overlong requirement before archive. Normal validation and archive are unchanged: they still pass when this is the only finding. The specs instruction now explains how to split an existing long requirement without losing its scenarios.
+
+- [#2037](https://github.com/Fission-AI/OpenSpec/pull/2037) [`852a073`](https://github.com/Fission-AI/OpenSpec/commit/852a0738832645f0549aa035f836ae09bea71ee2) Thanks [@vyhuholl](https://github.com/vyhuholl)! - The specs instruction now tells the agent to write each capability's spec file as soon as it has drafted it, announcing each one first, instead of planning all of them before writing any. A change with many capabilities no longer sits silent until every file is planned, and an interrupted run keeps the files it already wrote. Because `specs` reads `done` once any spec file exists, `/opsx:continue` now checks for capabilities in the proposal that still have no spec file and writes those before moving on.
+
+- [#2028](https://github.com/Fission-AI/OpenSpec/pull/2028) [`43d23cc`](https://github.com/Fission-AI/OpenSpec/commit/43d23ccb96495d1a2ac910ae74b44020f4f5c188) Thanks [@drakeo338](https://github.com/drakeo338)! - The verify workflow now finds a change's spec and design artifacts by their output path (`specs/` and `design.md`) instead of the hardcoded artifact ids `specs` and `design`, so it works with custom schemas whose artifacts use other ids.
+
+- [#2031](https://github.com/Fission-AI/OpenSpec/pull/2031) [`2500d6d`](https://github.com/Fission-AI/OpenSpec/commit/2500d6da971336167548b53731a35b2127df35ac) Thanks [@TabishB](https://github.com/TabishB)! - `openspec view` no longer lists or counts archived changes. In projects with many archived changes, the list pushed active work off the screen. The dashboard shows current work again, and `openspec list --archived` still shows archived changes on request.
+
+## 1.14.0
+
+### Minor Changes
+
+- [#883](https://github.com/Fission-AI/OpenSpec/pull/883) [`c879d13`](https://github.com/Fission-AI/OpenSpec/commit/c879d13d5f5d045c532a08523316d2d74f2db99a) Thanks [@Code-Studio-Team](https://github.com/Code-Studio-Team)! - Add Code Studio as an `init` and `update` target, with project skills and `.prompt.md` commands under `.codestudio/`.
+
+- [#1672](https://github.com/Fission-AI/OpenSpec/pull/1672) [`297092c`](https://github.com/Fission-AI/OpenSpec/commit/297092cb25d9831a408d2ce9bfd55daec1431b74) Thanks [@DarkskyX15](https://github.com/DarkskyX15)! - - **DeepSeek Harness** — `openspec init --tools dsh` (command-line id `dsh`) installs the OpenSpec workflow skills into `.dsh/skills/` for DeepSeek Harness. It is skills-only (no command adapter or command files): dsh discovers the generated `SKILL.md` files as its highest-priority project root and surfaces them through its skill catalog, `skill` tool, and `/openspec-*` user invocations.
+
+- [#1961](https://github.com/Fission-AI/OpenSpec/pull/1961) [`3c3e6e3`](https://github.com/Fission-AI/OpenSpec/commit/3c3e6e3d423625ffe554ff050c09bb530f17dc5e) Thanks [@fresh-fx59](https://github.com/fresh-fx59)! - Add GigaCode as a supported `--tools` target, with skills in `.gigacode/skills/openspec-*/SKILL.md` and Markdown commands in `.gigacode/commands/opsx-<id>.md`.
+
+- [#1211](https://github.com/Fission-AI/OpenSpec/pull/1211) [`3de7c72`](https://github.com/Fission-AI/OpenSpec/commit/3de7c72c267c40ff89809d2ae08b7bf6ac6faf8c) Thanks [@hu-qi](https://github.com/hu-qi)! - Add AtomCode support through `openspec init --tools atomcode`, with project skills in `.atomcode/skills/` and `/opsx-<id>` commands in `.atomcode/commands/`. Generated commands declare `args: optional` and receive `$ARGUMENTS` when the workflow reads invocation input, and `args: none` when it does not, so AtomCode runs them straight from the slash menu. Follows the selected workflow profile and delivery mode.
+
+- [#1082](https://github.com/Fission-AI/OpenSpec/pull/1082) [`a7f08b8`](https://github.com/Fission-AI/OpenSpec/commit/a7f08b8a462db5eeddae4e0b03f427987e3806a2) Thanks [@Storm-Chaser](https://github.com/Storm-Chaser)! - ### New Features
+  
+  - **GSD support**: Install OpenSpec workflows as project skills with `openspec init --tools gsd`.
+
+- [#420](https://github.com/Fission-AI/OpenSpec/pull/420) [`070de01`](https://github.com/Fission-AI/OpenSpec/commit/070de01dfac4ea343747fbd37b9bb9e77acdf7d0) Thanks [@jeanduplessis](https://github.com/jeanduplessis)! - ### New Features
+  
+  - **Amp support**: select `amp` during init to install OpenSpec workflows as project skills under `.agents/skills/`.
+
+- [#2001](https://github.com/Fission-AI/OpenSpec/pull/2001) [`56528ea`](https://github.com/Fission-AI/OpenSpec/commit/56528ea454a926159d05eb7c9ec1b687d7544b56) Thanks [@clay-good](https://github.com/clay-good)! - ### New Features
+  
+  - **Version reports** — Run `openspec version` to inspect the installed version and install type, or add `--check` and `--json` for structured update information that tools can consume.
+
+- [#1352](https://github.com/Fission-AI/OpenSpec/pull/1352) [`d1642cb`](https://github.com/Fission-AI/OpenSpec/commit/d1642cb58cb4ce2cda0a140cf2322aded53f4e46) Thanks [@redknox](https://github.com/redknox)! - Add EasyCode support to init and update, with project-local skills and TOML commands invoked as `/opsx:<id>`.
+
+- [#399](https://github.com/Fission-AI/OpenSpec/pull/399) [`ded99e2`](https://github.com/Fission-AI/OpenSpec/commit/ded99e27de71c32647ae7fc2f51112219420b5d5) Thanks [@ZEDce](https://github.com/ZEDce)! - Add `openspec list --archived` and `--all` to browse archived changes, including JSON output and sorting. Show archived changes separately in the `openspec view` dashboard.
+
+- [#848](https://github.com/Fission-AI/OpenSpec/pull/848) [`5a360c2`](https://github.com/Fission-AI/OpenSpec/commit/5a360c2088ad3094a092c34993eab97b43c25124) Thanks [@Columpio](https://github.com/Columpio)! - ### New Features
+  
+  - **Veai support**: select `veai` during init to install OpenSpec workflows as project skills under `.veai/skills/`.
+
+- [#1439](https://github.com/Fission-AI/OpenSpec/pull/1439) [`f197804`](https://github.com/Fission-AI/OpenSpec/commit/f197804a38057eee2272952b74d89884a9d3b7a4) Thanks [@jmuchovej](https://github.com/jmuchovej)! - Expose OpenSpec as a reusable Nix overlay through `overlays.default`.
+
+- [#1349](https://github.com/Fission-AI/OpenSpec/pull/1349) [`e232080`](https://github.com/Fission-AI/OpenSpec/commit/e232080d0943bd535388bdc2304b3301f1496226) Thanks [@0x6d6e647a](https://github.com/0x6d6e647a)! - Add Grok Build as a skills-only tool. Run `openspec init --tools grok` to install skills in `.grok/skills`, then invoke them with `/openspec-propose` and other skill names. Existing Grok installations are refreshed by `openspec update`.
+
+- [#1738](https://github.com/Fission-AI/OpenSpec/pull/1738) [`781c7f9`](https://github.com/Fission-AI/OpenSpec/commit/781c7f9447b4eeb6fdc69fa745ff46f6168f3edf) Thanks [@clay-good](https://github.com/clay-good)! - Add Warp support through project-local skills. Select `warp` during init to install OpenSpec workflows in `.warp/skills`, invoke them with `/openspec-*`, and refresh them with `openspec update`. Skills remain available in every delivery mode.
+
+- [#807](https://github.com/Fission-AI/OpenSpec/pull/807) [`c21d897`](https://github.com/Fission-AI/OpenSpec/commit/c21d897261b5daf0c61c49ccd0862288d4664db4) Thanks [@Million-mo](https://github.com/Million-mo)! - ### New Features
+  
+  - **Dashboard workflow status**: `openspec view` now shows each active change's schema and which artifacts are done, ready, blocked, or skipped. Task progress remains visible if a workflow cannot be loaded. Thanks to @Million-mo for the original contribution in [#807](https://github.com/Fission-AI/OpenSpec/issues/807).
+
+### Patch Changes
+
+- [#1977](https://github.com/Fission-AI/OpenSpec/pull/1977) [`7728194`](https://github.com/Fission-AI/OpenSpec/commit/772819417a2aa8a90cd50743139f402261628d21) Thanks [@clay-good](https://github.com/clay-good)! - The `openspec-archive-change` skill no longer tells the agent to run the `openspec-sync-specs` skill when that skill is not installed. It merges the delta specs into the main specs itself instead, as the `/opsx:archive` command already did ([#1975](https://github.com/Fission-AI/OpenSpec/issues/1975)).
+
+- [#1722](https://github.com/Fission-AI/OpenSpec/pull/1722) [`817cdb6`](https://github.com/Fission-AI/OpenSpec/commit/817cdb64be744d4ee65d1a9922b23edc0c4699b8) Thanks [@caseyg](https://github.com/caseyg)! - ### Bug Fixes
+  
+  - IBM Bob now appears by its full product name in the tool picker and success messages. Existing `bob` selections, configuration, skills, and slash-command paths continue to work unchanged.
+
+- [#1999](https://github.com/Fission-AI/OpenSpec/pull/1999) [`bda8556`](https://github.com/Fission-AI/OpenSpec/commit/bda85565ef974d07c1c202c0ac4b2613241dd184) Thanks [@clay-good](https://github.com/clay-good)! - Guide users through an AI-assisted migration from legacy `project.md` to `config.yaml`.
+
+- [#1997](https://github.com/Fission-AI/OpenSpec/pull/1997) [`e70dcc7`](https://github.com/Fission-AI/OpenSpec/commit/e70dcc7c82a3b100145795d32ea9930dca7b4073) Thanks [@clay-good](https://github.com/clay-good)! - Guide proposal authors toward durable, behavior-based capability names.
+
+- [#2018](https://github.com/Fission-AI/OpenSpec/pull/2018) [`81c2f9f`](https://github.com/Fission-AI/OpenSpec/commit/81c2f9fce30d103bd22377042af1d428453b0bbc) Thanks [@clay-good](https://github.com/clay-good)! - ### Bug Fixes
+  
+  - **Apply edits the right task** — `openspec instructions apply --json` now gives each task its `sourcePath` and `line`. The apply workflow checks the checkbox at that location before marking the task done and rechecks progress afterward, so agents update the exact task, even when tasks span several files.
+  - **Archive stops on a failed spec sync** — When the spec sync inside `/opsx:archive` reports a blocking condition, such as a capability retirement it could not complete, the archive now stops and leaves the change in place instead of archiving it with the main specs unchanged. The same applies to bulk archive.
+  - **Aligned `openspec view` progress bars** — Active change names up to 48 characters now line up their progress bars instead of pushing each bar out of line.
+
+- [#1969](https://github.com/Fission-AI/OpenSpec/pull/1969) [`9557b43`](https://github.com/Fission-AI/OpenSpec/commit/9557b43aaff05af8bd9862c4755f7ac7b7f43cf1) Thanks [@flcrom](https://github.com/flcrom)! - ### Bug Fixes
+  
+  - Let store-only repositories run `openspec init` at the repo root to install integrations without changing the external-store config or creating local planning directories.
+
+- [#2004](https://github.com/Fission-AI/OpenSpec/pull/2004) [`d4e1c77`](https://github.com/Fission-AI/OpenSpec/commit/d4e1c77ebae0bd96a7c649fa35edef997989450a) Thanks [@clay-good](https://github.com/clay-good)! - Warn that files listed for legacy cleanup are deleted entirely and ask users to back up custom content first. The `openspec/AGENTS.md` check detects the file by existence alone.
+
+- [#1995](https://github.com/Fission-AI/OpenSpec/pull/1995) [`baad449`](https://github.com/Fission-AI/OpenSpec/commit/baad4494b48f1497ec2f73a457210c5567176942) Thanks [@clay-good](https://github.com/clay-good)! - Guide agents to keep project documentation and codebase facts out of `config.yaml` context.
+
+- [#1978](https://github.com/Fission-AI/OpenSpec/pull/1978) [`1872982`](https://github.com/Fission-AI/OpenSpec/commit/187298289dc5a7a63df87425151981586cbe5d7e) Thanks [@clay-good](https://github.com/clay-good)! - The specs instruction now tells agents the 500-character requirement length that `openspec validate` flags as an informational hint, and how to stay under it when writing new requirements without splitting existing ones. The validator's too-long message now explains how to split a requirement too.
+
+- [#1972](https://github.com/Fission-AI/OpenSpec/pull/1972) [`d28fb49`](https://github.com/Fission-AI/OpenSpec/commit/d28fb49c1ca901fe19fa443a56ede37ff8b8c61a) Thanks [@ryandemelo](https://github.com/ryandemelo)! - `show --json` now includes each requirement's and scenario's `name`, matching the header names archive uses, so JSON readers can cite a requirement without parsing the markdown again ([#1971](https://github.com/Fission-AI/OpenSpec/issues/1971)).
+
+- [#2014](https://github.com/Fission-AI/OpenSpec/pull/2014) [`cf2859a`](https://github.com/Fission-AI/OpenSpec/commit/cf2859a52089dd6dd37f9b3388db90c2ca3f06e7) Thanks [@clay-good](https://github.com/clay-good)! - Fix `status --json` for store-backed changes: `actionContext.allowedEditRoots` now lists the project on the current path that declares the store alongside the store, so apply no longer stops on a store-only edit scope. When no project on the current path declares the store, the constraint tells the agent to ask which repository to edit instead of naming the store.
+
+- [#1984](https://github.com/Fission-AI/OpenSpec/pull/1984) [`42671df`](https://github.com/Fission-AI/OpenSpec/commit/42671df890fab730058fee108a2090e7c1e491b9) Thanks [@Yi-111-a](https://github.com/Yi-111-a)! - Name the offending index when a `rules:` list is not an array of strings
+  
+  A rule item containing an unquoted `": "` is valid-looking YAML but parses as a
+  mapping, so the artifact's whole rule set is dropped with only a stderr warning
+  naming the artifact. The warning now also names the index and the shape YAML
+  produced there, plus the quoting fix, so the bad item can be found without
+  bisecting the list by hand.
+
+- [#1925](https://github.com/Fission-AI/OpenSpec/pull/1925) [`88692b3`](https://github.com/Fission-AI/OpenSpec/commit/88692b3bb42262d30172819936847ed10f42a98f) Thanks [@kevin9327](https://github.com/kevin9327)! - ### Bug Fixes
+  
+  - **Change metadata** — Warn when `.openspec.yaml` contains unrecognized keys such as `skip_design`. Those keys were stripped with no signal, so `status` still demanded the design artifact and `validate --strict` exited 0. `status`, `validate`, and `archive` now name the ignored keys; `validate --strict` fails.
+
+- [#2016](https://github.com/Fission-AI/OpenSpec/pull/2016) [`cd4f9e4`](https://github.com/Fission-AI/OpenSpec/commit/cd4f9e4a5f99e7b48f2c452ef0fa3769db4dde4a) Thanks [@huiq777](https://github.com/huiq777)! - Make `openspec completion uninstall zsh` hand `.zshrc` back exactly as `completion install zsh` found it. Uninstall stripped every blank line at the top of the file, so a `.zshrc` that started with blank lines lost them after an install/uninstall round trip, even when the OpenSpec block had been moved further down. Uninstall now drops only the separator line install added, and only when the block sits at the top of the file, matching the bash installer.
+
+## 1.13.2
+
+### Patch Changes
+
+- [#1940](https://github.com/Fission-AI/OpenSpec/pull/1940) [`0b5ce44`](https://github.com/Fission-AI/OpenSpec/commit/0b5ce44b55e0d793a312290ba5a41170a78e47c6) Thanks [@clay-good](https://github.com/clay-good)! - Keep fast-forward clarification guidance and onboarding task approval consistent across generated skills and commands. Fast-forward now asks only when context is critically unclear, while onboarding asks users to approve the task breakdown before saving it and separately asks whether to begin implementation.
+
+- [#1926](https://github.com/Fission-AI/OpenSpec/pull/1926) [`f2812f6`](https://github.com/Fission-AI/OpenSpec/commit/f2812f6d185f47cb577055f2fe243f12000d6cd2) Thanks [@kevin9327](https://github.com/kevin9327)! - ### Bug Fixes
+  
+  - **Archive** — When Windows `EPERM` blocks renaming a change directory that still has children, copy from the original source instead of requiring a staging rename that fails the same way. That lets archive finish instead of rolling back the spec write and leaving an empty capability directory git cannot see. A staging failure that is not `EPERM`/`EXDEV` still leaves the source untouched.
+  
+    The source of that unstaged copy is still the live change directory, which the archive claim does not cover, so cleanup removes only the entries it copied and verified rather than whatever is present when it runs. A file written in that window is left alone and the complete destination is retained for recovery, instead of being deleted without ever reaching the archive.
+  
+    An edit to a file that was already verified is covered too. Cleanup claims each entry with an atomic rename before reading it, then compares what it claimed against the copy. A rewrite that lands first is caught by that comparison and the file is put back; one that lands after creates a new file at the original path, which is never deleted. Either way the newer bytes stay on disk and archive reports the move as incomplete rather than succeeding with the older copy.
+  
+    Rollback of a newly created spec now also prunes the capability directory it created — and only that one. An empty capability directory that was already there is left in place with its own permissions.
+
+- [#1795](https://github.com/Fission-AI/OpenSpec/pull/1795) [`fb1b876`](https://github.com/Fission-AI/OpenSpec/commit/fb1b87613b7cdbe8d74e8147833904f46f0468c6) Thanks [@runsonmypc](https://github.com/runsonmypc)! - Archive workflows now use schema-aware task progress from `openspec list --json`, so custom task files and globs still trigger incomplete-task warnings.
+
+- [#1885](https://github.com/Fission-AI/OpenSpec/pull/1885) [`fd56e12`](https://github.com/Fission-AI/OpenSpec/commit/fd56e12c9e7fdbbfdc2dcd0a5ef3fab04840909d) Thanks [@philo-x](https://github.com/philo-x)! - Fix artifact output resolution to recognize brace expansion and extglob patterns while preserving literal output filenames and confining brace-expanded paths to the change directory.
+
+- [#1964](https://github.com/Fission-AI/OpenSpec/pull/1964) [`7ac58dc`](https://github.com/Fission-AI/OpenSpec/commit/7ac58dc7905a4eeaaad7eff2b2b64cf971fd6ec7) Thanks [@clay-good](https://github.com/clay-good)! - Continue commands now open with an instruction to follow the active OpenSpec workflow directly, so local models no longer try to call a tool named after it ([#1944](https://github.com/Fission-AI/OpenSpec/issues/1944)).
+
+- [#1964](https://github.com/Fission-AI/OpenSpec/pull/1964) [`7ac58dc`](https://github.com/Fission-AI/OpenSpec/commit/7ac58dc7905a4eeaaad7eff2b2b64cf971fd6ec7) Thanks [@clay-good](https://github.com/clay-good)! - Generate Kilo Code commands in `.kilo/command/`, the directory Kilo Code reads, instead of `.kilocode/workflows/` ([#1938](https://github.com/Fission-AI/OpenSpec/issues/1938)). `openspec init` and legacy cleanup remove the workflow files OpenSpec generated there, matched by their known file names (including copies you edited), and leave files with other names in place.
+
+- [#1958](https://github.com/Fission-AI/OpenSpec/pull/1958) [`1d35e90`](https://github.com/Fission-AI/OpenSpec/commit/1d35e908804dbb3c4a1851516759c5de190aa4d5) Thanks [@clay-good](https://github.com/clay-good)! - Preserve a file's existing line endings when rewriting it, so Windows users no longer get whole-file diffs. Applying a delta to a CRLF spec (the default on a Windows checkout with `core.autocrlf=true`) rewrote the file to LF, turning a one-requirement change into a diff that touched every line. `openspec archive` now writes the spec back with the convention it already used; a spec that does not exist yet is still written with LF.
+  
+  The same fix covers marker-managed files: installing or updating shell completions in a CRLF `.bashrc` or `.zshrc` no longer leaves the file with mixed endings, which `bash` reports as `$'\r': command not found`.
+  
+  Removing a managed block is fixed the same way: the blank-line collapse in `removeMarkerBlock` rebuilt its separator as a bare LF, so cleaning up legacy artifacts left a lone LF inside an otherwise-CRLF `CLAUDE.md` or rc file. Both write paths now read the file the same way, by dominant ending, so one stray CRLF in an otherwise-LF file no longer pulls the whole rewrite to CRLF.
+  
+  `scripts/pack-version-check.mjs` now spawns `npm` through `cross-spawn`, so the release guard can run on Windows, where `npm` is `npm.cmd` and cannot be resolved by `execFile`.
+
+- [#1912](https://github.com/Fission-AI/OpenSpec/pull/1912) [`8826c0c`](https://github.com/Fission-AI/OpenSpec/commit/8826c0c4a17d3511947b7c5e0934257f153f0ed2) Thanks [@Tyagiquamar](https://github.com/Tyagiquamar)! - Fix `validate --strict` reporting `PURPOSE_IS_PLACEHOLDER` for a Purpose that opens with the ordinary word "Todo" followed by prose, as in Spanish ("Todo el…") and Portuguese ("Todo o…") specs ([#1897](https://github.com/Fission-AI/OpenSpec/issues/1897)).
+  
+  - Case now separates the marker from the word. `TBD`/`TODO` in capitals is still a placeholder marker whatever follows it, so `TODO write this later` is still reported.
+  - In any other case it counts as a marker only when followed by the end of the Purpose, a line break, or marker punctuation (`todo -`, `tbd.`), so an authored Spanish or Portuguese sentence is not reported.
+
+- [#1744](https://github.com/Fission-AI/OpenSpec/pull/1744) [`5b55263`](https://github.com/Fission-AI/OpenSpec/commit/5b5526377506c2f0179674a869c1ac64ca9ab72d) Thanks [@javigomez](https://github.com/javigomez)! - Clarify the Codex setup hint for CLI, IDE, and desktop app users.
+
+- [#1809](https://github.com/Fission-AI/OpenSpec/pull/1809) [`a5ceea3`](https://github.com/Fission-AI/OpenSpec/commit/a5ceea32cf110b6d8bbfea0bf1c65fe55abb133b) Thanks [@ryandemelo](https://github.com/ryandemelo)! - Say what a `MODIFIED` block adds when the scenario-loss guard fires ([#1809](https://github.com/Fission-AI/OpenSpec/pull/1809)). `openspec validate` and `openspec archive` already named the scenarios a block omits. They now also print how many scenarios each side has and which ones the block introduces, capped at three names, so a rename and a truncation read differently without opening either file. The guard catches exactly what it did before, and no exit code changes.
+
+- [#1731](https://github.com/Fission-AI/OpenSpec/pull/1731) [`d6bdef6`](https://github.com/Fission-AI/OpenSpec/commit/d6bdef6577a077614382ef47b64100852182d6a6) Thanks [@runsonmypc](https://github.com/runsonmypc)! - Stop workflows from displaying schema names that `openspec list --json` does not return. Update and continue no longer fabricate a `spec-driven` picker label, while bulk archive and explore describe only the change fields the list command actually provides.
+
+- [#1955](https://github.com/Fission-AI/OpenSpec/pull/1955) [`ed5d386`](https://github.com/Fission-AI/OpenSpec/commit/ed5d386a559c0215af1182d479d7f99b309fdcd2) Thanks [@clay-good](https://github.com/clay-good)! - Task guidance now requires each task group to land its own tests and documentation updates instead of deferring them to a trailing group. The onboarding walkthrough teaches the same rule, and the published schema reference no longer quotes stale instruction text.
+
+- [#1939](https://github.com/Fission-AI/OpenSpec/pull/1939) [`a64303f`](https://github.com/Fission-AI/OpenSpec/commit/a64303fe1e24f08dbf44f78032fadbeac3a6f7fa) Thanks [@clay-good](https://github.com/clay-good)! - Return a nonzero exit status when `openspec update --force` cannot replace a legacy-only Codex installation.
+
+- [#1733](https://github.com/Fission-AI/OpenSpec/pull/1733) [`72fbe4c`](https://github.com/Fission-AI/OpenSpec/commit/72fbe4c904707396151921a20b506d081a9dc024) Thanks [@runsonmypc](https://github.com/runsonmypc)! - Let `/opsx:update` fill a missing file under an already-satisfied glob artifact. A glob artifact is complete once one file matches it, and `/opsx:continue` only picks up `ready` artifacts, so the previous "point the user to `/opsx:continue`" handoff was unreachable and the missing file could never be created through the documented flow.
+
+- [#1962](https://github.com/Fission-AI/OpenSpec/pull/1962) [`3364146`](https://github.com/Fission-AI/OpenSpec/commit/336414665f3f987ae424177ab1b6891a4304baeb) Thanks [@ryandemelo](https://github.com/ryandemelo)! - Stop `/opsx:verify` from reporting a correctly removed requirement as missing. Verify now reads which delta section each requirement sits under: ADDED and MODIFIED requirements are checked for an implementation as before, a REMOVED requirement passes once its behavior is gone and is flagged only while it is still present, and the old name of a RENAMED requirement is no longer reported as missing.
+
+- [#1732](https://github.com/Fission-AI/OpenSpec/pull/1732) [`072de6b`](https://github.com/Fission-AI/OpenSpec/commit/072de6bc39b1c47b9aacf4d484be16345ca4f38e) Thanks [@runsonmypc](https://github.com/runsonmypc)! - Stop `/opsx:verify` from reporting skipped checks as passing. Task completion now uses the schema-aware `tasks` and `progress` fields returned by apply instructions, while absent spec or design inputs are mapped to every check they prevent. Apply instructions aggregate every file matched by the configured task path or glob, regardless of the tracked artifact ID. Verification stays advisory and does not require optional or intentionally omitted artifacts. The scorecard identifies each skipped check, and the final assessment does not claim archive readiness when any check did not run.
+
+- [#1769](https://github.com/Fission-AI/OpenSpec/pull/1769) [`d3d7707`](https://github.com/Fission-AI/OpenSpec/commit/d3d770736fc01bb246b4f12a7cef7e3572ec1fb6) Thanks [@kikeprzn](https://github.com/kikeprzn)! - Fix `openspec archive` leaving `.openspec-archive.lock` behind on Windows. Node can report `dev: 0n` from a path stat while the open file handle reports the real volume id, so the claim-ownership check never matched and the stale lock blocked every later archive. The check now treats an absent device id as unavailable while still requiring the inode and the claim's contents to match before unlinking.
+
 ## 1.13.1
 
 ### Patch Changes

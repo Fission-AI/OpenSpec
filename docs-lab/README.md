@@ -27,7 +27,7 @@ it or cut it.
 ## Structure rules
 
 **Folders are the areas.** Every page lives in its area's folder (`start/`,
-`guides/`, `customize/`, `multi-repo/`, `reference/`, `help/`); the root holds only this
+`guides/`, `customize/`, `multi-repo/`, `reference/`, `community/`, `help/`); the root holds only this
 README, `message-map.md`, and `sources.md`. Most folders publish as one
 sidebar group; `guides/` publishes as the Guides group, holding three collapsible
 subgroups (Understanding OpenSpec, Using OpenSpec, Adopting OpenSpec), all expanded
@@ -96,7 +96,7 @@ the page or rewriting the goal in both places, never letting them drift.
 | [Overview](start/overview.md) | _TODO: emptied 2026-08-21 for a from-scratch rewrite and pulled from the site (`/docs` redirects to Installation meanwhile); the old goal line was dropped as too weak a pitch. Brief in Notes.md._ |
 | [Installation](start/installation.md) | Install the `openspec` CLI on your machine, update it, and uninstall it. |
 | [Set up your project](start/setup.md) | Add OpenSpec to a project: run init, see what it wrote, and adjust it. |
-| [Quickstart](start/quickstart.md) | Your first change on your existing repo, from idea to archived. |
+| [Quickstart](start/quickstart.md) | Your first change in a new or existing project, from idea to archived. |
 
 ### Guides: understand the system, use it well, bring it to your codebase and team
 
@@ -109,15 +109,18 @@ the page or rewriting the goal in both places, never letting them drift.
 | [Using › Change course](guides/change-course.md) | Revise a change in flight, or decide it's cleaner to start fresh. |
 | [Adopting › Existing codebases](guides/existing-codebases.md) | Bring OpenSpec to a codebase with a lot of code and no specs: where to start, what to backfill, and how specs grow from there. |
 | [Adopting › Teams](guides/teams.md) | Run OpenSpec as a team: what to commit, how a change rides its PR, and when to archive. |
+| [Adopting › Presets across repos](guides/presets.md) | Run one OpenSpec setup in many repos: what to put in a preset collection, how to roll it out, and how to change it later. |
 
 ### Customize: make the workflows fit your project
 
 | Page | Goal |
 |---|---|
 | [Overview](customize/overview.md) | Your options for customizing OpenSpec. |
-| [Profiles](customize/profiles.md) | Choose which workflows are installed, and whether they install as skills, commands, or both. |
+| [Profiles](customize/profiles.md) | Choose which workflows are installed. |
 | [Project configuration](customize/project-config.md) | Make the workflows plan changes the way you want with a few lines in config.yaml. |
+| [Lifecycle actions](customize/lifecycle-actions.md) | Add reusable actions at key checkpoints in your OpenSpec workflow. |
 | [Schemas](customize/schemas.md) | Change what OpenSpec produces: the artifacts, their order, and their templates. |
+| [Presets](customize/presets.md) | Use the same OpenSpec setup in many projects. |
 
 ### Multi-repo (beta): plan across repository boundaries
 
@@ -153,6 +156,8 @@ the page or rewriting the goal in both places, never letting them drift.
 |---|---|
 | [FAQ](help/faq.md) | Short answers to the questions that don't need a page. |
 | [Troubleshooting](help/troubleshooting.md) | When OpenSpec doesn't do what you expected: symptoms and their fixes. |
+| [Upgrade to 2.1](help/upgrade-to-2-1.md) (published now, under Upgrading, ahead of the rest of Help) | OpenSpec 2.1 supports global skills for coding agents. What changes, and what to do about it. |
+| [Upgrade to 2.0](help/upgrade-to-2.md) (published now, under Upgrading, ahead of the rest of Help) | What changes in 2.0, and how to move a project over. |
 
 ### Legacy: land the old workflow safely (held back from the site until drafted, see Open TODOs)
 
@@ -160,12 +165,19 @@ the page or rewriting the goal in both places, never letting them drift.
 |---|---|
 | [Migrating from the legacy workflow](help/legacy/migration.md) | Moving from the legacy `/openspec:*` commands to OPSX. |
 
+### Community: examples and projects
+
+| Page | Goal |
+|---|---|
+| [Community](community/index.md) | Discover workflows and tools built by the OpenSpec community. |
+
 ## Old docs
 
 The `docs/` tree is legacy, and the plan is to remove it once docs-lab covers what it
 owns. It has become a bit of an AI slop mess, so nothing from it is carried over as text
 (see The bar for every page). Until it's removed it stays untouched: fixes land in
-docs-lab, never in `docs/`.
+docs-lab, never in `docs/`. The migrated community catalogs are link-only pointers to
+the published Community page, preserving their old GitHub paths and headings.
 
 [`sources.md`](sources.md) maps every current `docs/` page to its destination here: the
 source material while drafting, the redirect list at cutover. Cutover steps are in that
@@ -261,7 +273,7 @@ file's [Cutover](sources.md#cutover) section.
   workflows.md is unverified. Noted 2026-08-11. Related: message-map row 29 words
   apply.md's pacing question as drafting-time pacing, the same creation-stage choice;
   fix that row's wording or owner when this guide lands. Noted 2026-08-14.
-- Missing guide: working with git. OpenSpec never touches git, so every git decision
+- Missing guide: working with git. OpenSpec never commits or branches, so every git decision
   lands on the reader with no page to answer it: do you branch before or after propose,
   does a task get its own commit, what goes in the PR, where does the archive commit
   land. `guides/teams.md` owns the archive-vs-PR ordering; the rest is unowned. Likely a

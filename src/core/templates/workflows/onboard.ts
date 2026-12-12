@@ -5,70 +5,19 @@
  * templates file into workflow-focused modules.
  */
 import type { SkillTemplate, CommandTemplate } from '../types.js';
-import { onlyWithWorkflow, optionalWorkflow } from '../optional-workflow.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
+import { CREATE_PROJECT_CHECK, CREATE_BEFORE_CHECKPOINT, CREATE_COMPLETED_CHECKPOINT } from './create-checkpoint.js';
 
-/**
- * The tutorial names other workflows throughout. Which of them exist depends
- * on the profile, so each mention is resolved at generation time (see
- * optional-workflow.ts) instead of being listed with an "if installed" caveat
- * the reader has to check for themselves.
- */
-const EXPLORE_MODE_NOTE = optionalWorkflow(
-  'explore',
-  'Explore mode (`/opsx:explore`) is for this kind of thinking—investigating before implementing. You can use it anytime you need to think through a problem.',
-  'Investigating before implementing is worth doing whenever a problem needs thinking through.'
-);
-
-/**
- * The command-reference tables. Every row is dropped along with its line when
- * the profile does not install that workflow, so the table lists exactly the
- * commands the reader can run — and stays a valid table either way.
- */
-const COMMAND_REFERENCE_ROWS = [
-  onlyWithWorkflow('propose', ' | `/opsx:propose` | Create a change and generate all artifacts |'),
-  onlyWithWorkflow('explore', ' | `/opsx:explore` | Think through problems before/during work  |'),
-  onlyWithWorkflow('apply', ' | `/opsx:apply`   | Implement tasks from a change              |'),
-  onlyWithWorkflow('archive', ' | `/opsx:archive` | Archive a completed change                 |'),
-  onlyWithWorkflow('new', ' | `/opsx:new`     | Start a new change, one artifact at a time |'),
-  onlyWithWorkflow('continue', ' | `/opsx:continue` | Continue working on an existing change    |'),
-  onlyWithWorkflow('ff', ' | `/opsx:ff`      | Fast-forward: create all artifacts at once |'),
-  onlyWithWorkflow('verify', ' | `/opsx:verify`  | Verify implementation matches artifacts    |'),
-].join('\n');
-
-const QUICK_REFERENCE_ROWS = [
-  onlyWithWorkflow('propose', ' | `/opsx:propose <name>`  | Create a change and generate all artifacts |'),
-  onlyWithWorkflow('explore', ' | `/opsx:explore`         | Think through problems (no code changes)   |'),
-  onlyWithWorkflow('apply', ' | `/opsx:apply <name>`    | Implement tasks                            |'),
-  onlyWithWorkflow('archive', ' | `/opsx:archive <name>`  | Archive when done                          |'),
-  onlyWithWorkflow('new', ' | `/opsx:new <name>`      | Start a new change, step by step           |'),
-  onlyWithWorkflow('continue', ' | `/opsx:continue <name>` | Continue an existing change                |'),
-  onlyWithWorkflow('ff', ' | `/opsx:ff <name>`       | Fast-forward: all artifacts at once        |'),
-  onlyWithWorkflow('verify', ' | `/opsx:verify <name>`   | Verify implementation                      |'),
-].join('\n');
-
-/**
- * Resume hints for a user stopping mid-tutorial. Both are optional, so the
- * sentence that introduces them stands on its own without either.
- */
-const RESUME_HINTS = [
-  onlyWithWorkflow('continue', '- `/opsx:continue <name>` - Resume artifact creation'),
-  onlyWithWorkflow('apply', '- `/opsx:apply <name>` - Jump to implementation (if tasks exist)'),
-].join('\n');
+const EXPLORE_MODE_NOTE =
+  'Use exploration to work through questions before implementing a change.';
 
 /** Where the tutorial points once it is over. */
-const NEXT_STEP_INVITE = optionalWorkflow(
-  'propose',
-  'Try `/opsx:propose` on something you actually want to build. You\'ve got the rhythm now!',
-  'Try this on something you actually want to build. You\'ve got the rhythm now!'
-);
+const NEXT_STEP_INVITE =
+  'Ask me to start a change for something you want to build.';
 
-const QUICK_REFERENCE_INVITE = optionalWorkflow(
-  'propose',
-  'Try `/opsx:propose` to start your first change.',
-  'Ask me to start your first change whenever you are ready.'
-);
+const QUICK_REFERENCE_INVITE =
+  'Ask me to start your first change.';
 
 export function getOnboardSkillTemplate(): SkillTemplate {
   return {
@@ -240,6 +189,8 @@ Now let's create a change to hold our work.
 
 ## Phase 4: Create the Change
 
+If the user is continuing an existing change, skip this phase and use its status to resume the tutorial.
+
 **EXPLAIN:**
 \`\`\`
 ## Creating a Change
@@ -249,26 +200,18 @@ A "change" in OpenSpec is a container for all the thinking and planning around a
 Let me create one for our task.
 \`\`\`
 
-**DO:** Create the change with a derived kebab-case name:
+**DO:** ${CREATE_PROJECT_CHECK}
+
+${CREATE_BEFORE_CHECKPOINT}
+
+Create the change with a derived kebab-case name:
 \`\`\`bash
-openspec new change "<derived-name>"
+openspec new change "<name>"
 \`\`\`
 
-**SHOW:**
-\`\`\`
-Created: <changeRoot from status JSON>
+${CREATE_COMPLETED_CHECKPOINT}
 
-The folder structure:
-\`\`\`
-<changeRoot>/
-├── proposal.md    ← Why we're doing this (empty, we'll fill it)
-├── design.md      ← How we'll build it (empty)
-├── specs/         ← Detailed requirements (empty)
-└── tasks.md       ← Implementation checklist (empty)
-\`\`\`
-
-Now let's fill in the first artifact—the proposal.
-\`\`\`
+**SHOW:** Run \`openspec status --change "<name>" --json\`. Show the user the new \`changeRoot\` and its \`.openspec.yaml\`. Use the schema's artifact list to explain which files you'll create during planning.
 
 ---
 
@@ -442,7 +385,7 @@ Save to the \`resolvedOutputPath\` from \`openspec instructions design --change 
 
 Finally, we break the work into implementation tasks—checkboxes that drive the apply phase.
 
-These should be small, clear, and in logical order.
+These should be small, clear, and in logical order. Each group carries the tests and documentation for its own work - the last group is only for integration checks.
 \`\`\`
 
 **DO:** Generate tasks based on specs and design:
@@ -465,12 +408,17 @@ Here are the implementation tasks:
 
 ---
 
-Each checkbox becomes a unit of work in the apply phase. Ready to implement?
+Each checkbox becomes a unit of work in the apply phase. Does this task breakdown look right?
 \`\`\`
 
-**PAUSE** - Wait for user to confirm they're ready to implement.
+**PAUSE** - Wait for user approval/feedback.
 
-Save to the \`resolvedOutputPath\` from \`openspec instructions tasks --change "<name>" --json\`.
+After approval, save to the \`resolvedOutputPath\` from \`openspec instructions tasks --change "<name>" --json\`.
+
+Then ask:
+> "Tasks are saved. Ready to implement?"
+
+**PAUSE** - Wait for user to confirm before implementation.
 
 ---
 
@@ -483,28 +431,11 @@ Save to the \`resolvedOutputPath\` from \`openspec instructions tasks --change "
 Now we implement each task, checking them off as we go. I'll announce each one and occasionally note how the specs/design informed the approach.
 \`\`\`
 
-**DO:** For each task:
+**DO:** Follow the installed \`/opsx:apply\` workflow for this change and the selected store. As it works, announce each task and briefly point out where a spec or design decision guides the implementation.
 
-1. Announce: "Working on task N: [description]"
-2. Implement the change in the codebase
-3. Reference specs/design naturally: "The spec says X, so I'm doing Y"
-4. Mark complete in tasks.md: \`- [ ]\` → \`- [x]\`
-5. Brief status: "✓ Task N complete"
+If Apply pauses or is blocked, show where it stopped and wait. If Apply is unavailable, tell the user how to enable it with \`openspec config profile\` and \`openspec update\`, and pause the tutorial here.
 
-Keep narration light—don't over-explain every line of code.
-
-After all tasks:
-
-\`\`\`
-## Implementation Complete
-
-All tasks done:
-- [x] Task 1
-- [x] Task 2
-- [x] ...
-
-The change is implemented! One more step—let's archive it.
-\`\`\`
+Once Apply reports completion, summarize the work and introduce Archive.
 
 ---
 
@@ -514,31 +445,23 @@ The change is implemented! One more step—let's archive it.
 \`\`\`
 ## Archiving
 
-When a change is complete, we archive it. The archive path is derived from \`planningHome.changesDir\` and the date.
+When a change is complete, we archive it. The archive workflow offers to merge its spec updates into your main specs, then moves the change to the archive folder.
 
 Archived changes become your project's decision history—you can always find them later to understand why something was built a certain way.
 \`\`\`
 
-**DO:** Archive the change (\`--yes\` answers the confirmation prompts, which you cannot answer from a tool call):
-\`\`\`bash
-openspec archive "<name>" --yes
-\`\`\`
-
-**SHOW:**
-\`\`\`
-Archived to: \`<planningHome.changesDir>/archive/<target-name>/\` (the target name prepends today's date, unless the name already starts with a \`YYYY-MM-DD-\` prefix — then it is kept as-is, no second date)
-
-The change is now part of your project's history. The code is in your codebase, the decision record is preserved.
-\`\`\`
+**DO:** Archive the change using the \`/opsx:archive\` workflow. Summarize the outcome and explain what remains if the change is still open. If the skill is unavailable, explain how to add it using \`openspec config profile\`, then \`openspec update\`. Do not archive another way.
 
 ---
 
 ## Phase 11: Recap & Next Steps
 
+Summarize the steps completed and explain what remains, using the example below as a guide.
+
 \`\`\`
 ## Congratulations!
 
-You just completed a full OpenSpec cycle:
+You just went through the OpenSpec cycle:
 
 1. **Explore** - Thought through the problem
 2. **New** - Created a change container
@@ -553,13 +476,9 @@ This same rhythm works for any size change—a small fix or a major feature.
 
 ---
 
-## Command Reference
+## Skill Reference
 
-**The commands you have installed:**
-
- | Command          | What it does                               |
- |------------------|--------------------------------------------|
-${COMMAND_REFERENCE_ROWS}
+List the OpenSpec workflows available to you in this session, with one line explaining each. Omit workflows you cannot invoke.
 
 ---
 
@@ -580,25 +499,21 @@ If the user says they need to stop, want to pause, or seem disengaged:
 No problem! Your change is saved at the \`changeRoot\` reported by \`openspec status --change "<name>" --json\`.
 
 To pick up where we left off later, \`openspec status --change "<name>" --json\` shows exactly where the change stands.
-${RESUME_HINTS}
+Offer one next step from the workflows available to you.
 
 The work won't be lost. Come back whenever you're ready.
 \`\`\`
 
 Exit gracefully without pressure.
 
-### User just wants command reference
+### User just wants skill reference
 
-If the user says they just want to see the commands or skip the tutorial:
+If the user says they just want to see the skills or skip the tutorial:
 
 \`\`\`
 ## OpenSpec Quick Reference
 
-**The commands you have installed:**
-
- | Command                  | What it does                               |
- |--------------------------|--------------------------------------------|
-${QUICK_REFERENCE_ROWS}
+List the OpenSpec workflows available to you in this session, with one line explaining each. Omit workflows you cannot invoke.
 
 ${QUICK_REFERENCE_INVITE}
 \`\`\`
