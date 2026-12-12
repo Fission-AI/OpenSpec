@@ -16,7 +16,7 @@ cd <your-project>
 openspec init
 ```
 
-Select the tools you use. New projects install skills globally by default. To keep skills in the repo, run `openspec init --scope project`. This saves `skillsScope: project` in `openspec/config.yaml`. Commit the config so teammates can run `openspec init` to set up missing tools in the project.
+If prompted, select the coding tools you use. OpenSpec installs the skills they need.
 
 **Breaking change for setup scripts.** In 2.0, `openspec init --tools claude` wrote skill files into a new repo. It now installs them on the machine by default. If your script commits skills for teammates or CI, use `openspec init --scope project --tools claude`.
 
@@ -30,7 +30,7 @@ Created: Claude Code
 Config: openspec/config.yaml (schema: spec-driven)
 ```
 
-With the skills in this project:
+To keep skills in the repo, run `openspec init --scope project` instead. Here’s an example with Claude Code.
 
 ```
 OpenSpec Setup Complete
@@ -150,8 +150,8 @@ Run `openspec update` to refresh the skills for your [workflow profile](../custo
 #### Move an existing project to the global skills
 
 1. Save any edits to built-in skills, and move out any file you added inside a built-in skill folder: update replaces those folders whole. Put team guidance under `rules` or `context` in `openspec/config.yaml`, or give a custom skill its own name.
-2. Run `openspec update` in a terminal. It asks where to keep skills only if your team hasn’t saved a choice. Choose **Switch to global** to install skills on your machine and remove the repo copies, or choose **Keep in this project** and commit the updated `openspec/config.yaml`. If your team already chose project skills, run `openspec init --scope global` to switch.
-3. If you switched to global, commit the removals and any config change. After pulling that commit, each teammate runs `openspec update` in a terminal, answers **Yes** to setting up skills on their machine, and selects their tools. In a script or from an agent, they run `openspec init --tools <ids>` instead.
+2. Run `openspec init --scope global` to install the skills on your machine and remove the repo copies.
+3. Commit the removals and any config changes. After pulling, teammates run `openspec update` and follow the prompts.
 
 Keep project skills for GitHub’s hosted Copilot agent. It can read committed files, but it can’t read your home folder. CI jobs that only run `openspec validate` don’t need skills. For jobs that install them, see [OPENSPEC_SKILLS_SCOPE](../reference/configuration/environment-variables.md#openspec_skills_scope).
 
