@@ -263,3 +263,37 @@ The `openspec update` command SHALL refresh Oh My Pi skill files and command fil
 - **AND** managed Codex prompt files are detected
 - **THEN** the command SHALL warn that legacy cleanup requires `--force` or an interactive run
 - **AND** it SHALL NOT delete Codex prompt files
+
+### Requirement: Protect global skill edits
+
+`openspec update` SHALL require explicit approval before replacing or deleting edited or unverifiable files in global skill folders, including references and extra files.
+
+#### Scenario: Refresh or switch to global skills
+- **WHEN** an interactive update needs approval for a global write
+- **THEN** list the affected paths and ask separately from the scope choice, defaulting to No
+- **AND** on decline or cancellation, leave global skills unchanged, stop any switch before removing project skills and exit with code 1
+
+#### Scenario: Unattended update
+- **WHEN** an update runs non-interactively or with `--force`
+- **THEN** keep a project's own skills in the project without offering a switch
+- **AND** if a direct global refresh needs approval, list the affected paths, leave global skills unchanged and exit with code 1
+
+#### Scenario: Switch requires replacements
+- **WHEN** the user chooses to switch to global skills
+- **THEN** finish installing the selected skills before removing project copies or turning off hosted Copilot
+- **AND** if the profile selects no skills, stop the switch without removing global or project skills
+
+### Requirement: Preview global skill writes
+
+`openspec update --dry-run --json` SHALL report potential global skill writes separately from project `changes`, without writing files.
+
+#### Scenario: Global changes are known
+- **WHEN** the update could change global skills
+- **THEN** include `globalSkills.changes` with each affected `path`, `action` and `edit` status (`clean`, `edited` or `unknown`)
+- **AND** set `globalSkills.write` to `definite` for an automatic refresh, `possible` when a choice is required, or `blocked` when `--force` prevents required approval
+- **AND** report a blocked refresh in `failures` with `asks: false`
+
+#### Scenario: Setup awaits tool selection
+- **WHEN** a preview includes global writes for first-time setup before tools are selected
+- **THEN** set `globalSkills.toolSelectionPending` to `true` and preview only shared files
+- **AND** check the selected tools' folders for edits before installing during actual setup
