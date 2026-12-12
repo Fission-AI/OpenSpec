@@ -79,7 +79,11 @@ openspec init --tools claude,cursor  # set up specific tools, no prompts
 openspec init --tools none           # openspec/ structure only, no tool files
 ```
 
-With no `--tools`, init prompts you to pick tools in an interactive terminal. Outside one, it sets up the tools it detects in the project. With none detected it exits 1 and lists the valid ids, unless the [global skills](../start/setup.md#install-the-skills-once-for-every-project) are installed: then the project uses those.
+With no `--tools`, init prompts you to pick tools in an interactive terminal. Outside one, it sets up the tools it detects in the project. With none detected it exits 1 and lists the valid ids, unless the [global skills](supported-tools.md#where-skills-go) are installed: then the project uses those.
+
+**Legacy project files**
+
+Back up edits in old OpenSpec command folders and OpenSpec-managed blocks in files like `AGENTS.md` before running init on a pre-1.0 project. In project scope, an interactive install asks before removing the old commands and blocks. With `--force`, with `--tools`, or outside an interactive terminal, it removes them without asking.
 
 **Store-only repositories**
 

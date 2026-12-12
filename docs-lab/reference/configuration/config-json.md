@@ -41,7 +41,7 @@ The machine-level fallback store id for root resolution, consulted only when no 
 
 ### skillsScope
 
-Set `openspec config set skillsScope project` to keep skills in new repos on this machine. The default is `global`. A project that already has skills keeps them. See [setup](../../start/setup.md#install-the-skills-once-for-every-project) to switch a repo.
+Set `openspec config set skillsScope project` to keep skills in new repos on this machine. The default is `global`. A project that already has skills keeps them. See [Switch to global](../../help/upgrade-to-2-1.md#switch-to-global) to move an existing repo to machine-wide skills.
 
 ### openers
 

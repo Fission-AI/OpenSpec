@@ -2,7 +2,7 @@
 
 > Choose which workflows are installed.
 
-A profile is your preference for which OpenSpec workflows (the [skills](../start/setup.md#the-workflow-files-skills) in your AI tool) are installed across your machine. The default profile is `core`. Include or exclude workflows and your selection is saved as the `custom` profile.
+A profile is your preference for which OpenSpec workflows (the [skills](../reference/skills.md) in your AI tool) are installed across your machine. The default profile is `core`. Include or exclude workflows and your selection is saved as the `custom` profile.
 
 ## The core set
 
