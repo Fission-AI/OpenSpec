@@ -6,7 +6,7 @@
  */
 
 import path from 'node:path';
-import { Document, isMap, parseDocument } from 'yaml';
+import { type Document, isAlias, isMap, isNode, isScalar, parseDocument } from 'yaml';
 import { FileSystemUtils } from '../utils/file-system.js';
 import { readProjectConfig, resolveConfigFilePath } from './project-config.js';
 
@@ -18,10 +18,8 @@ export function keepsProjectSkills(projectPath: string): boolean {
 }
 
 /**
- * Record the choice. Edits the one key and keeps the rest of the file as
- * written, comments included. Returns the file to commit, or undefined when
- * the config can't be edited safely (YAML that doesn't parse, or a root that
- * isn't a map): the choice is then not saved and update asks again.
+ * Return the file to commit, or undefined if the choice was already saved.
+ * Throw before writing when the config can't be edited safely.
  */
 export async function rememberProjectSkills(projectPath: string): Promise<string | undefined> {
   const configPath = resolveConfigFilePath(projectPath);
@@ -31,10 +29,17 @@ export async function rememberProjectSkills(projectPath: string): Promise<string
     return file;
   }
   FileSystemUtils.assertProjectArtifactPath(projectPath, configPath);
-  const parsed = parseDocument(await FileSystemUtils.readFile(configPath));
-  if (parsed.errors.length > 0 || (parsed.contents !== null && !isMap(parsed.contents))) return undefined;
-  if (parsed.get(KEY) === 'project') return configPath;
-  const doc: Document = parsed;
+  const doc: Document = parseDocument(await FileSystemUtils.readFile(configPath));
+  if (doc.errors.length > 0 || (doc.contents !== null && !isMap(doc.contents))) {
+    throw new Error('The config must be a valid YAML mapping.');
+  }
+  const scope = doc.get(KEY, true);
+  const value = isAlias(scope) ? scope.resolve(doc) : scope;
+  if (isScalar(value) && value.value === 'project') return;
+  // Updating an anchor changes its aliases. Replacing an alias drops the link and its comments.
+  if (isAlias(scope) || (isNode(scope) && scope.anchor)) {
+    throw new Error('The skillsScope setting uses a YAML anchor or alias. Separate it from any linked settings first.');
+  }
   doc.set(KEY, 'project');
   await FileSystemUtils.writeFile(configPath, doc.toString());
   return configPath;
@@ -42,20 +47,19 @@ export async function rememberProjectSkills(projectPath: string): Promise<string
 
 /** A failed config edit should not undo a successful install or stop an update. */
 export async function rememberProjectSkillsAndReport(projectPath: string): Promise<void> {
-  let saved: string | undefined;
-  let reason = 'The config must be a valid YAML mapping.';
   try {
-    saved = await rememberProjectSkills(projectPath);
+    const saved = await rememberProjectSkills(projectPath);
+    if (!saved) return;
+    const file = FileSystemUtils.toPosixPath(path.relative(projectPath, saved));
+    console.log(`Commit ${file} to keep this choice for the team.`);
   } catch (error) {
-    reason = error instanceof Error ? error.message : String(error);
+    const reason = error instanceof Error ? error.message : String(error);
+    const config = resolveConfigFilePath(projectPath);
+    const file = config ? FileSystemUtils.toPosixPath(path.relative(projectPath, config)) : 'openspec/config.yaml';
+    console.log(
+      `Could not save this choice in ${file}. ${reason}\nSet "skillsScope: project" by hand to stop being asked.`
+    );
   }
-  const config = saved ?? resolveConfigFilePath(projectPath);
-  const file = config ? FileSystemUtils.toPosixPath(path.relative(projectPath, config)) : 'openspec/config.yaml';
-  console.log(
-    saved
-      ? `Commit ${file} to keep this choice for the team.`
-      : `Could not save this choice in ${file}. ${reason}\nSet "skillsScope: project" by hand to stop being asked.`
-  );
 }
 
 /**

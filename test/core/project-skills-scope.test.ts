@@ -44,11 +44,40 @@ describe("a project's choice to keep its skills in the repository", () => {
   it('is recorded once, however often it is made', async () => {
     await fs.writeFile(config(), 'schema: spec-driven\n');
     const write = vi.spyOn(FileSystemUtils, 'writeFile');
-    await rememberProjectSkills(dir);
-    await rememberProjectSkills(dir);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await rememberProjectSkillsAndReport(dir);
+    await rememberProjectSkillsAndReport(dir);
 
     expect(write).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('Commit openspec/config.yaml'));
     expect(await fs.readFile(config(), 'utf8')).toBe('schema: spec-driven\nskillsScope: project\n');
+  });
+
+  it.each([
+    'skillsScope: &scope global # team\ncontext: *scope\n',
+    'context: &scope global\nskillsScope: *scope # team\n',
+  ])('leaves a linked scope intact and explains why it needs a manual edit: %s', async (settings) => {
+    const before = `schema: spec-driven\n${settings}`;
+    await fs.writeFile(config(), before);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    await rememberProjectSkillsAndReport(dir);
+
+    expect(await fs.readFile(config(), 'utf8')).toBe(before);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('YAML anchor'));
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('skillsScope: project'));
+  });
+
+  it('leaves an existing project choice through an alias alone', async () => {
+    const before = 'schema: spec-driven\ncontext: &scope project\nskillsScope: *scope # team\n';
+    await fs.writeFile(config(), before);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    await rememberProjectSkillsAndReport(dir);
+
+    expect(await fs.readFile(config(), 'utf8')).toBe(before);
+    expect(log).not.toHaveBeenCalled();
   });
 
   it('reports a write failure and the manual fix without failing setup', async () => {
@@ -92,7 +121,7 @@ describe("a project's choice to keep its skills in the repository", () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     await fs.writeFile(config(), text);
 
-    expect(await rememberProjectSkills(dir)).toBeUndefined();
+    await expect(rememberProjectSkills(dir)).rejects.toThrow('valid YAML mapping');
     expect(await fs.readFile(config(), 'utf8')).toBe(text);
     expect(keepsProjectSkills(dir)).toBe(false);
   });
