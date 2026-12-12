@@ -65,11 +65,24 @@ describe('apply lifecycle checkpoints', () => {
     }
   });
 
+  it('checks edits locally and refreshes tracked state before reporting', () => {
+    for (const [label, body] of applyBodies) {
+      const loop = step(body, 6);
+      expect(loop, label).toContain('unchecked task at `sourcePath` and `line` matches the exact description');
+      expect(loop, label).toContain('Mark only that checkbox');
+      expect(loop, label).toContain('Verify the edit and update progress locally without a CLI call per task');
+      expect(loop, label).toMatch(/stale.*uncertain.*unexpectedly.*rerun.*recheck before editing/);
+      expect(loop, label).toContain('Pause if the match is unclear');
+      expect(loop, label).toMatch(/edited checkboxes since the last read.*once before reporting completion or a pause/);
+      expect(loop, label).toContain('If `ready`, continue pending tasks unless paused');
+      expect(loop, label).toContain('no actionable tasks is a blocker');
+    }
+  });
+
   it('ignores lifecycle on task-loop reruns', () => {
     for (const [label, body] of applyBodies) {
-      expect(step(body, 6), label).toContain(
-        'Ignore `lifecycle` and `lifecycleError` on these reruns. Lifecycle actions come only from the Step 3 read.'
-      );
+      expect(step(body, 6), label).toContain('Ignore `lifecycle` and `lifecycleError`');
+      expect(body, label).toContain('Take lifecycle actions only from the Step 3 read');
     }
   });
 
