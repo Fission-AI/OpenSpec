@@ -129,12 +129,12 @@ describe('explore templates', () => {
   });
 
   // Regression for #696: explore never loaded the project's declared
-  // context, so it reasoned without the tech stack, conventions, and
+  // context, so it missed the project-wide constraints and artifact
   // rules every artifact-creating workflow already receives.
   it('loads project context from the OpenSpec config at startup (#696)', () => {
     for (const [label, body] of bodies) {
       expect(body, label).toContain('openspec/config.yaml');
-      expect(body, label).toContain('`context`: project background');
+      expect(body, label).toContain('`context`: project-wide constraints');
       expect(body, label).toContain('`rules`: keyed by artifact id');
     }
   });
