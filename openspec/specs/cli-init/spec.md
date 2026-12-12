@@ -129,7 +129,7 @@ The command SHALL use consistent exit codes to indicate different failure modes.
 - **AND** personalize the "Next steps" header using the names of the selected tools, defaulting to a generic label when none remain
 
 ### Requirement: Exit Code Adjustments
-`openspec init` SHALL allow a refresh without new native tool selections. It SHALL require separate approval before replacing or deleting edited or unverifiable global skill files.
+`openspec init` SHALL allow a refresh without new native tool selections.
 
 #### Scenario: Allowing empty extend runs
 - **WHEN** OpenSpec is already initialized and the user selects no additional natively supported tools
@@ -137,6 +137,10 @@ The command SHALL use consistent exit codes to indicate different failure modes.
 - **THEN** complete successfully without requiring additional tool setup
 - **AND** preserve the existing OpenSpec structure and config files
 - **AND** exit with code 0
+
+### Requirement: Protect global skill edits
+
+Init SHALL require explicit approval before replacing or deleting edited or unverified global skill files.
 
 #### Scenario: Global changes need approval
 - **WHEN** a refresh or switch to global skills would replace or delete edited or unverifiable files
