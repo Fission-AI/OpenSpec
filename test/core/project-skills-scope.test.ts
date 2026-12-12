@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { promises as fs } from 'fs';
 import os from 'os';
 import path from 'path';
-import { forgetProjectSkills, keepsProjectSkills, rememberProjectSkills } from '../../src/core/project-skills-scope.js';
+import {
+  forgetProjectSkills,
+  keepsProjectSkills,
+  rememberProjectSkills,
+  rememberProjectSkillsAndReport,
+} from '../../src/core/project-skills-scope.js';
 
 describe("a project's choice to keep its skills in the repository", () => {
   let dir: string;
@@ -37,10 +42,118 @@ describe("a project's choice to keep its skills in the repository", () => {
 
   it('is recorded once, however often it is made', async () => {
     await fs.writeFile(config(), 'schema: spec-driven\n');
-    await rememberProjectSkills(dir);
-    await rememberProjectSkills(dir);
+    const write = vi.spyOn(fs, 'writeFile');
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await rememberProjectSkillsAndReport(dir);
+    await rememberProjectSkillsAndReport(dir);
 
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('Saved "skillsScope: project". Commit openspec/config.yaml'));
     expect(await fs.readFile(config(), 'utf8')).toBe('schema: spec-driven\nskillsScope: project\n');
+  });
+
+  it.each([
+    'skillsScope: &scope global # team\ncontext: *scope\n',
+    'context: &scope global\nskillsScope: *scope # team\n',
+  ])('leaves a linked scope intact and explains why it needs a manual edit: %s', async (settings) => {
+    const before = `schema: spec-driven\n${settings}`;
+    await fs.writeFile(config(), before);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    await rememberProjectSkillsAndReport(dir);
+
+    expect(await fs.readFile(config(), 'utf8')).toBe(before);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('YAML anchor'));
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('skillsScope: project'));
+  });
+
+  it('leaves an existing project choice through an alias alone', async () => {
+    const before = 'schema: spec-driven\ncontext: &scope project\nskillsScope: *scope # team\n';
+    await fs.writeFile(config(), before);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    await rememberProjectSkillsAndReport(dir);
+
+    expect(await fs.readFile(config(), 'utf8')).toBe(before);
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it('preserves the entire config and reports the manual fix after a partial write', async () => {
+    const before = '# team settings\nschema: spec-driven\ncontext: Keep this\nskillsScope: global\n';
+    await fs.writeFile(config(), before);
+    const write = fs.writeFile;
+    vi.spyOn(fs, 'writeFile').mockImplementationOnce(async (file, data, options) => {
+      await write(file, String(data).slice(0, 12), options);
+      throw new Error('ENOSPC: no space left on device');
+    });
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    await rememberProjectSkillsAndReport(dir);
+
+    expect(await fs.readFile(config(), 'utf8')).toBe(before);
+    expect(await fs.readdir(path.dirname(config()))).toEqual(['config.yaml']);
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/openspec\/config.yaml.*ENOSPC[\s\S]*skillsScope: project/));
+  });
+
+  it('cleans up the temporary file if replacing the config fails', async () => {
+    const before = 'schema: spec-driven\n';
+    await fs.writeFile(config(), before);
+    vi.spyOn(fs, 'rename').mockRejectedValueOnce(new Error('file busy'));
+
+    await expect(rememberProjectSkills(dir)).rejects.toThrow('file busy');
+
+    expect(await fs.readFile(config(), 'utf8')).toBe(before);
+    expect(await fs.readdir(path.dirname(config()))).toEqual(['config.yaml']);
+  });
+
+  it.skipIf(process.platform === 'win32')('preserves shared permissions and respects a read-only config', async () => {
+    await fs.writeFile(config(), 'schema: spec-driven\n');
+    await fs.chmod(config(), 0o664);
+    await rememberProjectSkills(dir);
+    expect((await fs.stat(config())).mode & 0o777).toBe(0o664);
+
+    await forgetProjectSkills(dir);
+    await fs.chmod(config(), 0o444);
+    await expect(rememberProjectSkills(dir)).rejects.toThrow(/not writable/);
+    expect(await fs.readFile(config(), 'utf8')).toBe('schema: spec-driven\n');
+  });
+
+  it.skipIf(process.platform === 'win32')('updates an in-project symlink target and refuses an external one', async () => {
+    const target = path.join(dir, 'team.yaml');
+    await fs.writeFile(target, 'schema: spec-driven\n');
+    await fs.symlink(target, config());
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await rememberProjectSkillsAndReport(dir);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('Commit team.yaml'));
+    expect(await fs.readlink(config())).toBe(target);
+    expect(await fs.readFile(target, 'utf8')).toContain('skillsScope: project');
+
+    const other = path.join(dir, 'other');
+    await fs.mkdir(path.join(other, 'openspec'), { recursive: true });
+    const link = path.join(other, 'openspec', 'config.yaml');
+    await fs.symlink(target, link);
+    await expect(rememberProjectSkills(other)).rejects.toThrow(/outside the allowed directory/);
+    expect(await fs.readlink(link)).toBe(target);
+  });
+
+  it.skipIf(process.platform === 'win32')('keeps the original config if its group cannot be preserved', async () => {
+    const before = 'schema: spec-driven\n';
+    await fs.writeFile(config(), before);
+    const { gid } = await fs.stat(config());
+    const stat = fs.stat;
+    vi.spyOn(fs, 'stat').mockImplementation(async (file) => {
+      const info = await stat(file);
+      if (String(file).endsWith('.tmp')) info.gid = gid + 1;
+      return info;
+    });
+    const chown = vi.spyOn(fs, 'chown').mockRejectedValueOnce(new Error('cannot change group'));
+
+    await expect(rememberProjectSkills(dir)).rejects.toThrow('cannot change group');
+
+    expect(chown).toHaveBeenCalledWith(expect.any(String), -1, gid);
+    expect(await fs.readFile(config(), 'utf8')).toBe(before);
+    expect(await fs.readdir(path.dirname(config()))).toEqual(['config.yaml']);
   });
 
   it('creates the config when the project has none', async () => {
@@ -72,7 +185,7 @@ describe("a project's choice to keep its skills in the repository", () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     await fs.writeFile(config(), text);
 
-    expect(await rememberProjectSkills(dir)).toBeUndefined();
+    await expect(rememberProjectSkills(dir)).rejects.toThrow('valid YAML mapping');
     expect(await fs.readFile(config(), 'utf8')).toBe(text);
     expect(keepsProjectSkills(dir)).toBe(false);
   });
