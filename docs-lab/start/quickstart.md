@@ -111,7 +111,7 @@ Apply the add-rate-limiting change.
 The agent reads the change folder, then works through `tasks.md`, checking off each task as it lands.
 
 - **Interrupted, or out of context?** Open a new session and ask it to apply again. It resumes at the first unchecked task.
-- **Plan turned out wrong?** Fix the artifacts (either way from step 3), then continue applying.
+- **Plan turned out wrong?** [Revise the plan and resume implementation](../guides/change-course.md).
 - **Progress** lives in the `tasks.md` checkboxes. There is no hidden state.
 
 ## Step 5: Archive
@@ -204,4 +204,3 @@ Not written yet; guides we plan to add:
 
 - **Prototype first**: spike the code before any spec, then backfill the proposal from what the prototype taught you.
 - **Building iteratively**: a sequence of small changes instead of one big proposal.
-- **Revising an implemented change**: the plan needs to move again after apply, but the change hasn't merged or archived yet.
