@@ -48,8 +48,8 @@ importers:
         specifier: ^4.0.4
         version: 4.0.7
       skills:
-        specifier: 1.9.1
-        version: 1.9.1
+        specifier: 1.10.1
+        version: 1.10.1
       tinyglobby:
         specifier: ^0.2.17
         version: 0.2.17
@@ -1316,8 +1316,8 @@ packages:
   sisteransi@1.0.5:
     resolution: {integrity: sha512-bLGGlR1QxBcynn2d5YmDX4MGjlZvy2MRBDRNHLJ8VI6l6+9FUiyTFNJ0IveOSP0bcXgVDPRcfGqA0pjaqUpfVg==}
 
-  skills@1.9.1:
-    resolution: {integrity: sha512-apCGOld13FyVhv3282T/PmDKdtaH/UI5idOGvzAfhOEsFu5lR5ih+oaYk8QbruH8Zyxh2DgBJORnnmOpz5s1Rw==}
+  skills@1.10.1:
+    resolution: {integrity: sha512-1MeCSbmkj2h67upAOckv0Wvo22hjnghhJGp7NeBWkmWe0+1Pmmat5apbNd+RfmzpJZHMyD00Ztk+YojglGS6bQ==}
     engines: {node: '>=22.20.0'}
     hasBin: true
 
@@ -1344,8 +1344,8 @@ packages:
     resolution: {integrity: sha512-yDPMNjp4WyfYBkHnjIRLfca1i6KMyGCtsVgoKe/z1+6vukgaENdgGBZt+ZmKPc4gavvEZ5OgHfHdrazhgNyG7w==}
     engines: {node: '>=12'}
 
-  tar@8.1.5:
-    resolution: {integrity: sha512-59kJNNa8gqGzB/R+qFijxZx6HY0ItDoEutkEG9BY00b4vbJ9F3QdP4jLg9LkP6sG0fPSBL9wVSCrEhFRHEbjaA==}
+  tar@8.1.4:
+    resolution: {integrity: sha512-ECla8hXoVFtWxeDk4vZe7841EcAwLBP+W6YqKHZ95O+GEiyw5xI94UF6fKe4jTg+fa+njyf2iaBLtpn3zzPx/g==}
     engines: {node: '>=22'}
 
   tinybench@6.2.5:
@@ -2652,10 +2652,10 @@ snapshots:
 
   sisteransi@1.0.5: {}
 
-  skills@1.9.1:
+  skills@1.10.1:
     dependencies:
       nostics: 1.4.0
-      tar: 8.1.5
+      tar: 8.1.4
       yaml: 2.9.1
 
   smol-toml@1.9.1: {}
@@ -2675,7 +2675,7 @@ snapshots:
     dependencies:
       ansi-regex: 6.2.2
 
-  tar@8.1.5: {}
+  tar@8.1.4: {}
 
   tinybench@6.2.5: {}
 
