@@ -21,6 +21,7 @@ Try a schema by following its repository's installation instructions. See [Schem
 | [secure-by-design](https://github.com/imsatinath/openspec-secure-by-design/tree/main/secure-by-design) | Extends the default workflow with threat modeling, security planning, and vulnerability checks based on the risk of each change. |
 | [code-migration](https://github.com/ryukirin/openspec-code-migration/tree/main/skills/migration-setup/schema/code-migration) | Helps migrate legacy systems to a new language or stack while preserving existing behavior. |
 | [specwright](https://github.com/sh1ny/specwright/tree/main/schemas/specwright) | Adapts the depth of design and review to the complexity of a change, with tests mapped to requirements. |
+| [ks-gated](https://github.com/MiLoe255/ks-kompass/tree/main/schemas/ks-gated) | Classifies each change by criticality and AI delegation level before task planning, and has the agent ask for confirmation before implementation. |
 
 ## Community projects
 
