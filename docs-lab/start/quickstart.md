@@ -178,6 +178,8 @@ Step through what archiving does:
 
 Git is a separate concern. Commit the change folder with the code, and nothing else about your workflow changes.
 
+If the change won't ship, you can [close it without syncing its delta specs](../guides/change-course.md#close-a-change-that-wont-ship).
+
 ### Keep or prune archived changes
 
 `openspec/changes/archive/` keeps the proposal, design, tasks, and delta for each finished change. In the archive flow above, the delta has already updated `openspec/specs/`.
