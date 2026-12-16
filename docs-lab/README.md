@@ -105,7 +105,7 @@ the page or rewriting the goal in both places, never letting them drift.
 | [Using › Explore an idea](guides/explore.md) | Think it through with the agent before you commit to a proposal. |
 | [Using › Review the plan](guides/review-the-plan.md) | The two-minute pass that catches wrong turns before they're code. |
 | [Using › Apply a change](guides/apply.md) | Run the plan: pacing, context windows, and picking up where you left off. |
-| [Using › Change course](guides/change-course.md) | Revise a change in flight, or decide it's cleaner to start fresh. |
+| [Using › Change course](guides/change-course.md) | Revise, replace, or close a change in flight. |
 | [Adopting › Existing codebases](guides/existing-codebases.md) | Bring OpenSpec to a codebase with a lot of code and no specs: where to start, what to backfill, and how specs grow from there. |
 | [Adopting › Teams](guides/teams.md) | Run OpenSpec as a team: what to commit, how a change rides its PR, and when to archive. |
 
