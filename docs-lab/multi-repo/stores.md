@@ -383,7 +383,7 @@ references:
   - team-plans
 ```
 
-References are read-only. Your work stays in your repo, and the reference only changes what your agent is told. OpenSpec reads referenced stores from their registered checkouts, even when your project uses a dedicated checkout.
+References are read-only. Your work stays in your repo. To share workflow settings as well, [use a preset](#share-settings-while-keeping-specs-local). OpenSpec reads referenced stores from their registered checkouts, even when your project uses a dedicated checkout.
 
 When a workflow creates an artifact, its instructions gain an index of the referenced store's specs, each with a one-line summary and the exact command to fetch it:
 
@@ -414,6 +414,18 @@ References
     Fix: git clone -- git@github.com:acme/design-system.git '/Users/you/openspec/design-system' &&
          openspec store register '/Users/you/openspec/design-system' --id design-system
 ```
+
+### Share settings while keeping specs local
+
+OpenSpec gets `context` and `rules` from your project and any preset the change uses. To share team settings, put them in a [preset](../customize/presets.md#create-a-preset). The preset can live in the same Git repo as the store.
+
+Open the code repo and paste this into your AI chat.
+
+```text
+Link the team-workflow preset from git@github.com:acme/team-plans.git in this repo. Keep the team-plans spec reference.
+```
+
+Review `openspec/config.yaml` before committing. Expect a `presets:` entry pinned to a commit alongside `references:`. When you ask your agent to propose a change using `team-workflow`, it gets the shared settings as well as the repo's own.
 
 ## Beta limits
 
