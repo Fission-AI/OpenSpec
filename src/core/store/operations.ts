@@ -40,6 +40,7 @@ import {
   assertGitCommitIdentity,
   commitStoreFiles,
   gitDirectoryHasTrackedFiles,
+  gitFileEverCommitted,
   gitHasCommits,
   gitHasRemote,
   gitHasUncommittedChanges,
@@ -401,13 +402,15 @@ function mutationPayload(
   createdFiles: string[],
   registry: { registered: boolean; alreadyRegistered: boolean },
   diagnostics: StoreDiagnostic[] = [],
-  remotes?: { canonical?: string; observed?: string }
+  remotes?: { canonical?: string; observed?: string },
+  options: { hasMetadata?: boolean } = {}
 ): StoreMutationResult {
+  const hasMetadata = options.hasMetadata ?? true;
   return {
     store: {
       id,
       root: storeRoot,
-      metadataPath: getStoreMetadataPath(storeRoot),
+      ...(hasMetadata ? { metadataPath: getStoreMetadataPath(storeRoot) } : {}),
     },
     ...(remotes && (remotes.canonical || remotes.observed) ? { remotes } : {}),
     registryCommit: {
@@ -812,46 +815,35 @@ export async function registerExistingStore(
   }
 
   const id = metadata?.id ?? explicitId ?? inferStoreIdFromPath(storeRoot);
-  if (!metadata && !input.allowCreateIdentity) {
-    throw new StoreError(
-      `Turn this OpenSpec root into store '${id}'?`,
-      'store_register_identity_confirmation_required',
-      {
-        target: 'store.metadata',
-        fix: `Run interactively or pass --yes to create ${getStoreMetadataPath(storeRoot)}.`,
-      }
-    );
-  }
-
   const backend = await resolveBackendWithObservedOrigin(storeRoot);
   const registry = await readStoreRegistryState();
   assertNoRegisteredStoreConflict(registry, id, backend);
-  const createdFiles: string[] = [];
   const isRepository = await isGitRepositoryAtRoot(storeRoot);
 
+  // Registration is strictly non-mutating: it records a local alias in
+  // registry.yaml without writing .openspec-store/store.yaml into the target
+  // repository (safe on read-only checkouts and ordinary repo-local projects).
   const registered = await commitStoreRegistration({
     id,
     backend,
-    writeMetadataIfMissing: true,
+    writeMetadataIfMissing: false,
   });
-  if (registered.metadataCreated) {
-    createdFiles.push('.openspec-store/store.yaml');
-  }
-  const diagnostics = registered.alreadyRegistered && createdFiles.length === 0
+  const diagnostics = registered.alreadyRegistered
     ? [alreadyRegisteredDiagnostic(id)]
     : [];
 
-  // Register never commits; converted roots are the user's repo to commit.
   return mutationPayload(id, registered.storeRoot, {
     isRepository,
     initialized: false,
     committed: false,
-  }, createdFiles, {
+  }, [], {
     registered: registered.registryUpdated,
     alreadyRegistered: registered.alreadyRegistered,
   }, diagnostics, {
     ...(metadata?.remote ? { canonical: metadata.remote } : {}),
     ...(backend.remote ? { observed: backend.remote } : {}),
+  }, {
+    hasMetadata: metadata !== null,
   });
 }
 
@@ -1125,19 +1117,55 @@ async function inspectStore(entry: {
     openspecRoot = await inspectOpenSpecRoot(root);
     diagnostics.push(...openspecRoot.diagnostics);
 
+    const { hasPlanningShape, pointer } = classifyOpenSpecDir(root);
+    if (
+      !hasPlanningShape &&
+      pointer.filePath !== null &&
+      (pointer.value !== undefined || pointer.malformed !== undefined)
+    ) {
+      diagnostics.push(
+        pointer.malformed
+          ? makeStoreDiagnostic(
+              'error',
+              'invalid_store_pointer',
+              `Registered path declares a malformed store: pointer (${storePointerProblem(pointer.malformed)}) in ${pointer.filePath}.`,
+              {
+                target: 'store.pointer',
+                fix: `Fix or remove the store: line in ${pointer.filePath}, or unregister '${entry.id}'.`,
+              }
+            )
+          : makeStoreDiagnostic(
+              'error',
+              'store_root_pointer_declared',
+              `Registered path is a config-only pointer repo (${pointer.filePath} declares store '${pointer.value}'), not an OpenSpec root.`,
+              {
+                target: 'store.pointer',
+                fix: `Unregister '${entry.id}' and register the target store checkout instead.`,
+              }
+            )
+      );
+    }
+
     try {
       const parsed = await readOptionalStoreMetadataState(root);
       if (!parsed) {
-        metadata = { present: false, valid: false, remote: null };
-        diagnostics.push(makeStoreDiagnostic(
-          'error',
-          'store_metadata_missing',
-          'Store metadata is missing.',
-          {
-            target: 'store.metadata',
-            fix: `Create ${metadataPath} or rerun store register.`,
-          }
-        ));
+        const metadataDirKind = await pathKind(getStoreMetadataDir(root));
+        if (metadataDirKind === 'directory') {
+          metadata = { present: false, valid: false, remote: null };
+          diagnostics.push(makeStoreDiagnostic(
+            'error',
+            'store_metadata_missing',
+            `Found ${STORE_METADATA_DIR_NAME}/ directory without ${metadataPath}; committed store metadata may have been deleted.`,
+            {
+              target: 'store.metadata',
+              fix: `Restore ${metadataPath} or remove the empty ${STORE_METADATA_DIR_NAME}/ directory if you intend to use this root as a local alias.`,
+            }
+          ));
+        } else {
+          // Optional committed identity: alias-only registration is healthy when
+          // the OpenSpec root itself is healthy.
+          metadata = { present: false, valid: null, remote: null };
+        }
       } else if (parsed.id !== entry.id) {
         metadata = { present: true, valid: false, id: parsed.id, remote: null };
         diagnostics.push(makeStoreDiagnostic(
@@ -1182,6 +1210,40 @@ async function inspectStore(entry: {
       git.hasUncommittedChanges = await gitHasUncommittedChanges(root);
       git.hasRemote = await gitHasRemote(root);
       git.originUrl = await gitOriginUrl(root);
+
+      if (
+        metadata.present === false &&
+        metadata.valid === null &&
+        git.hasCommits === true &&
+        (await gitFileEverCommitted(root, `${STORE_METADATA_DIR_NAME}/store.yaml`)) === true
+      ) {
+        diagnostics.push(makeStoreDiagnostic(
+          'warning',
+          'store_metadata_removed',
+          `${STORE_METADATA_DIR_NAME}/store.yaml previously existed in this repository's Git history but is now missing; this store is currently operating as a local alias only.`,
+          {
+            target: 'store.metadata',
+            fix: `Restore ${STORE_METADATA_DIR_NAME}/store.yaml from Git if committed team identity is expected.`,
+          }
+        ));
+      }
+
+      if (
+        !metadata.remote &&
+        entry.backend.remote &&
+        git.originUrl &&
+        entry.backend.remote !== git.originUrl
+      ) {
+        diagnostics.push(makeStoreDiagnostic(
+          'warning',
+          'store_registered_remote_divergence',
+          `The checkout's origin (${git.originUrl}) differs from the origin observed at registration (${entry.backend.remote}).`,
+          {
+            target: 'store.git',
+            fix: `Verify this path still points to the intended repository, or rerun openspec store register ${root} --id ${entry.id} to refresh.`,
+          }
+        ));
+      }
 
       if (git.hasCommits === false) {
         diagnostics.push(makeStoreDiagnostic(

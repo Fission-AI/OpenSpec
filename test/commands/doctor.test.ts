@@ -362,6 +362,32 @@ describe('openspec doctor (3.6)', () => {
     );
   });
 
+  it('reports local alias identity cleanly when store.yaml is absent', async () => {
+    const aliasRoot = mkdir('alias-root');
+    fs.mkdirSync(path.join(aliasRoot, 'openspec', 'specs'), { recursive: true });
+    fs.mkdirSync(path.join(aliasRoot, 'openspec', 'changes'), { recursive: true });
+    fs.writeFileSync(path.join(aliasRoot, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
+
+    const reg = await runCLI(['store', 'register', aliasRoot, '--id', 'alias-root', '--json'], {
+      cwd: tempDir,
+      env,
+    });
+    expect(reg.exitCode).toBe(0);
+
+    const json = await runCLI(['doctor', '--store', 'alias-root', '--json'], { cwd: tempDir, env });
+    expect(json.exitCode).toBe(0);
+    const health = parseJson(json);
+    expect(health.store).toEqual({
+      id: 'alias-root',
+      metadata: { present: false, valid: null },
+      status: [],
+    });
+
+    const human = await runCLI(['doctor', '--store', 'alias-root'], { cwd: tempDir, env });
+    expect(human.exitCode).toBe(0);
+    expect(human.stdout).toContain('  Store: alias-root (local alias, no store.yaml)');
+  });
+
   it('is read-only and changes nothing elsewhere', async () => {
     fs.writeFileSync(path.join(storeRoot, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
     const rootBefore = snapshot(storeRoot);

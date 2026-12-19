@@ -48,12 +48,12 @@ async function gatherHealth(
 
   // Store facts for store-backed roots (explicit --store, a declared
   // pointer, or the global default).
-  // Missing/invalid metadata never reaches here: store resolution
-  // verifies identity first and fails with the existing taxonomy
-  // (recorded amendment - corrupt store.yaml is an exit-1 resolution
-  // failure, not a health finding).
+  // Corrupt or mismatched metadata never reaches here: store resolution
+  // verifies committed identity first and fails closed. Absent metadata
+  // is valid (local alias registration).
   if (root.storeId) {
     const metadata = await readOptionalStoreMetadataState(root.path).catch(() => null);
+    const registeredEntry = registrySnapshot.entries?.find((entry) => entry.id === root.storeId);
     // git -C walks UP the tree: probing a non-repo store nested inside
     // another repo would record the ENCLOSING repo's origin (and drift).
     const isRepo = await isGitRepositoryAtRoot(root.path);
@@ -63,8 +63,11 @@ async function gatherHealth(
     input.storeFacts = {
       id: root.storeId,
       metadataPresent: metadata !== null,
-      metadataValid: metadata !== null,
+      metadataValid: metadata !== null ? true : null,
       ...(metadata?.remote ? { canonicalRemote: metadata.remote } : {}),
+      ...(registeredEntry?.backend.remote
+        ? { registeredRemote: registeredEntry.backend.remote }
+        : {}),
       ...(originUrl ? { originUrl } : {}),
       ...(drift ? { drift } : {}),
     };
@@ -150,7 +153,11 @@ function printHumanHealth(health: RelationshipHealth, declaredReferenceCount: nu
   console.log(`  Location: ${health.root.path}`);
   console.log(`  OpenSpec root: ${health.root.healthy ? 'ok' : 'unhealthy'}`);
   if (health.store) {
-    const metadataNote = health.store.metadata.valid ? 'metadata ok' : 'metadata invalid';
+    const metadataNote = health.store.metadata.present
+      ? health.store.metadata.valid
+        ? 'metadata ok'
+        : 'metadata invalid'
+      : 'local alias, no store.yaml';
     console.log(`  Store: ${health.store.id} (${metadataNote})`);
   }
   if (health.root.binding) {

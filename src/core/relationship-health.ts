@@ -24,7 +24,7 @@ export interface RelationshipHealth {
   };
   store: {
     id: string;
-    metadata: { present: boolean; valid: boolean; remote?: string };
+    metadata: { present: boolean; valid: boolean | null; remote?: string };
     origin_url?: string;
     drift?: { ahead: number; behind: number };
     status: StoreDiagnostic[];
@@ -41,8 +41,9 @@ export interface InspectRelationshipsInput {
   storeFacts?: {
     id: string;
     metadataPresent: boolean;
-    metadataValid: boolean;
+    metadataValid: boolean | null;
     canonicalRemote?: string;
+    registeredRemote?: string;
     originUrl?: string;
     drift?: { ahead: number; behind: number };
   };
@@ -118,6 +119,23 @@ export function inspectRelationships(input: InspectRelationshipsInput): Relation
           'store_remote_divergence',
           `The store.yaml remote (${sanitizeInline(input.storeFacts.canonicalRemote, 200)}) differs from the checkout's origin (${sanitizeInline(input.storeFacts.originUrl, 200)}).`,
           { target: 'store.metadata' }
+        )
+      );
+    } else if (
+      !input.storeFacts.canonicalRemote &&
+      input.storeFacts.registeredRemote &&
+      input.storeFacts.originUrl &&
+      input.storeFacts.registeredRemote !== input.storeFacts.originUrl
+    ) {
+      storeStatus.push(
+        makeStoreDiagnostic(
+          'warning',
+          'store_registered_remote_divergence',
+          `The checkout's origin (${sanitizeInline(input.storeFacts.originUrl, 200)}) differs from the origin observed at registration (${sanitizeInline(input.storeFacts.registeredRemote, 200)}).`,
+          {
+            target: 'store.git',
+            fix: `Verify this path still points to the intended repository, or rerun openspec store register ${input.root.path} --id ${input.storeFacts.id} to refresh.`,
+          }
         )
       );
     }
