@@ -87,6 +87,8 @@ Use `context` for facts and constraints that should shape workflow output. Keep 
 
 **Another language**: because context reaches every artifact, you can add `Write all artifacts in Spanish.` to instruct the agent to write proposal, spec, design, and tasks artifacts in Spanish.
 
+If you run `openspec validate --strict`, see [Requirement keywords](../reference/schemas/spec-driven/index.md#requirement-keywords-shall-and-must) for how validation handles requirements written in another language.
+
 ### rules
 
 `rules` attach to one artifact, keyed by artifact id. Each line is added to that artifact's built-in guidance:
