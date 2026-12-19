@@ -71,6 +71,7 @@ ${PROJECT_ROOT_GUARD}
 
    **Handle states:**
    - If \`state: "blocked"\`: show the message and pause implementation. Skip lifecycle actions.
+     - If \`workingSpecs.issues\` is non-empty, report those issues and stop. Leave the task list alone.
      - If \`missingArtifacts\` is non-empty: ${BLOCKED_STATE_HANDOFF}
      - Otherwise, follow the CLI instruction to create or repair the schema-configured tracking file from existing planning artifacts. Do not assume another artifact is ready or start implementation while blocked.
    - If \`state: "all_done"\`: report that all tracked tasks are complete and suggest review or verification as appropriate before archiving. Skip \`lifecycle.before\`. If \`lifecycle.completed\` is present, read every \`contextFiles\` path first, then handle it following \`lifecycle.handling\`. If \`lifecycleError\` is present, report it and finish.
@@ -94,6 +95,7 @@ ${PROJECT_ROOT_GUARD}
 4. **Read context files**
 
    Read every file path listed under \`contextFiles\` from the apply instructions output.
+   When \`workingSpecs\` is present, reread the current rules in \`contextFiles.specs\` and pause before coding if they materially disagree with the proposal. Use the reviewed wording even if an earlier conversation described a different version.
    The files depend on the schema being used:
    - **spec-driven**: proposal, specs, design, tasks
    - Other schemas: follow the contextFiles from CLI output

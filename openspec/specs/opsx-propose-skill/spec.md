@@ -60,3 +60,30 @@ The propose skill and command SHALL handle configured actions from the initial C
 
 - **WHEN** a completion action only partly succeeds
 - **THEN** the agent keeps the scaffold, reports the known outcome when possible, and leaves any retry to the user
+
+### Requirement: Review the actual spec before implementation
+
+For a change that edits specs directly, Propose SHALL update the affected rules and scenarios in the selected working copy, show the edits and stop before changing implementation code. The proposal SHALL explain why and name the affected capabilities.
+
+#### Scenario: Shorter login links
+
+- **WHEN** a developer proposes shortening login link expiry from fifteen minutes to five
+- **THEN** the spec and its example say five minutes and the implementation still uses fifteen
+- **AND** the author shows the changed wording and preserves unrelated edits and exceptions
+
+#### Scenario: The developer chooses where to work
+
+- **WHEN** the developer proposes on main, on another branch, in a worktree or without Git
+- **THEN** Propose uses the selected OpenSpec root without prompting for a branch or changing Git state
+- **AND** it identifies a separate shared spec location before editing there
+
+#### Scenario: A working copy with other edits
+
+- **WHEN** a developer proposes a change with an unrelated edit already in the spec
+- **THEN** the author describes the edits made during Propose separately from the earlier edit
+- **AND** the author leaves the earlier edit and any staged changes intact
+
+#### Scenario: An idea for later
+
+- **WHEN** the user only wants to explore or save an idea
+- **THEN** the working specs stay as they are

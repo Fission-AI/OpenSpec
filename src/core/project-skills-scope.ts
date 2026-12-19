@@ -5,26 +5,14 @@
  * who pulls it is not asked again.
  */
 
-import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { type Document, isAlias, isMap, isNode, isScalar, parseDocument } from 'yaml';
 import { FileSystemUtils } from '../utils/file-system.js';
+import { replaceProjectConfig } from './edit-project-config.js';
 import { writeFileAtomically } from './file-state.js';
 import { readProjectConfig, resolveConfigFilePath } from './project-config.js';
 
 const KEY = 'skillsScope';
-
-async function replaceConfig(projectPath: string, configPath: string, content: string): Promise<string> {
-  // Replace the file behind an in-project symlink and name that file in the commit hint.
-  const root = await fs.realpath(projectPath);
-  const target = await fs.realpath(configPath);
-  FileSystemUtils.assertProjectArtifactPath(root, target);
-  // Rename alone would allow replacing a read-only file in a writable directory.
-  if (!(await FileSystemUtils.canWriteFile(target))) throw new Error('The config is not writable.');
-  const { mode, gid } = await fs.stat(target);
-  await writeFileAtomically(target, content, { mode: mode & 0o777, gid });
-  return path.join(projectPath, path.relative(root, target));
-}
 
 /** Whether the project recorded that its skills stay in the repository. */
 export function keepsProjectSkills(projectPath: string): boolean {
@@ -55,7 +43,7 @@ export async function rememberProjectSkills(projectPath: string): Promise<string
     throw new Error('The skillsScope setting uses a YAML anchor or alias. Separate it from any linked settings first.');
   }
   doc.set(KEY, 'project');
-  return replaceConfig(projectPath, configPath, doc.toString());
+  return replaceProjectConfig(projectPath, configPath, doc.toString());
 }
 
 /** A failed config edit should not undo a successful install or stop an update. */
@@ -86,7 +74,7 @@ export async function forgetProjectSkills(projectPath: string): Promise<void> {
     if (!isMap(doc.contents) || !doc.has(KEY)) return;
     if (doc.errors.length) throw new Error('Fix the invalid YAML.');
     doc.delete(KEY);
-    await replaceConfig(projectPath, configPath, doc.toString());
+    await replaceProjectConfig(projectPath, configPath, doc.toString());
   } catch (error) {
     const file = FileSystemUtils.toPosixPath(path.relative(projectPath, configPath));
     const reason = error instanceof Error ? error.message : String(error);

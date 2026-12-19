@@ -5,6 +5,7 @@
  */
 
 import type { Ora } from 'ora';
+import path from 'node:path';
 import chalk from 'chalk';
 import { getChangeDir } from '../../core/planning-home.js';
 import {
@@ -265,6 +266,11 @@ export function printStatusText(status: ChangeStatus, options: PrintStatusTextOp
   }
   if (status.changeRoot) {
     console.log(`Change root: ${status.changeRoot}`);
+  }
+  if (status.workingSpecs?.paths.length) {
+    const { root, paths } = status.workingSpecs;
+    console.log(`Working specs in ${root}:`);
+    for (const file of paths) console.log(`  ${path.relative(root, file)}`);
   }
   const skippedSuffix = skippedCount > 0 ? ` (${skippedCount} skipped)` : '';
   console.log(`Progress: ${doneCount}/${total} artifacts complete${skippedSuffix}`);

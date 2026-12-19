@@ -28,7 +28,7 @@ What to write in these fields is covered in [Project configuration](../../custom
 
 ### schema
 
-The workflow schema every change in this project follows. Valid values are `spec-driven` or a schema name the project defines. Run [`openspec schemas`](../cli.md#openspec-schemas) to list the available schema names.
+The default for new changes without a preset. New local projects use [`spec-driven@2`](../schemas/spec-driven/index.md#direct-spec-editing). The earlier `spec-driven` workflow keeps using deltas. An existing change retains its [recorded workflow](change-metadata.md#schema). Run [`openspec schemas`](../cli.md#openspec-schemas) to list the available schema names.
 
 ### context
 
@@ -44,7 +44,7 @@ rules:
     - Keep proposals under 500 words
 ```
 
-Artifact IDs are not restricted to the built-in names, so artifacts from custom schemas work as keys.
+Use `rules.specs` for the working specs in a direct proposal. Custom schemas can use their own artifact IDs as keys.
 
 ### operations
 

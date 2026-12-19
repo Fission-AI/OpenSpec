@@ -22,7 +22,7 @@
 | [`openspec show`](#openspec-show) | Print a change or spec, as markdown or JSON. |
 | [`openspec view`](#openspec-view) | One-screen dashboard of specs and changes. |
 | [`openspec validate`](#openspec-validate) | Check changes and specs for structural issues. |
-| [`openspec archive`](#openspec-archive) | Move a completed change to the archive and update the main specs. |
+| [`openspec archive`](#openspec-archive) | Move a completed change to the archive. Merge deltas for older changes. |
 
 **Workflows and schemas**
 
@@ -138,7 +138,7 @@ OpenSpec Setup Complete
 
 Created: Claude Code
 7 skills in .agents/skills/ (also in .claude/skills/)
-Config: openspec/config.yaml (schema: spec-driven)
+Config: openspec/config.yaml (schema: spec-driven@2)
 
 Getting started:
   Start your first change: /openspec-propose "your idea"
@@ -173,6 +173,12 @@ Update installs the skills that match your current CLI version.
 | Globally | Outside a project or in a project that uses global skills |
 
 Updating project skills leaves global skills unchanged unless you choose to switch.
+
+**Switching to direct spec editing**
+
+In a standard project using the earlier `spec-driven` workflow, an interactive update can [switch future proposals](../start/setup.md#switch-an-existing-project-to-direct-spec-editing). Press Enter to keep using deltas. Automated updates and `--force` keep the project workflow unchanged.
+
+The preview lists the offer in `notes` with code `spec-workflow`. It sets `asks` to `true`. The config edit depends on your answer.
 
 **Switching to global skills**
 
@@ -659,7 +665,7 @@ Prints a change or spec, as markdown or JSON.
 
 ```bash
 openspec show add-rate-limit              # change: prints proposal.md
-openspec show add-rate-limit --diff       # change: append requirement diffs
+openspec show add-rate-limit --diff       # change: show proposed spec edits
 openspec show api                         # spec: prints spec.md
 openspec show api --json --no-scenarios   # spec JSON without scenario text
 ```
@@ -679,9 +685,9 @@ With no name, show asks change or spec, then lists items to pick from. Outside a
 | `--json` | Print structured JSON instead of raw markdown. |
 | `--type <change\|spec>` | Pick the type when a change and a spec share a name. |
 | `--no-interactive` | Never prompt: a missing name becomes an error. |
-| `--deltas-only` | JSON, change: restrict output to deltas. Change JSON is already delta-only, so output matches plain `--json`. |
+| `--deltas-only` | For a change, returns the same output as `--json`. |
 | `--requirements-only` | Deprecated alias for `--deltas-only`. Warns on stderr. |
-| `--diff` | Change: append per-requirement delta diffs. Ignored with a warning for specs. |
+| `--diff` | Compare working specs to HEAD or show individual delta diffs. Ignored with a warning for specs. |
 | `--requirements` | JSON, spec: keep requirement text, empty the `scenarios` arrays. |
 | `--no-scenarios` | JSON, spec: same output as `--requirements`. |
 | `-r, --requirement <id>` | JSON, spec: output one requirement by 1-based position. Can't combine with `--requirements`. |
@@ -703,11 +709,19 @@ Unauthenticated clients can exhaust the API.
 - Add per-client rate limiting to the public API.
 ```
 
-For a change, `--diff` prints the proposal first, then a `Specifications Changed (diffs)` section. ADDED requirements include their full text. REMOVED requirements retain the authored Reason and Migration. RENAMED requirements show FROM and TO. MODIFIED requirements show a unified diff against the matching main requirement.
+**Direct proposals**
+
+`--diff` prints the proposal and compares each spec listed under `## Specs` with the current Git commit. This includes new files and all edits in those working files, including edits by other people. Without a Git baseline it lists the paths to read.
+
+`--json` includes [`workingSpecs`](schemas/spec-driven/index.md#reading-working-specs), `deltaCount: 0` and `deltas: []`. Adding `--diff` returns `comparison` with the commit ID in `base` (or `null`), the patch in `diff` and an explanation in `note`.
+
+**Proposals with deltas**
+
+`--diff` prints the proposal first, then a `Specifications Changed (diffs)` section. ADDED requirements include their full text. REMOVED requirements retain the authored Reason and Migration. RENAMED requirements show FROM and TO. MODIFIED requirements show a unified diff against the matching main requirement.
 
 If a MODIFIED header matches only after folding case or whitespace, the output includes both the diff and a warning that archive matching is exact. If the main spec or requirement is missing, the output warns and prints the full delta block. A MODIFIED block with no textual difference prints `(no textual changes)`.
 
-A change with `--json` is delta-shaped:
+Example JSON for a delta change
 
 ```json
 {
@@ -911,9 +925,13 @@ The warning fires only when the change's whole tracked set holds no checkbox at 
 
 Fenced blocks, HTML comments, YAML front matter and indented code are not scanned, so a pasted terminal sample is never mistaken for a task list.
 
+**Direct proposals**
+
+Validation checks the proposal's spec list, every listed spec in full and the tracked task files. With `--strict`, warnings in unchanged sections of those specs count too. A pending delta for a listed spec or a change-local copy under `specs/` is an error.
+
 **Archive merge findings**
 
-For changes, validate runs archive's merge builder against the current main specs without writing files. It reports merge conflicts, such as a missing `MODIFIED` target or a conflicting `ADDED` requirement, as `INFO`:
+For changes with deltas, validate runs archive's merge builder against the current main specs without writing files. It reports merge conflicts, such as a missing `MODIFIED` target or a conflicting `ADDED` requirement, as `INFO`:
 
 ```text
 ℹ [INFO] api/spec.md: Archive would refuse this delta: api MODIFIED failed for header "### Requirement: Rate limiting" - not found
@@ -1113,14 +1131,18 @@ These custom views keep the full report's keys but omit clean items. They are ne
 
 ## openspec archive
 
-Moves a completed change to the archive and updates the main specs.
+Moves a completed change to the archive.
+
+**Direct proposals** leave the working specs alone. JSON reports `archive.specsUpdated` as `false`. Archive blocks unexpected files under the change's `specs/` folder, even with `--no-validate`. It also blocks a delta that would write to a spec listed in an active direct proposal.
+
+**Proposals with deltas** can merge their changes into the main specs.
 
 When working with an AI agent, use the [archive skill](skills.md#openspec-archive-change). The CLI applies fixed merge rules and can reject spec changes that the skill can reconcile in context.
 
 **Maintenance mode:** We'll fix bugs in the deterministic merge implementation but don't plan to add new merge features. Existing CLI workflows remain supported. We intend to replace the merge implementation and will provide a migration path for scripts and CI before making breaking changes. See [#2033](https://github.com/Fission-AI/OpenSpec/issues/2033).
 
 ```bash
-openspec archive add-rate-limit -y                # archive one change, merge its deltas
+openspec archive add-rate-limit -y                # archive one change
 openspec archive add-rate-limit -y --skip-specs   # archive without touching the specs
 ```
 
@@ -1144,7 +1166,7 @@ With no name, archive prompts you to pick a change. Outside an interactive termi
 
 **Output**
 
-A successful run reports task status, previews the spec updates, applies them, and names the archive folder:
+For a change with deltas, Archive reports task status, previews the spec updates, applies them and names the archive folder.
 
 ```
 Task status: ✓ Complete
@@ -1217,13 +1239,14 @@ openspec new change add-search --goal "Users can search docs"  # record a goal
 `new` has one subcommand, `new change <name>`. It creates `openspec/changes/<name>/` containing a single [`.openspec.yaml` metadata file](configuration/change-metadata.md):
 
 ```yaml
-schema: spec-driven
+schema: spec-driven@2
 created: 2026-08-11
+skip_specs: true
 ```
 
 In a project that links [presets](../customize/presets.md), the file has `preset` in place of `schema`.
 
-Artifacts (proposal, specs, design, tasks) aren't scaffolded here. You write them later, and `openspec status` tells you which one is next.
+OpenSpec sets `skip_specs: true` automatically when there are no change-local spec files to generate. Use `openspec status` to find the next artifact.
 
 **Arguments**
 
@@ -1238,7 +1261,7 @@ Artifacts (proposal, specs, design, tasks) aren't scaffolded here. You write the
 | `--description <text>` | Also create a `README.md` in the change directory with this text. |
 | `--goal <text>` | Store a `goal:` line in `.openspec.yaml`. |
 | `--preset <name>` | [Preset](../customize/presets.md) for the change. Default: the first one linked in `openspec/config.yaml`. |
-| `--schema <name>` | Workflow schema for the change, with no preset. Default: `spec-driven`, the only schema that ships. Can't be combined with `--preset`. |
+| `--schema <name>` | Workflow schema for the change, with no preset. Defaults to the project schema. Fresh local projects use `spec-driven@2`. Can't be combined with `--preset`. |
 | `--json` | Print the created change as JSON instead of text. |
 | `--store <id>` | Use a registered store as the OpenSpec root instead of the current project. |
 
@@ -1246,7 +1269,7 @@ Artifacts (proposal, specs, design, tasks) aren't scaffolded here. You write the
 
 ```
 Created change 'add-caching' at openspec/changes/add-caching/
-Schema: spec-driven
+Schema: spec-driven@2
 Next: openspec status --change add-caching
 ```
 
@@ -1256,7 +1279,7 @@ When no `openspec/` directory was found, `new change` creates one where you are 
 
 ```
 Created change 'add-caching' at openspec/changes/add-caching/
-Schema: spec-driven
+Schema: spec-driven@2
 Next: openspec status --change add-caching
 
 Note: no OpenSpec root was found here, so one was created at openspec/.
@@ -1273,7 +1296,7 @@ With `--json`, in a project that already has `openspec/`:
     "id": "add-caching",
     "path": "/Users/you/projects/my-app/openspec/changes/add-caching",
     "metadataPath": "/Users/you/projects/my-app/openspec/changes/add-caching/.openspec.yaml",
-    "schema": "spec-driven"
+    "schema": "spec-driven@2"
   },
   "root": {
     "path": "/Users/you/projects/my-app",
@@ -1328,7 +1351,9 @@ When the project has no active changes, status prints `No active changes. Create
 
 **Output**
 
-A checklist of the schema's artifacts: `[x]` done, `[ ]` ready to write, `[-]` blocked until the artifacts it depends on exist.
+Direct proposals show the working spec paths separately. In JSON, [`workingSpecs`](schemas/spec-driven/index.md#reading-working-specs) carries the file paths and any problems with the references.
+
+The following examples show the earlier workflow. The checklist marks each artifact `[x]` done, `[ ]` ready to write, `[-]` blocked until the artifacts it depends on exist.
 
 ```
 Change: add-rate-limit
@@ -1455,7 +1480,9 @@ openspec instructions archive --change add-rate-limit    # inputs for archiving
 
 **Output**
 
-The artifact form prints one instruction block: the task, the file to write, how to write it, the artifact's template, and what completing it unlocks.
+For [direct proposals](schemas/spec-driven/index.md#reading-working-specs), use `instructions proposal` to get both the proposal template and working spec guidance. Apply returns the current spec paths in `contextFiles.specs` when the proposal lists any.
+
+The following examples use a change with deltas. The artifact form prints one instruction block: the task, the file to write, how to write it, the artifact's template, and what completing it unlocks.
 
 ```
 <artifact id="proposal" change="add-rate-limit" schema="spec-driven">
@@ -1656,7 +1683,7 @@ With `--json`, failures return a `status` list instead of `actions`. Each entry 
 Prints the resolved template paths for a schema's artifacts.
 
 ```bash
-openspec templates          # default schema: spec-driven
+openspec templates          # use the local project schema
 openspec templates --json   # map of artifact ids to paths
 ```
 
@@ -1664,23 +1691,21 @@ openspec templates --json   # map of artifact ids to paths
 
 | Flag | Effect |
 |---|---|
-| `--schema <name>` | Schema to resolve. Default: `spec-driven`. |
+| `--schema <name>` | Override the project schema. Without a configured schema the fallback is `spec-driven`. |
 | `--json` | Print a JSON map of artifact ids to template paths. |
 
 **Output**
 
 ```
-Schema: spec-driven
+Schema: spec-driven@2
 Source: package
 
 proposal:
-  /usr/local/lib/node_modules/@fission-ai/openspec/schemas/spec-driven/templates/proposal.md
-specs:
-  /usr/local/lib/node_modules/@fission-ai/openspec/schemas/spec-driven/templates/spec.md
+  /usr/local/lib/node_modules/@fission-ai/openspec/schemas/spec-driven@2/templates/proposal.md
 design:
-  /usr/local/lib/node_modules/@fission-ai/openspec/schemas/spec-driven/templates/design.md
+  /usr/local/lib/node_modules/@fission-ai/openspec/schemas/spec-driven@2/templates/design.md
 tasks:
-  /usr/local/lib/node_modules/@fission-ai/openspec/schemas/spec-driven/templates/tasks.md
+  /usr/local/lib/node_modules/@fission-ai/openspec/schemas/spec-driven@2/templates/tasks.md
 ```
 
 `Source` names where the schema resolved from: `project` (`openspec/schemas/` in your project), `user` (a global override), or `package` (built into the CLI). Project wins over user, user over package.
@@ -1688,19 +1713,15 @@ tasks:
 ```json
 {
   "proposal": {
-    "path": "/usr/local/lib/node_modules/@fission-ai/openspec/schemas/spec-driven/templates/proposal.md",
-    "source": "package"
-  },
-  "specs": {
-    "path": "/usr/local/lib/node_modules/@fission-ai/openspec/schemas/spec-driven/templates/spec.md",
+    "path": "/usr/local/lib/node_modules/@fission-ai/openspec/schemas/spec-driven@2/templates/proposal.md",
     "source": "package"
   },
   "design": {
-    "path": "/usr/local/lib/node_modules/@fission-ai/openspec/schemas/spec-driven/templates/design.md",
+    "path": "/usr/local/lib/node_modules/@fission-ai/openspec/schemas/spec-driven@2/templates/design.md",
     "source": "package"
   },
   "tasks": {
-    "path": "/usr/local/lib/node_modules/@fission-ai/openspec/schemas/spec-driven/templates/tasks.md",
+    "path": "/usr/local/lib/node_modules/@fission-ai/openspec/schemas/spec-driven@2/templates/tasks.md",
     "source": "package"
   }
 }
@@ -1732,8 +1753,12 @@ openspec schemas --json   # machine-readable, for agent use
 Available schemas:
 
   spec-driven
-    Default OpenSpec workflow - proposal → specs → design → tasks
+    Review a separate spec delta and merge it at archive
     Artifacts: proposal → specs → design → tasks
+
+  spec-driven@2
+    Review the working spec before implementation
+    Artifacts: proposal → design → tasks
 ```
 
 Schemas from your project are labeled `(project)`, and global overrides are labeled `(user override)`.
@@ -1742,10 +1767,20 @@ Schemas from your project are labeled `(project)`, and global overrides are labe
 [
   {
     "name": "spec-driven",
-    "description": "Default OpenSpec workflow - proposal → specs → design → tasks",
+    "description": "Review a separate spec delta and merge it at archive",
     "artifacts": [
       "proposal",
       "specs",
+      "design",
+      "tasks"
+    ],
+    "source": "package"
+  },
+  {
+    "name": "spec-driven@2",
+    "description": "Review the working spec before implementation",
+    "artifacts": [
+      "proposal",
       "design",
       "tasks"
     ],
@@ -1871,7 +1906,7 @@ openspec schema fork spec-driven my-flow
 | Argument | What it is |
 |---|---|
 | `source` | The schema to copy, from any source location. |
-| `name` | Name for the copy. Kebab-case (`my-workflow`). Default: `<source>-custom`. |
+| `name` | Name for the copy. Kebab-case (`my-workflow`). Defaults to `<source>-custom`. For `spec-driven@2`, the default name is `spec-driven-v2-custom`. |
 
 **Options**
 

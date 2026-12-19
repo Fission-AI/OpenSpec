@@ -35,6 +35,7 @@ export interface UpdatePlanChange {
  * identifiers, for a caller that branches on them.
  */
 export type UpdatePlanNoteCode =
+  | 'spec-workflow'
   | 'legacy-tool-directories'
   | 'legacy-artifacts'
   | 'edited-skills'

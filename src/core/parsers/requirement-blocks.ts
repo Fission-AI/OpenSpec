@@ -380,7 +380,7 @@ export function describeUnappliedContent(content: UnappliedContent, sentenceStar
  * runs to EOF. Fenced lines keep their text, so a `<!--` in a code sample never
  * hides what follows the fence.
  */
-function maskHtmlComments(lines: string[], fenceMask: boolean[]): string[] {
+export function maskHtmlComments(lines: string[], fenceMask: boolean[]): string[] {
   const comments = lines
     .map((line, i) => (fenceMask[i] ? '' : line))
     .join('\n')

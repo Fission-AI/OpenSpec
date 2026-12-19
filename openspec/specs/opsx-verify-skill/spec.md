@@ -260,7 +260,7 @@ The agent SHALL gracefully handle changes with varying artifact completeness.
 - **AND** continue checks supported by the remaining evidence without treating partial coverage as a fully verified check
 
 #### Scenario: Intentional artifact omissions
-- **WHEN** a check has no supporting artifacts because the schema omits task tracking or optional artifacts, or the change declares `skip_specs: true`
+- **WHEN** a check has no supporting artifacts because the schema omits task tracking or optional artifacts, or the change skips deltas and has no working specs
 - **THEN** report the corresponding checks as not applicable and explain why
 - **AND** exclude not-applicable checks from skipped-check counts and readiness assessment
 - **AND** do not require or create optional or intentionally skipped artifacts to obtain a passing report
@@ -276,3 +276,13 @@ The `/opsx:verify` skill and command SHALL ignore the `lifecycle` and `lifecycle
 - **WHEN** Verify's apply read includes `lifecycle` or `lifecycleError`
 - **THEN** Verify neither offers nor runs those actions and does not report the lifecycle error
 - **AND** the verification report is unchanged by those fields
+
+### Requirement: Check the behavior named by a direct proposal
+
+Verify SHALL compare the relevant rules and examples in the referenced specs with the implementation and its tests.
+
+#### Scenario: Direct proposal without delta files
+
+- **WHEN** the proposal names a spec that the author edited directly
+- **THEN** Verify checks the affected behavior even though the change has no delta files
+- **AND** reports missing evidence as unverified

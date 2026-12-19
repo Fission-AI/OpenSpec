@@ -6,6 +6,7 @@
  */
 
 import path from 'path';
+import { newProjectSchema } from './working-specs.js';
 import chalk from 'chalk';
 import ora from 'ora';
 import * as fs from 'fs';
@@ -244,11 +245,17 @@ export class InitCommand {
       );
     }
 
+    // Decide before creating specs/ and changes/. A pre-created empty
+    // directory is a fresh project. Preserve the default of an older root
+    // that has work but no config.
+    const configSchema = extendMode && fs.readdirSync(openspecPath).length > 0
+      ? DEFAULT_SCHEMA
+      : newProjectSchema(projectPath);
     const detectedTools = getAvailableTools(projectPath);
     this.resolveProfileOverride();
     if ((await this.resolveSkillScope(projectPath, detectedTools)) === 'global') {
       const done = await this.setUpWithGlobalSkills(projectPath, openspecPath, {
-        extendMode, integrationsOnly, toolStates: getToolStates(projectPath), detectedTools,
+        extendMode, integrationsOnly, configSchema, toolStates: getToolStates(projectPath), detectedTools,
       });
       if (done) {
         rememberProject(projectPath);
@@ -315,7 +322,7 @@ export class InitCommand {
     // declares its store, so preserve it byte-for-byte.
     const configStatus = integrationsOnly
       ? 'exists' as const
-      : await this.createConfig(openspecPath, extendMode);
+      : await this.createConfig(openspecPath, configSchema);
 
     // Persist an explicit Copilot cloud decision so `openspec update` (which
     // never prompts) honors it. Best-effort: a config-write failure must not
@@ -417,6 +424,7 @@ export class InitCommand {
     context: {
       extendMode: boolean;
       integrationsOnly: boolean;
+      configSchema: string;
       toolStates: Map<string, ToolSkillStatus>;
       detectedTools: AIToolOption[];
     }
@@ -528,7 +536,7 @@ export class InitCommand {
       );
     }
     if (!context.integrationsOnly) await this.createDirectoryStructure(openspecPath, context.extendMode);
-    const configStatus = context.integrationsOnly ? 'exists' : await this.createConfig(openspecPath, context.extendMode);
+    const configStatus = context.integrationsOnly ? 'exists' : await this.createConfig(openspecPath, context.configSchema);
     this.displaySuccessMessage(
       projectPath,
       supported,
@@ -1325,7 +1333,7 @@ export class InitCommand {
     );
   }
 
-  private async createConfig(openspecPath: string, extendMode: boolean): Promise<'created' | 'exists' | 'skipped'> {
+  private async createConfig(openspecPath: string, schema: string): Promise<'created' | 'exists' | 'skipped'> {
     const configPath = path.join(openspecPath, 'config.yaml');
     const configYmlPath = path.join(openspecPath, 'config.yml');
     const configYamlExists = fs.existsSync(configPath);
@@ -1338,7 +1346,7 @@ export class InitCommand {
 
     try {
       const yamlContent = serializeConfig({
-        schema: DEFAULT_SCHEMA,
+        schema,
         context: this.languageContext(),
       });
       FileSystemUtils.assertProjectArtifactPath(path.dirname(openspecPath), configPath);
@@ -1466,7 +1474,7 @@ export class InitCommand {
 
     // Config status
     if (configStatus === 'created') {
-      console.log(`Config: openspec/config.yaml (schema: ${DEFAULT_SCHEMA})`);
+      console.log(`Config: openspec/config.yaml (schema: ${readProjectConfig(projectPath)?.schema ?? DEFAULT_SCHEMA})`);
     } else if (configStatus === 'exists') {
       // Show actual filename (config.yaml or config.yml)
       const configYaml = path.join(projectPath, OPENSPEC_DIR_NAME, 'config.yaml');

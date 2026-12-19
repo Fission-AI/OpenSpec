@@ -13,7 +13,6 @@ import { registerStoreCommand } from './commands/store.js';
 import { registerDoctorCommand } from './commands/doctor.js';
 import { registerContextCommand } from './commands/context.js';
 import { registerWorksetCommand } from './commands/workset.js';
-import { DEFAULT_SCHEMA } from '../commands/workflow/default-schema.js';
 import type {
   StatusOptions,
   InstructionsOptions,
@@ -572,7 +571,7 @@ changeCmd
   .option('--json', 'Output as JSON')
   .option('--deltas-only', 'Show only deltas (JSON only)')
   .option('--requirements-only', 'Alias for --deltas-only (deprecated)')
-  .option('--diff', 'Show per-requirement diffs for delta specs')
+  .option('--diff', 'Show working spec edits against HEAD or per-requirement delta diffs')
   .option('--no-interactive', 'Disable interactive prompts')
   .action(async (changeName?: string, options?: { json?: boolean; requirementsOnly?: boolean; deltasOnly?: boolean; diff?: boolean; noInteractive?: boolean }) => {
     try {
@@ -692,7 +691,7 @@ program
   // change-only flags
   .option('--deltas-only', 'Show only deltas (JSON only, change)')
   .option('--requirements-only', 'Alias for --deltas-only (deprecated, change)')
-  .option('--diff', 'Show per-requirement diffs for delta specs (change)')
+  .option('--diff', 'Show working spec edits against HEAD or per-requirement delta diffs (change)')
   // spec-only flags
   .option('--requirements', 'JSON only: Show only requirements (exclude scenarios)')
   .option('--no-scenarios', 'JSON only: Exclude scenario content')
@@ -898,7 +897,7 @@ lifecycleCmd
 program
   .command('templates')
   .description('Show resolved template paths for all artifacts in a schema')
-  .option('--schema <name>', `Schema to use (default: ${DEFAULT_SCHEMA})`)
+  .option('--schema <name>', 'Override the project schema')
   .option('--json', 'Output as JSON mapping artifact IDs to template paths')
   .action(async (options: TemplatesOptions) => {
     try {
@@ -940,7 +939,7 @@ newCmd
   .option('--description <text>', 'Description to add to README.md')
   .option('--goal <text>', 'Optional goal metadata to store with the change')
   .option('--preset <name>', 'Linked preset to use (default: the first linked preset)')
-  .option('--schema <name>', `Workflow schema to use, with no preset (default: ${DEFAULT_SCHEMA})`)
+  .option('--schema <name>', 'Override the project workflow for this change, without a preset')
   .option('--json', 'Output as JSON')
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
   .addOption(hiddenStorePathOption())

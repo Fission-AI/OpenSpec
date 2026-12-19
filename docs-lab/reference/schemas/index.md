@@ -9,11 +9,12 @@ A schema defines which artifacts a change proposal produces, and in what order. 
 
 ## Available schemas
 
-One schema ships with the CLI:
+The CLI includes two revisions of the same workflow.
 
 | Schema | Artifacts |
 |---|---|
-| [spec-driven](spec-driven/index.md) (default) | `proposal`, `specs`, `design`, `tasks` |
+| [spec-driven@2](spec-driven/index.md#direct-spec-editing) (new local projects) | `proposal`, `design`, `tasks`. The proposal names the working specs. |
+| [spec-driven](spec-driven/index.md#delta-workflow) (earlier projects) | `proposal`, `specs`, `design`, `tasks` |
 
 A project can add its own schemas, and a machine can override globally. Where those folders live and which copy wins is in schema.yaml's [Location](schema-yaml.md#location) section.
 

@@ -61,7 +61,7 @@ I'll walk you through a complete change cycle—from idea to implementation—us
 1. Pick a small, real task in your codebase
 2. Explore the problem briefly
 3. Create a change (the container for our work)
-4. Build the artifacts: proposal → specs → design → tasks
+4. Review the proposal, the affected specs and the tasks
 5. Implement the tasks
 6. Archive the completed change
 
@@ -186,7 +186,7 @@ If the user is continuing an existing change, skip this phase and use its status
 ```
 ## Creating a Change
 
-A "change" in OpenSpec is a container for all the thinking and planning around a piece of work. It lives at the `changeRoot` reported by `openspec status --change "<name>" --json` and holds your artifacts—proposal, specs, design, tasks.
+The change folder holds the plan for this task. The CLI tells us where the specs live and which documents to write.
 
 Let me create one for our task.
 ```
@@ -205,6 +205,8 @@ If `openspec new change` fails, report the error and stop. Otherwise, handle `li
 **SHOW:** Run `openspec status --change "<name>" --json`. Show the user the new `changeRoot` and its `.openspec.yaml`. Use the schema's artifact list to explain which files you'll create during planning.
 
 ---
+
+If status contains `workingSpecs`, replace phases 5 and 6 with one step. Get `openspec instructions proposal --change "<name>" --json` and follow its template and spec rules. Show the proposed rule and an example in the actual file, explain who can see this working edit, and let the user revise it there before continuing to phase 7. Leave code alone. Skip the delta example below.
 
 ## Phase 5: Proposal
 
@@ -436,7 +438,7 @@ Once Apply reports completion, summarize the work and introduce Archive.
 ```
 ## Archiving
 
-When a change is complete, we archive it. The archive workflow offers to merge its spec updates into your main specs, then moves the change to the archive folder.
+Archive keeps the proposal as history. If you edited specs in place, they are already up to date. If the project uses deltas, Archive offers to merge them first.
 
 Archived changes become your project's decision history—you can always find them later to understand why something was built a certain way.
 ```

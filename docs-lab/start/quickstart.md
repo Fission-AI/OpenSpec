@@ -16,18 +16,20 @@ Decide what the first change needs and leave later architecture choices open. As
 
 ## The loop at a glance
 
-Every change moves through the same five steps: you think the idea through with your agent, it drafts a plan, you correct the plan before any code exists, the agent builds from it, and archiving updates your specs with what shipped.
+In a new project, you review the actual spec before your agent writes code. You can change a rule in that file and ask your agent to build from the new wording.
+
+If your project already uses [delta specs](../reference/schemas/spec-driven/index.md#delta-specs-specmd), review the copy in the change folder instead. Archive applies those edits when you finish. [Switch an existing project](setup.md#switch-an-existing-project-to-direct-spec-editing) when your team is ready.
 
 ```mermaid
 flowchart LR
-    explore["1 · Explore<br/>think it through together"] --> propose["2 · Propose<br/>agent drafts the plan"]
-    propose --> review["3 · Review<br/>you correct the plan"]
+    explore["1 · Explore<br/>think it through together"] --> propose["2 · Propose<br/>agent edits the spec"]
+    propose --> review["3 · Review<br/>you correct the wording"]
     review --> apply["4 · Apply<br/>agent builds, task by task"]
-    apply --> archive["5 · Archive<br/>specs absorb the change"]
+    apply --> archive["5 · Archive<br/>file the finished plan"]
     archive -. "next change" .-> explore
 ```
 
-Every prompt below goes in your AI chat, the same place you ask for code. The examples use plain language so they work across tools. You can also invoke a skill directly; the syntax varies by tool ([supported tools](../reference/supported-tools.md)).
+Use the plain language prompts below in your AI chat. You can also [invoke a skill directly](../reference/supported-tools.md).
 
 ## Not sure what to ask? Start with `openspec`
 
@@ -69,121 +71,100 @@ That line starts propose for you, carrying everything you settled. Skip the firs
 
 ## Step 2: Propose
 
-Propose turns the idea into a reviewable plan. Coming from explore, it's already running. Starting cold, when the change is clear in your head, ask directly. In your AI chat:
+If you skipped Explore, ask your agent for a specific change in chat.
 
 ```text
-Propose a change to add rate limiting.
+Propose a change to limit each account to 100 requests per minute.
 ```
 
-The agent asks what it needs to, then writes a change folder:
+Propose writes the rule and an example in the spec, then stops before implementation. It also creates the plan.
 
-```
-openspec/changes/add-rate-limiting/
-├── proposal.md    why, and what changes
-├── specs/         what "done" means, as testable requirements
-├── design.md      technical decisions (only when the change needs one)
-└── tasks.md       the implementation checklist
+```text
+openspec/
+├── specs/rate-limiting/spec.md        the rule and examples
+└── changes/add-rate-limiting/
+    ├── proposal.md                    why this matters and which specs to read
+    ├── design.md                      technical decisions, if needed
+    └── tasks.md                       the implementation checklist
 ```
 
-No code yet. Propose stops at the plan.
+**Work where you are.** The same prompt works on main, on a branch, in a worktree or without Git. Anyone sharing this specs folder sees the proposed wording immediately.
 
 ## Step 3: Review and correct the plan
 
-Fix the plan while it's still words and nothing is built yet. Read in this order:
+Read `proposal.md` for the reason, then open the spec it names. Check an example at the limit. What should happen when the same account sends request 101?
 
-- **`proposal.md`**: is this the right problem, at the right size?
-- **`specs/`**: the highest-value read. Would you accept these requirements as done?
-- **`tasks.md`**: do the tasks cover the specs, and nothing more?
+Suppose the spec allows 100 requests **per device**. Two devices could send 200 requests. Edit the spec yourself or ask your agent in chat.
 
-To fix something, either works:
+```text
+Make the limit per account. Show what happens when one device sends
+60 requests and a second device on the same account sends 41.
+```
 
-- Edit the file yourself. The artifacts are plain markdown, and the files are the plan.
-- Tell your agent what's wrong ("the spec is missing the unauthenticated case"). It revises the artifacts.
+The spec should now say that the second device's last request fails. Check that `tasks.md` covers that case.
+
+**Optional terminal check.** To compare the listed specs with the current Git commit, run this in your terminal.
+
+```bash
+openspec show add-rate-limiting --diff
+```
+
+The comparison includes all local edits to those files. After committing, use your usual commit or pull request view. Without a Git commit, the command points you to the current files.
 
 ## Step 4: Apply
 
-Apply turns the plan into code. Start a fresh chat session, since implementation goes better on a clean context window. In your AI chat:
+Once the spec reads the way you want, ask in chat.
 
 ```text
 Apply the add-rate-limiting change.
 ```
 
-The agent reads the change folder, then works through `tasks.md`, checking off each task as it lands.
+The agent reads the latest wording and works through `tasks.md`. You can start a new chat or resume an interrupted change with the same prompt. The checkboxes record progress.
 
-- **Interrupted, or out of context?** Open a new session and ask it to apply again. It resumes at the first unchecked task.
-- **Plan turned out wrong?** Fix the artifacts (either way from step 3), then continue applying.
-- **Progress** lives in the `tasks.md` checkboxes. There is no hidden state.
+**Changed your mind?** Revise the rule, its example and any affected tasks before you continue. If you abandon the change, undo its spec edits too. Deleting the change folder leaves the spec as you wrote it.
 
 ## Step 5: Archive
 
-Archiving does two things: it updates your main specs with the change's requirements, and it moves the change folder into the archive folder (in `/openspec/changes/archive/*`).
-
-When every box in `tasks.md` is checked, in your AI chat:
+Once the implementation matches the spec and the tasks are complete, ask in chat.
 
 ```text
 Archive the add-rate-limiting change.
 ```
 
-Step through what archiving does:
+Archive moves the plan into history. The spec stays exactly as you reviewed it.
 
 ```file-steps
-## The finished change
-> Implementation is done. The delta spec (what this change adds) still sits inside the change folder; specs/ doesn't know about rate limiting yet.
-  openspec/
-  ├── specs/                                   (no rate-limiting spec yet)
-  └── changes/
-      └── add-rate-limiting/
-          ├── proposal.md
-          ├── tasks.md                         every box checked
-          └── specs/
-              └── rate-limiting/
-                  └── spec.md                  the delta: ADDED requirements
-
-## Requirements land in specs/
-> Each requirement in the delta lands in the main spec: added ones append, modified ones replace their old version. A new capability gets a new spec file.
-  openspec/
-  ├── specs/
-+ │   └── rate-limiting/
-+ │       └── spec.md                          gains "Requirement: Rate limiting"
-  └── changes/
-      └── add-rate-limiting/
-          └── specs/
-              └── rate-limiting/
-                  └── spec.md                  the delta, source of the merge
-
-## The folder moves to archive/
-> The whole change folder, delta included, moves into the archive under a date prefix. Nothing is deleted.
+## Before archive
+> The rule and its example have been in the spec since Propose.
   openspec/
   ├── specs/
   │   └── rate-limiting/
-  │       └── spec.md
+  │       └── spec.md                          100 requests per account
+  └── changes/
+      └── add-rate-limiting/
+          ├── proposal.md
+          └── tasks.md                         every box checked
+
+## After archive
+> Archive moves the change folder and leaves the working spec alone.
+  openspec/
+  ├── specs/
+  │   └── rate-limiting/
+  │       └── spec.md                          100 requests per account
   └── changes/
 -     └── add-rate-limiting/
 +     └── archive/
 +         └── 2026-08-08-add-rate-limiting/
 +             ├── proposal.md
-+             ├── tasks.md
-+             └── specs/rate-limiting/spec.md
-
-## Specs describe the system as built
-> changes/ is clear for the next change. specs/ is the source of truth for what the system does; archive/ is the history of how it got there.
-  openspec/
-  ├── specs/
-  │   └── rate-limiting/
-  │       └── spec.md                          the spec as built
-  └── changes/
-      └── archive/
-          └── 2026-08-08-add-rate-limiting/
++             └── tasks.md
 ```
-
-Git is a separate concern. Commit the change folder with the code, and nothing else about your workflow changes.
 
 ### Keep or prune archived changes
 
-`openspec/changes/archive/` keeps the proposal, design, tasks, and delta for each finished change. In the archive flow above, the delta has already updated `openspec/specs/`.
+`openspec/changes/archive/` keeps the proposal, tasks and any design. Older changes may also contain a `specs/` folder with the deltas Archive applied.
 
-- **Keep the whole change folder** when you want a self-contained record in the current checkout.
-- **Remove an archived change's `specs/` folder** when Git is your spec history. Commit the archive first, then delete `openspec/changes/archive/<change>/specs/`. The proposal, design, and tasks remain in the checkout. `openspec validate --archived` still works because it checks task completion, not applied deltas.
+- **Keep the whole change folder** to keep the reasoning and task history in this checkout.
+- **For older changes**, you can remove the archived `specs/` folder if Git holds your spec history. Commit the archive first, then delete `openspec/changes/archive/<change>/specs/`. The proposal, design, and tasks remain in the checkout. `openspec validate --archived` still works because it checks task completion, not applied deltas.
 - **Remove the whole change folder** only when you no longer need its proposal, design, or task history in the checkout. The current specs do not change, but `openspec validate --archived` and searches of the checkout no longer include that change.
 
 > [!WARNING]
@@ -193,7 +174,7 @@ OpenSpec does not prune archived changes automatically or provide a retention se
 
 ## Going further
 
-- [Delta specs](../reference/schemas/spec-driven/index.md#delta-specs-specmd): how to write the behavior changes in a delta spec.
+- [Spec-driven workflow](../reference/schemas/spec-driven/index.md) covers both ways to write specs.
 - [Profiles](../customize/profiles.md): optional workflows beyond the core set (verify before archive, incremental planning).
 
 ## Advanced guides

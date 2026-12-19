@@ -56,6 +56,8 @@ In both branches, never create the root as a side effect: do not run `openspec i
 
    The JSON includes `planningHome.root`. Main specs live under `<planningHome.root>/openspec/specs/` — use that (store-aware) root for every main-spec path below, not a hardcoded repo path. When a store is selected it points at the store, not the current repository.
 
+   If status includes `workingSpecs`, explain that the edits are already in the working specs and stop. Before writing a delta to a main spec, check the other active changes in this root for overlapping `workingSpecs.paths` in status. On an overlap, name both changes and stop before syncing or archiving either one.
+
 3. **Find delta specs**
 
    Use `artifactPaths.specs.existingOutputPaths` from the status JSON as the

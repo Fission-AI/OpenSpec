@@ -13,6 +13,7 @@ import {
 } from '../../utils/nested-change.js';
 import * as fs from 'fs';
 import { getSchemaDir, listSchemas } from '../../core/artifact-graph/index.js';
+import type { WorkingSpecs } from '../../core/working-specs.js';
 import type { ReferenceIndexEntry } from '../../core/references.js';
 import type { OperationLifecycleFields } from '../../core/lifecycle.js';
 import { isRootSelectionError } from '../../core/root-selection.js';
@@ -41,6 +42,7 @@ export interface TaskItem {
 }
 
 export interface ApplyInstructions extends OperationLifecycleFields {
+  workingSpecs?: WorkingSpecs;
   changeName: string;
   changeDir: string;
   schemaName: string;

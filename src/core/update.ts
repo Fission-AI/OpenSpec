@@ -218,6 +218,25 @@ export class UpdateCommand {
    * @param projectPath - Path to the project root containing the openspec directory
    */
   async execute(projectPath: string): Promise<void> {
+    await this.refresh(projectPath);
+    if (this.force || (!this.dryRun && !isInteractive())) return;
+    const { planWorkflowUpgrade, applyWorkflowUpgrade } = await import('./workflow-upgrade.js');
+    const root = path.resolve(projectPath);
+    const plan = await planWorkflowUpgrade(root);
+    if (!plan) return;
+    if (!this.shouldPrompt()) {
+      this.recorder?.addNote('spec-workflow', plan.message);
+      return;
+    }
+    const { confirm } = await import('@inquirer/prompts');
+    this.log(plan.message);
+    if (await confirm({ message: 'Edit specs during Propose for future changes?', default: false })) {
+      const file = await applyWorkflowUpgrade(root, plan);
+      this.log(`Updated ${file}. Share this file and update OpenSpec on other machines and in CI.`);
+    }
+  }
+
+  private async refresh(projectPath: string): Promise<void> {
     const resolvedProjectPath = path.resolve(projectPath);
     const { projectHasOwnSkills, isHomeFolder, readGlobalSkills } = await import('./global-skills.js');
     let globalSkills: Awaited<ReturnType<typeof readGlobalSkills>> = { skills: [], agents: [] };

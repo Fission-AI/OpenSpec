@@ -106,9 +106,21 @@ The show command SHALL support various output formats consistent with existing c
 
 #### Scenario: Diff with no delta specs
 
-- **WHEN** executing `openspec show <change-name> --diff` and the change has no delta spec files
+- **WHEN** executing `openspec show <change-name> --diff` and a delta-based change has no delta spec files
 - **THEN** print a message reporting that the change has no delta specs to diff
 - **AND** exit with code 0
+
+#### Scenario: Review a direct edit
+
+- **WHEN** someone runs `openspec show <change-name> --diff` for a direct proposal in a Git checkout
+- **THEN** show the working edits to the listed specs against HEAD, including staged edits and new specs
+- **AND** label the comparison so the reader knows it can include other edits to those files
+- **AND** leave the index, branch and working files untouched
+
+#### Scenario: No Git comparison available
+
+- **WHEN** the folder has no Git history or Git is unavailable
+- **THEN** show which specs to read and explain why there is no comparison
 
 #### Scenario: Diff flag on non-change item
 

@@ -101,7 +101,9 @@ In both branches, never create the root as a side effect: do not run `openspec i
       - The CLI counts only `x`/`X` checkbox markers as complete; other markers remain incomplete
       - If `totalTasks` is zero, note as "No tasks"
 
-   c. **Delta specs** - Check `artifactPaths.specs.existingOutputPaths` from status JSON
+   c. For changes with `workingSpecs`, skip sync and its prompts. Keep the lifecycle actions and use the CLI in step 8c.
+
+      **Delta specs** - Check `artifactPaths.specs.existingOutputPaths` from status JSON
       - List which capability specs exist
       - For each, extract requirement names (lines matching `### Requirement: <name>`)
       - Treat this list as the only delta-spec source. If the `specs` entry is
@@ -118,6 +120,8 @@ In both branches, never create the root as a side effect: do not run `openspec i
       - Checking here, before any main spec is written, matches `openspec archive`: a collision found after sync would leave main specs rewritten for an archive that never happened
 
 4. **Detect spec conflicts**
+
+   Before writing a delta to a main spec, check the other active changes in this root for overlapping `workingSpecs.paths` in status. On an overlap, name both changes and stop before syncing or archiving either one.
 
    Build a map keyed by `<capability-path>`, the exact path relative to `specs/`:
 
@@ -238,6 +242,8 @@ In both branches, never create the root as a side effect: do not run `openspec i
       - If sync failed or any capability does not match verification, report what differs and fail/skip moving that change's `changeRoot` — do not archive that change. `changeRoot` remains intact.
 
    c. **Perform the archive**:
+
+      For a change with `workingSpecs`, run `openspec archive "<name>" --yes --json` with the selected store. Use the returned archive path. Never run the manual move below for that change, even on error. On failure mark this change Failed and continue. On success, handle its completed actions.
 
       Target name: use the `<target-name>` recorded for this change in step 3d, unchanged. Never recompute it here: a batch that runs past midnight would check one date in step 3 and move to another.
 

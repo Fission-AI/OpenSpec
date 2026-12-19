@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { getSchemaDir, loadSchemaFromDir, listSchemasWithInfo } from './resolver.js';
+import { readWorkingSpecs, type WorkingSpecs } from '../working-specs.js';
 import { ArtifactGraph } from './graph.js';
 import { detectCompleted } from './state.js';
 import {
@@ -52,6 +53,8 @@ export class TemplateLoadError extends Error {
  * Change context containing graph, completion state, and metadata.
  */
 export interface ChangeContext {
+  /** Specs in the selected working copy, separate from generated change artifacts. */
+  workingSpecs?: WorkingSpecs;
   /** The artifact dependency graph */
   graph: ArtifactGraph;
   /** Set of completed artifact IDs */
@@ -93,6 +96,8 @@ export interface LoadChangeContextOptions {
  * Enriched instructions for creating an artifact.
  */
 export interface ArtifactInstructions {
+  /** Specs in the selected working copy, separate from generated change artifacts. */
+  workingSpecs?: WorkingSpecs;
   /** Change name */
   changeName: string;
   /** Artifact ID */
@@ -183,6 +188,8 @@ export interface ArtifactStatus {
  * Formatted change status.
  */
 export interface ChangeStatus {
+  /** Specs in the selected working copy, separate from generated change artifacts. */
+  workingSpecs?: WorkingSpecs;
   /** Change name */
   changeName: string;
   /** Schema name */
@@ -313,8 +320,14 @@ export function loadChangeContext(
     projectConfig: options.projectConfig,
   });
 
-  const graph = ArtifactGraph.fromSchema(loadSchemaFromDir(schema.dir));
+  const definition = loadSchemaFromDir(schema.dir);
+  const graph = ArtifactGraph.fromSchema(definition);
   const completed = detectCompleted(graph, changeDir);
+  const workingSpecs = readWorkingSpecs(projectRoot, changeDir, definition);
+  if (workingSpecs?.issues.length) {
+    warnings.push(...workingSpecs.issues);
+    completed.delete('proposal');
+  }
 
   // A change that declares skip_specs has no spec deltas by design, so
   // artifacts generating into specs/ count as complete; otherwise the graph
@@ -335,6 +348,7 @@ export function loadChangeContext(
     completed,
     schemaName: schema.name,
     schemaDir: schema.dir,
+    ...(workingSpecs ? { workingSpecs } : {}),
     ...(preset ? { preset } : {}),
     changeName,
     changeDir,
@@ -405,6 +419,7 @@ export function generateInstructions(
       ...listSchemasWithInfo(effectiveProjectRoot ?? undefined).flatMap((s) => s.artifacts),
       ...presets.flatMap(presetArtifactIds),
     ]);
+    if (context.workingSpecs) validArtifactIds.add('specs');
     ruleWarnings.push(...validateConfigRules(projectConfig.rules, validArtifactIds));
   }
   // A preset's rules are only for its own schema.
@@ -433,6 +448,10 @@ export function generateInstructions(
   return {
     changeName: context.changeName,
     artifactId: artifact.id,
+    ...(context.workingSpecs ? { workingSpecs: {
+      ...context.workingSpecs,
+      ...(settings?.rules?.specs?.length ? { rules: settings.rules.specs } : {}),
+    } } : {}),
     schemaName: context.schemaName,
     ...(context.preset ? { preset: context.preset.name } : {}),
     changeDir: context.changeDir,
@@ -455,9 +474,12 @@ export function generateInstructions(
   };
 }
 
-/** The IDs of the artifacts in a preset's schema. */
+/** Rule targets include the working specs even though they are inputs. */
 function presetArtifactIds(preset: Preset): string[] {
-  return loadSchemaFromDir(preset.schema.dir).artifacts.map((artifact) => artifact.id);
+  const schema = loadSchemaFromDir(preset.schema.dir);
+  const ids = schema.artifacts.map(artifact => artifact.id);
+  if (schema.workingSpecs) ids.push('specs');
+  return ids;
 }
 
 /** One warning for each artifact ID in a preset's rules that its schema doesn't have. */
@@ -587,6 +609,7 @@ export function formatChangeStatus(
     ...(context.preset ? { preset: context.preset.name } : {}),
     planningHome: summarizePlanningHome(context.planningHome),
     changeRoot: context.changeDir,
+    ...(context.workingSpecs ? { workingSpecs: context.workingSpecs } : {}),
     artifactPaths,
     isPlanningComplete: isComplete,
     isComplete,

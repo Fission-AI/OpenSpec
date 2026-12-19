@@ -51,12 +51,13 @@ AI:  Let me look at your styling setup...
 You: Yes, let's do it.
 
 You: /openspec-propose add-dark-mode
-AI:  Created openspec/changes/add-dark-mode/
-     ✓ proposal.md — why we're doing this, what's changing
-     ✓ specs/       — requirements and scenarios
-     ✓ design.md    — technical approach
-     ✓ tasks.md     — implementation checklist
-     Ready for implementation!
+AI:  I updated openspec/specs/appearance/spec.md and wrote the plan
+     in openspec/changes/add-dark-mode/. The app follows the system
+     theme until you pick one. I haven't changed the code yet.
+
+You: If I pick dark mode and restart the app, does my choice stick?
+AI:  The spec left that open. I've added a restart example.
+     Your choice survives a restart, even if the system theme changes.
 
 You: /openspec-apply-change
 AI:  Implementing tasks...
@@ -68,16 +69,16 @@ AI:  Implementing tasks...
 
 You: /openspec-archive-change
 AI:  Archived to openspec/changes/archive/2025-01-23-add-dark-mode/
-     Specs updated. Ready for the next feature.
+     The spec stayed as you reviewed it.
 ```
 
 <details>
 <summary><strong>What do the specs actually look like?</strong></summary>
 
-Plain Markdown — requirements with concrete scenarios, no special syntax to learn. Here's what goes in the `specs/` folder created above:
+The rule and examples live together in `openspec/specs/appearance/spec.md`.
 
 ```markdown
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Theme selection
 The app SHALL let users switch between light and dark themes,
@@ -85,10 +86,15 @@ defaulting to the system preference.
 
 #### Scenario: User toggles dark mode
 - **WHEN** the user clicks the theme toggle
-- **THEN** the app switches to dark mode and persists the choice
+- **THEN** the app switches to dark mode and saves the choice
+
+#### Scenario: Restart after the system theme changes
+- **GIVEN** the user chose dark mode
+- **WHEN** the user restarts the app with the system in light mode
+- **THEN** the app opens in dark mode
 ```
 
-Your AI writes these; you review the plan before any code is written.
+Review the wording before implementation. Edit the spec yourself or ask your agent to revise it. Apply reads that same file.
 
 OpenSpec is built with OpenSpec — browse this repo's live [specs](openspec/specs) and in-flight [changes](openspec/changes) for real examples at scale.
 
@@ -171,7 +177,7 @@ Full documentation lives at **[openspec.dev/docs](https://openspec.dev/docs)**.
 AI coding assistants are powerful but unpredictable when requirements live only in chat history. OpenSpec adds a lightweight spec layer so you agree on what to build before any code is written.
 
 - **Agree before you build** — human and AI align on specs before code gets written
-- **Stay organized** — each change gets its own folder with proposal, specs, design, and tasks
+- **Review rules in context** — read the proposed rule next to the existing examples and exceptions
 - **Work fluidly** — update any artifact anytime, no rigid phase gates
 - **Use your tools** — works with 30+ AI assistants via skills
 
@@ -206,6 +212,12 @@ Run this once to refresh the skills installed on your machine. If your team keep
 ```bash
 openspec update
 ```
+
+**Choose when your project switches**
+
+New local projects edit specs directly during Propose. You can work on main, on a branch, in a worktree or without Git. Anyone sharing the same specs folder sees the draft right away.
+
+Existing projects keep their workflow. After your team and CI have the new CLI, run `openspec update` in a standard project to switch future proposals. Open changes finish the way they started.
 
 ## Usage Notes
 

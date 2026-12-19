@@ -84,6 +84,7 @@ ${PROJECT_ROOT_GUARD}
      - Recommendation: "Complete task: <description>" or "Mark as done if already implemented"
 
    **Spec Coverage**:
+   - When Apply returns \`workingSpecs\`, use the proposal to identify the affected rules in \`contextFiles.specs\`. For each affected rule, cite its implementation and the test for each example. Check removed behavior is gone. Report these findings under Spec Coverage, Requirement Implementation Mapping and Scenario Coverage. Report missing or conflicting evidence as not verified. An explicit no-behavior change needs no spec checks. Continue at step 7 after these checks. The delta checks below and the generated \`skip_specs\` marker do not apply to working specs.
    - If status marks the spec artifact skipped by \`skip_specs: true\`, or the schema defines no spec artifact (no artifact whose \`artifactPaths.<id>.outputPath\` is under \`specs/\`), report the spec-dependent checks as not applicable.
    - Otherwise, \`contextFiles\` is keyed by artifact id, and artifact ids come from the active schema, so do not assume an id such as \`specs\`. The spec artifacts are those whose \`artifactPaths.<id>.outputPath\` is under \`specs/\`; read their files from \`contextFiles.<id>\`. If those spec files are absent or empty, mark **Spec Coverage**, **Requirement Implementation Mapping**, and **Scenario Coverage** as not verified; do not treat any of them as clean.
    - If delta specs exist in those spec files:
@@ -297,6 +298,7 @@ ${PROJECT_ROOT_GUARD}
      - Recommendation: "Complete task: <description>" or "Mark as done if already implemented"
 
    **Spec Coverage**:
+   - When Apply returns \`workingSpecs\`, use the proposal to identify the affected rules in \`contextFiles.specs\`. For each affected rule, cite its implementation and the test for each example. Check removed behavior is gone. Report these findings under Spec Coverage, Requirement Implementation Mapping and Scenario Coverage. Report missing or conflicting evidence as not verified. An explicit no-behavior change needs no spec checks. Continue at step 7 after these checks. The delta checks below and the generated \`skip_specs\` marker do not apply to working specs.
    - If status marks the spec artifact skipped by \`skip_specs: true\`, or the schema defines no spec artifact (no artifact whose \`artifactPaths.<id>.outputPath\` is under \`specs/\`), report the spec-dependent checks as not applicable.
    - Otherwise, \`contextFiles\` is keyed by artifact id, and artifact ids come from the active schema, so do not assume an id such as \`specs\`. The spec artifacts are those whose \`artifactPaths.<id>.outputPath\` is under \`specs/\`; read their files from \`contextFiles.<id>\`. If those spec files are absent or empty, mark **Spec Coverage**, **Requirement Implementation Mapping**, and **Scenario Coverage** as not verified; do not treat any of them as clean.
    - If delta specs exist in those spec files:

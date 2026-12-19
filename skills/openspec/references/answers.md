@@ -4,8 +4,8 @@ Check an answer against the CLI's own help (`openspec <command> --help`) before 
 
 ## Where things live
 
-- `openspec/specs/<capability>/spec.md`: how the system behaves today, as requirements with scenarios.
-- `openspec/changes/<name>/`: one planned change. Usually `proposal.md`, `specs/` (the spec updates), `design.md` (optional), and `tasks.md`.
+- `openspec/specs/<capability>/spec.md`: the intended behavior in this working copy, with examples.
+- `openspec/changes/<name>/`: one planned change. The proposal names affected specs. Older projects keep their proposed edits here as deltas.
 - `openspec/changes/archive/`: finished changes.
 - `openspec/config.yaml`: the project's schema, workflow guidance, and linked presets.
 

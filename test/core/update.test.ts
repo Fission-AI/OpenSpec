@@ -176,6 +176,35 @@ describe('UpdateCommand', () => {
     await fs.rm(testDir, { recursive: true, force: true });
   });
 
+  it('previews the project upgrade, then changes only the default for future work', async () => {
+    const configPath = path.join(testDir, 'openspec', 'config.yaml');
+    const before = '# Team settings\nschema: spec-driven # team default\nskillsScope: project\nrules:\n  specs:\n    - Keep exceptions\n';
+    await fs.writeFile(configPath, before);
+    const old = path.join(testDir, 'openspec', 'changes', 'pending');
+    await fs.mkdir(old, { recursive: true });
+    const metadata = path.join(old, '.openspec.yaml');
+    await fs.writeFile(metadata, 'schema: spec-driven\n');
+    await new InitCommand({ tools: 'claude', scope: 'project' }).execute(testDir);
+
+    const plan = await new UpdateCommand({ dryRun: true }).plan(testDir);
+    expect(plan.asks).toBe(true);
+    expect(plan.notes).toContainEqual(expect.objectContaining({ code: 'spec-workflow' }));
+    await updateCommand.execute(testDir); // A non-interactive update.
+    expect(await fs.readFile(configPath, 'utf8')).toBe(before);
+    interactiveState.value = true;
+    await new UpdateCommand({ force: true }).execute(testDir);
+    expect(confirmMock).not.toHaveBeenCalled();
+
+    confirmMock.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await updateCommand.execute(testDir);
+    expect(await fs.readFile(configPath, 'utf8')).toBe(before);
+    await updateCommand.execute(testDir);
+    expect(await fs.readFile(configPath, 'utf8')).toBe(before.replace('spec-driven', 'spec-driven@2'));
+    expect(await fs.readFile(metadata, 'utf8')).toBe('schema: spec-driven\n');
+    await updateCommand.execute(testDir);
+    expect(confirmMock).toHaveBeenCalledTimes(2);
+  }, 60_000);
+
   it('does not ask again after an explicit project install', async () => {
     delete process.env.OPENSPEC_SKILLS_SCOPE;
     await new InitCommand({ scope: 'project', tools: 'claude' }).execute(testDir);

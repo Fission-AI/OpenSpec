@@ -2,6 +2,7 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import chalk from 'chalk';
 import { JsonConverter } from '../core/converters/json-converter.js';
+import { readWorkingSpecs } from '../core/working-specs.js';
 import { Validator } from '../core/validation/validator.js';
 import { VALIDATION_MESSAGES } from '../core/validation/constants.js';
 import { ChangeParser } from '../core/parsers/change-parser.js';
@@ -99,10 +100,9 @@ export class ChangeCommand {
   /**
    * Show a change proposal.
    * - Text mode: raw markdown passthrough (no filters)
-   * - JSON mode: minimal object with deltas; --deltas-only returns same object with filtered deltas
-   *   Note: --requirements-only is deprecated alias for --deltas-only
-   * - --diff: per-requirement diffs of the delta specs against the main specs,
-   *   appended in text mode and attached to MODIFIED deltas in JSON mode
+   * - JSON mode: change ID, title and either working spec paths or deltas.
+   * - --diff: compare listed specs with HEAD for a direct proposal. For
+   *   delta workflows, compare MODIFIED requirements with their main specs.
    */
   async show(changeName?: string, options?: { json?: boolean; requirementsOnly?: boolean; deltasOnly?: boolean; diff?: boolean; noInteractive?: boolean; rootOutput?: RootOutput }): Promise<void> {
     await this.preparePresets(options?.json);
@@ -169,13 +169,38 @@ export class ChangeCommand {
     }
     FileSystemUtils.assertPathWithin(path.dirname(proposalPath), proposalPath);
 
+    const root = this.rootPath ?? process.cwd();
+    if (options?.json && options.requirementsOnly) {
+      console.error('Flag --requirements-only is deprecated; use --deltas-only instead.');
+    }
+    const specs = options?.json || options?.diff ? readWorkingSpecs(root, changeDir) : undefined;
+    if (specs && options) {
+      if (options.diff && specs.issues.length) throw new Error(specs.issues.join('\n'));
+      const proposal = await fs.readFile(proposalPath, 'utf8');
+      const comparison = options.diff
+        ? await (await import('../core/working-spec-diff.js')).compareWorkingSpecs(root, specs.paths)
+        : undefined;
+      if (options.json) {
+        console.log(JSON.stringify({
+          id: changeName,
+          title: this.extractTitle(proposal, changeName),
+          deltaCount: 0, deltas: [],
+          workingSpecs: specs,
+          ...(comparison ? { comparison } : {}),
+          ...(options.rootOutput ? { root: options.rootOutput } : {}),
+        }, null, 2));
+      } else if (comparison) {
+        console.log(proposal);
+        console.log(comparison.note);
+        if (comparison.diff) console.log(comparison.diff);
+        else for (const file of specs.paths) console.log(`  ${file}`);
+      }
+      return;
+    }
+
     if (options?.json) {
       FileSystemUtils.assertPathWithin(changeDir, proposalPath);
       const jsonOutput = await this.converter.convertChangeToJson(proposalPath);
-
-      if (options.requirementsOnly) {
-        console.error('Flag --requirements-only is deprecated; use --deltas-only instead.');
-      }
 
       const parsed: Change = JSON.parse(jsonOutput);
       FileSystemUtils.assertPathWithin(changeDir, proposalPath);
@@ -560,7 +585,7 @@ export class ChangeCommand {
     loadChangePreset(changeDir, process.cwd());
 
     const validator = new Validator(options?.strict || false);
-    const report = await validator.validateChangeDeltaSpecs(changeDir, {
+    const report = await validator.validateChangeSpecs(changeDir, {
       // Derived from changesPath so the main specs come from the same root the
       // change itself was resolved against.
       mainSpecsDir: path.join(path.dirname(changesPath), 'specs'),
@@ -581,7 +606,7 @@ export class ChangeCommand {
       });
       if (!report.valid) {
         // Next steps footer to guide fixing issues
-        this.printNextSteps(report.issues);
+        if (!readWorkingSpecs(process.cwd(), changeDir)) this.printNextSteps(report.issues);
         if (!options?.json) {
           process.exitCode = 1;
         }

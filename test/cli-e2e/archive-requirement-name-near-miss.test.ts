@@ -81,7 +81,7 @@ async function seededProject() {
   const cli = (args: string[]) => runCLI(args, { cwd: project, env, timeoutMs: 60_000 });
 
   expect((await cli(['init', '--tools', 'claude'])).exitCode).toBe(0);
-  expect((await cli(['new', 'change', 'seed'])).exitCode).toBe(0);
+  expect((await cli(['new', 'change', 'seed', '--schema', 'spec-driven'])).exitCode).toBe(0);
   const seedDir = path.join(project, 'openspec', 'changes', 'seed');
   await fs.mkdir(path.join(seedDir, 'specs', 'billing'), { recursive: true });
   await fs.writeFile(path.join(seedDir, 'proposal.md'), PROPOSAL);
@@ -89,7 +89,7 @@ async function seededProject() {
   await fs.writeFile(path.join(seedDir, 'specs', 'billing', 'spec.md'), SEED);
   expect((await cli(['archive', 'seed', '--yes'])).exitCode).toBe(0);
 
-  expect((await cli(['new', 'change', 'edit'])).exitCode).toBe(0);
+  expect((await cli(['new', 'change', 'edit', '--schema', 'spec-driven'])).exitCode).toBe(0);
   const editDir = path.join(project, 'openspec', 'changes', 'edit');
   await fs.mkdir(path.join(editDir, 'specs', 'billing'), { recursive: true });
   await fs.writeFile(path.join(editDir, 'proposal.md'), PROPOSAL);

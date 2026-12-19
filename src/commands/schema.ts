@@ -760,7 +760,7 @@ export async function schemaForkCommand(source: string, name?: string, options?:
 
   try {
     const projectRoot = process.cwd();
-    const destinationName = name || `${source}-custom`;
+    const destinationName = name || `${source.replace(/@(\d+)$/, '-v$1')}-custom`;
 
     // Validate destination name
     if (!isValidSchemaName(destinationName)) {
