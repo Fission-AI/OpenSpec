@@ -90,7 +90,12 @@ describe('config edit', () => {
   });
 
   afterEach(() => {
-    process.env = originalEnv;
+    // Restore in place. Replacing process.env would leave the real environment,
+    // which the editor process inherits, holding this test's values.
+    for (const key of Object.keys(process.env)) {
+      if (!(key in originalEnv)) delete process.env[key];
+    }
+    Object.assign(process.env, originalEnv);
     process.exitCode = originalExitCode;
     fs.rmSync(fixture.tempDir, { recursive: true, force: true });
     consoleErrorSpy.mockRestore();
