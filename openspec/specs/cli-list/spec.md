@@ -80,8 +80,8 @@ The command SHALL gracefully handle missing files and directories with appropria
 #### Scenario: Missing changes directory
 
 - **WHEN** `openspec/changes/` directory doesn't exist
-- **THEN** display error: "No OpenSpec changes directory found. Run 'openspec init' first."
-- **AND** exit with code 1
+- **THEN** display "No active changes found."
+- **AND** exit with code 0
 
 ### Requirement: Sorting
 
@@ -90,6 +90,11 @@ The command SHALL maintain consistent ordering of changes for predictable output
 #### Scenario: Ordering changes
 
 - **WHEN** displaying multiple changes
+- **THEN** sort them by most recently modified first
+
+#### Scenario: Ordering changes by name
+
+- **WHEN** `openspec list --sort name` is executed
 - **THEN** sort them in alphabetical order by change name
 
 ## Why

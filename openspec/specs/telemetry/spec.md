@@ -100,22 +100,22 @@ The system SHALL generate a random UUID as an anonymous identifier on first tele
 - **THEN** no anonymousId is ever generated or stored
 
 ### Requirement: Immediate event sending
-The system SHALL send telemetry events immediately without batching, using `flushAt: 1` and `flushInterval: 0` configuration.
+The system SHALL send each telemetry event immediately, one request per event, without batching.
 
 #### Scenario: Event transmission timing
 - **WHEN** a command executes
 - **THEN** the telemetry event is sent immediately, not queued for batch transmission
 
 ### Requirement: Graceful shutdown
-The system SHALL call `posthog.shutdown()` before CLI exit to ensure pending events are flushed.
+The system SHALL wait for telemetry events that are still being sent before the CLI exits.
 
 #### Scenario: Normal exit
 - **WHEN** a command completes successfully
-- **THEN** the system awaits `shutdown()` before exiting
+- **THEN** the system waits for pending telemetry events before exiting
 
 #### Scenario: Error exit
 - **WHEN** a command fails with an error
-- **THEN** the system still awaits `shutdown()` before exiting
+- **THEN** the system still waits for pending telemetry events before exiting
 
 ### Requirement: Silent failure handling
 The system SHALL silently ignore telemetry failures without affecting CLI functionality.
