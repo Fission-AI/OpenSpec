@@ -9,6 +9,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { type Document, isAlias, isMap, isNode, isScalar, parseDocument } from 'yaml';
 import { FileSystemUtils } from '../utils/file-system.js';
+import { YamlEditError, changeSettings, replaceSetting } from '../utils/edit-yaml.js';
 import { writeFileAtomically } from './file-state.js';
 import { readProjectConfig, resolveConfigFilePath } from './project-config.js';
 
@@ -43,7 +44,8 @@ export async function rememberProjectSkills(projectPath: string): Promise<string
     return file;
   }
   FileSystemUtils.assertProjectArtifactPath(projectPath, configPath);
-  const doc: Document = parseDocument(await FileSystemUtils.readFile(configPath));
+  const source = await FileSystemUtils.readFile(configPath);
+  const doc: Document = parseDocument(source);
   if (doc.errors.length > 0 || (doc.contents !== null && !isMap(doc.contents))) {
     throw new Error('The config must be a valid YAML mapping.');
   }
@@ -54,8 +56,18 @@ export async function rememberProjectSkills(projectPath: string): Promise<string
   if (isAlias(scope) || (isNode(scope) && scope.anchor)) {
     throw new Error('The skillsScope setting uses a YAML anchor or alias. Separate it from any linked settings first.');
   }
-  doc.set(KEY, 'project');
-  return replaceConfig(projectPath, configPath, doc.toString());
+  let content: string;
+  try {
+    // A new setting goes after the last one, above the example comments.
+    content = isScalar(scope)
+      ? replaceSetting(configPath, source, KEY, KEY, 'project')
+      : changeSettings(configPath, source, { [KEY]: `${KEY}: project\n` }, { add: 'after-last' });
+  } catch (error) {
+    if (!(error instanceof YamlEditError)) throw error;
+    doc.set(KEY, 'project'); // For example, the config is written in braces.
+    content = doc.toString();
+  }
+  return replaceConfig(projectPath, configPath, content);
 }
 
 /** A failed config edit should not undo a successful install or stop an update. */
@@ -82,11 +94,19 @@ export async function forgetProjectSkills(projectPath: string): Promise<void> {
   if (!configPath) return;
   try {
     FileSystemUtils.assertProjectArtifactPath(projectPath, configPath);
-    const doc = parseDocument(await FileSystemUtils.readFile(configPath));
+    const source = await FileSystemUtils.readFile(configPath);
+    const doc = parseDocument(source);
     if (!isMap(doc.contents) || !doc.has(KEY)) return;
     if (doc.errors.length) throw new Error('Fix the invalid YAML.');
-    doc.delete(KEY);
-    await replaceConfig(projectPath, configPath, doc.toString());
+    let content: string;
+    try {
+      content = changeSettings(configPath, source, { [KEY]: null });
+    } catch (error) {
+      if (!(error instanceof YamlEditError)) throw error;
+      doc.delete(KEY); // For example, the config is written in braces.
+      content = doc.toString();
+    }
+    await replaceConfig(projectPath, configPath, content);
   } catch (error) {
     const file = FileSystemUtils.toPosixPath(path.relative(projectPath, configPath));
     const reason = error instanceof Error ? error.message : String(error);

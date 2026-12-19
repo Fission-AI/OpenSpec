@@ -3,6 +3,7 @@ import os from 'os';
 import path from 'path';
 import { promises as fs } from 'fs';
 import { parse } from 'yaml';
+import { serializeConfig } from '../../src/core/config-prompts.js';
 import {
   includesGitHubCopilot,
   generateCopilotSetupSteps,
@@ -603,6 +604,33 @@ context: |
         });
         // Round-trips through the reader.
         expect(readCopilotCloudOptIn(tempDir)).toBe(true);
+      });
+
+      it.each([
+        ['LF', (text: string) => text],
+        ['CRLF', (text: string) => text.replace(/\n/g, '\r\n')],
+      ])('adds the setting above the examples of a generated config, with %s line endings', async (_, eol) => {
+        const generated = eol(serializeConfig({ schema: 'spec-driven' }));
+        const configPath = await writeConfig(generated);
+
+        await persistCopilotCloudOptIn(tempDir, true);
+
+        const written = await fs.readFile(configPath, 'utf8');
+        expect(written).toBe(
+          generated.replace(
+            eol('schema: spec-driven\n'),
+            eol('schema: spec-driven\ngithubCopilot:\n  cloudAgent: true\n')
+          )
+        );
+      });
+
+      it('changes only the githubCopilot block when the decision flips', async () => {
+        const before = '# Ours\nschema: spec-driven\n\n# Copilot\ngithubCopilot:\n  cloudAgent: true # opted in\n\n# Examples\n#   rules: {}\n';
+        const configPath = await writeConfig(before);
+
+        await persistCopilotCloudOptIn(tempDir, false);
+
+        expect(await fs.readFile(configPath, 'utf8')).toBe(before.replace('cloudAgent: true', 'cloudAgent: false'));
       });
 
       it('flips an existing decision in place', async () => {

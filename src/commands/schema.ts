@@ -19,6 +19,7 @@ import {
 import type { SchemaYaml, Artifact } from '../core/artifact-graph/types.js';
 import { resolveConfigFilePath } from '../core/project-config.js';
 import { FileSystemUtils } from '../utils/file-system.js';
+import { YamlEditError, changeSettings } from '../utils/edit-yaml.js';
 
 /**
  * Schema source location type
@@ -436,12 +437,25 @@ async function prepareDefaultConfigUpdate(
         `Cannot set the default schema: ${path.basename(configPath)} must contain a YAML object`
       );
     }
-    config.set('schema', schemaName);
-    config.delete('defaultSchema');
+    let content: string;
+    try {
+      // A new setting goes after the last one, above the example comments.
+      content = changeSettings(
+        configPath,
+        originalContent.toString('utf-8'),
+        { schema: stringifyYaml({ schema: schemaName }), defaultSchema: null },
+        { add: 'after-last' }
+      );
+    } catch (error) {
+      if (!(error instanceof YamlEditError)) throw error;
+      config.set('schema', schemaName); // For example, the config is written in braces.
+      config.delete('defaultSchema');
+      content = config.toString();
+    }
 
     return {
       path: configPath,
-      content: Buffer.from(config.toString()),
+      content: Buffer.from(content),
       originalContent,
       originalMode: stats.mode,
     };

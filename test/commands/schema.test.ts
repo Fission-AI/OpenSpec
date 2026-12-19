@@ -807,6 +807,41 @@ artifacts:
       }
     });
 
+    it('sets the default above the examples of a config without one', async () => {
+      const configPath = path.join(tempDir, 'openspec', 'config.yaml');
+      const before = '# Ours\ncontext: |\n  We ship on Fridays.\n\n# Examples\n#   rules: {}\n';
+      fs.writeFileSync(configPath, before);
+
+      await runSchemaCommand([
+        'init',
+        'my-workflow',
+        '--artifacts',
+        'proposal,specs,tasks',
+        '--default',
+        '--json',
+      ]);
+
+      expect(fs.readFileSync(configPath, 'utf-8')).toBe(
+        '# Ours\ncontext: |\n  We ship on Fridays.\nschema: my-workflow\n\n# Examples\n#   rules: {}\n'
+      );
+    });
+
+    it('replaces an existing default where it is', async () => {
+      const configPath = path.join(tempDir, 'openspec', 'config.yaml');
+      fs.writeFileSync(configPath, 'schema: spec-driven # default\ncontext: hi\n\n# Examples\n');
+
+      await runSchemaCommand([
+        'init',
+        'my-workflow',
+        '--artifacts',
+        'proposal,specs,tasks',
+        '--default',
+        '--json',
+      ]);
+
+      expect(fs.readFileSync(configPath, 'utf-8')).toBe('schema: my-workflow\ncontext: hi\n\n# Examples\n');
+    });
+
     it('clears the dead defaultSchema key a previous run left behind', async () => {
       const configPath = path.join(tempDir, 'openspec', 'config.yaml');
       fs.writeFileSync(configPath, 'defaultSchema: stale-workflow\n');

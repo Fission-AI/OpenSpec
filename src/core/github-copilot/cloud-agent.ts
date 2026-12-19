@@ -11,6 +11,7 @@ import path from 'path';
 import { promises as fs } from 'fs';
 import { Document, YAMLMap, parseDocument, isMap } from 'yaml';
 import { FileSystemUtils } from '../../utils/file-system.js';
+import { YamlEditError, changeSettings, settingText } from '../../utils/edit-yaml.js';
 import { readProjectConfig, resolveConfigFilePath } from '../project-config.js';
 
 const COPILOT_TOOL_ID = 'github-copilot';
@@ -611,6 +612,26 @@ export async function persistCopilotCloudOptIn(
   const section = doc.getIn([COPILOT_CONFIG_KEY], true);
   if (section !== undefined && !isMap(section)) {
     doc.setIn([COPILOT_CONFIG_KEY], new YAMLMap());
+  }
+  if (doc === parsed) {
+    // Edit only the githubCopilot block, so the rest of the file keeps its text.
+    // A new block goes after the last setting, above the example comments.
+    const block = parseDocument(settingText(configPath, existing, COPILOT_CONFIG_KEY) ?? '');
+    if (block.get(COPILOT_CONFIG_KEY, true) !== undefined && !isMap(block.get(COPILOT_CONFIG_KEY, true))) {
+      block.setIn([COPILOT_CONFIG_KEY], new YAMLMap());
+    }
+    block.setIn([COPILOT_CONFIG_KEY, COPILOT_CLOUD_AGENT_KEY], value);
+    try {
+      const text = block.toString({ lineWidth: 0 });
+      await FileSystemUtils.writeFile(
+        configPath,
+        changeSettings(configPath, existing, { [COPILOT_CONFIG_KEY]: text }, { add: 'after-last' })
+      );
+      return;
+    } catch (error) {
+      // For example, the config is written in braces, or the block uses an alias.
+      if (!(error instanceof YamlEditError)) throw error;
+    }
   }
   doc.setIn([COPILOT_CONFIG_KEY, COPILOT_CLOUD_AGENT_KEY], value);
   await FileSystemUtils.writeFile(configPath, doc.toString());
