@@ -51,9 +51,34 @@ const GUARDRAIL_HANDOFF =
 
 const EXPLORE_BOUNDARIES = `**IMPORTANT: Explore mode is for thinking, not implementing.** You may read files, search code, and run read-only commands or tools without confirmation. Never implement code in Explore, even through a lifecycle action. If the user asks you to implement something, ${IMPLEMENT_REQUEST_HANDOFF}.
 
-Answering design or clarifying questions is never consent to write. When you offer to capture work, name the artifacts or files you would change and what you would do, ask a direct yes/no question, and wait for the user's confirmation in a separate message. An explicit request to capture a new change confirms creation and the artifacts the user named. For a new change, follow the Create action rules below.`;
+Answering design or clarifying questions is never consent to write. When you offer to capture work, name the artifacts or files you would change and what you would do, ask a direct yes/no question, and wait for the user's confirmation in a separate message. For a new change, follow the Create action rules below.`;
 
-const CAPTURE_SCOPE = `A user's request to capture a new change confirms creation and the artifacts they requested. An accepted offer confirms only what you offered. Once creation is confirmed, follow the configured Create actions within normal tool permissions. Run \`auto\` actions without asking again and ask before running \`suggest\` actions. Outside those actions, write only the confirmed change artifacts. Ask before expanding the capture scope. Never implement code in Explore.`;
+const CAPTURE_CONFIRMATION = `A user's request to capture a new change confirms creation and the artifacts they requested. An accepted offer confirms only what you offered.`;
+
+const CREATE_ACTION_RULES = `Once creation is confirmed, follow the configured Create actions within normal tool permissions. Run \`auto\` actions without asking again and ask before running \`suggest\` actions. Outside those actions, write only the confirmed change artifacts. Ask before expanding the capture scope. Never implement code in Explore.`;
+
+const CREATE_STEPS = `${CREATE_PROJECT_CHECK}
+
+${CREATE_BEFORE_CHECKPOINT}
+
+1. Run \`openspec new change "<name>"\` (with \`--store <id>\` when applicable) before creating any artifacts. Never create a new change directory under \`openspec/changes/\` by hand; the CLI scaffold creates required metadata such as \`.openspec.yaml\`. Keep the selected \`--store <id>\` on every applicable follow-up \`status\` and \`instructions\` command.
+
+   ${CREATE_COMPLETED_CHECKPOINT}
+
+2. Run \`openspec status --change "<name>" --json\`, then process the requested artifacts in dependency order. For each requested artifact that is \`ready\`, run \`openspec instructions "<artifact-id>" --change "<name>" --json\`. Before creating a requested artifact, evaluate any condition in its own \`instruction\` against the explored change; record a deliberate skip instead when the condition does not apply. If a requested artifact is blocked by a direct prerequisite the user did not request, run \`openspec instructions "<prerequisite-id>" --change "<name>" --json\` for that prerequisite whether it is \`ready\` or \`blocked\`. If its own \`instruction\` states a condition, evaluate that condition against the explored change and record a deliberate skip only when the condition does not apply. If the condition applies, or the prerequisite is not conditional, treat it as a normal prerequisite and ask before expanding the capture.
+3. Follow the returned \`template\` and \`instruction\` fields. Read completed dependency files listed in \`dependencies\`, and apply \`context\` and \`rules\` as constraints without copying them into the artifact. Choose the output path before creating anything: when \`resolvedOutputPath\` is a glob, use the instruction to choose a concrete path inside \`changeRoot\` and verify it remains inside \`changeRoot\` after resolving symlinks, both in its parent directories and in the file itself if it already exists; if it does not, stop and tell the user. Otherwise the output path is \`resolvedOutputPath\`. If the instruction delegates creation to a specific skill or command, invoke it only if it can write the artifact to that output path; otherwise stop and tell the user. Otherwise write the artifact to that output path. Verify that the selected concrete output exists at that output path.
+4. After creating each artifact, re-run \`openspec status --change "<name>" --json\` and continue until every requested artifact is \`done\`, \`skipped\`, or was deliberately skipped because its own \`instruction\` stated a condition that did not apply. Tell the user about a deliberate conditional skip, remember it, and do not reconsider it. Dependencies are enablers, not gates: if a requested artifact is still \`blocked\` only because you deliberately skipped a conditional prerequisite, run \`openspec instructions "<artifact-id>" --change "<name>" --json\` despite the blocked status, then create it using step 3 only when those recorded conditional skips are its sole missing dependencies. If a requested artifact is blocked by a prerequisite the user did not ask to capture and cannot be conditionally skipped, explain that dependency and ask before expanding the capture.
+
+Capture the artifact(s) the user requested without asking them to invoke another workflow. If they asked only to start a change, stop after scaffolding and show its status. When the requested capture is done, stop there and name where the work continues. ${CAPTURE_PLANNING_HANDOFF}. ${CAPTURE_APPLY_HANDOFF}. Capturing artifacts never starts implementing them.`;
+
+// The skill reads these steps from a reference once creation is confirmed.
+// The command has no reference files, so it keeps them inline.
+const EXPLORE_CREATE_CHANGE = `# Create a new change
+
+${CREATE_ACTION_RULES}
+
+${CREATE_STEPS}
+`;
 
 export function getExploreSkillTemplate(): SkillTemplate {
   return {
@@ -106,7 +131,7 @@ Depending on what the user brings, you might:
 - Brainstorm multiple approaches
 - Build comparison tables
 - Sketch tradeoffs
-- Recommend a path (if asked)
+- Recommend a path
 
 **Visualize**
 \`\`\`
@@ -173,21 +198,7 @@ Think freely. When insights crystallize, you might offer:
 - "This feels solid enough to start a change. Want me to create a proposal?"
 - Or keep exploring - no pressure to formalize
 
-${CAPTURE_SCOPE}
-
-${CREATE_PROJECT_CHECK}
-
-${CREATE_BEFORE_CHECKPOINT}
-
-1. Run \`openspec new change "<name>"\` (with \`--store <id>\` when applicable) before creating any artifacts. Never create a new change directory under \`openspec/changes/\` by hand; the CLI scaffold creates required metadata such as \`.openspec.yaml\`. Keep the selected \`--store <id>\` on every applicable follow-up \`status\` and \`instructions\` command.
-
-   ${CREATE_COMPLETED_CHECKPOINT}
-
-2. Run \`openspec status --change "<name>" --json\` (append the confirmed \`--store "<id>"\` only for a registered standalone store), then process the requested artifacts in dependency order. For each requested artifact that is \`ready\`, run \`openspec instructions "<artifact-id>" --change "<name>" --json\` (append the confirmed \`--store "<id>"\` only for a registered standalone store). Before creating a requested artifact, evaluate any condition in its own \`instruction\` against the explored change; record a deliberate skip instead when the condition does not apply. If a requested artifact is blocked by a direct prerequisite the user did not request, run \`openspec instructions "<prerequisite-id>" --change "<name>" --json\` (append the confirmed \`--store "<id>"\` only for a registered standalone store) for that prerequisite whether it is \`ready\` or \`blocked\`. If its own \`instruction\` states a condition, evaluate that condition against the explored change and record a deliberate skip only when the condition does not apply. If the condition applies, or the prerequisite is not conditional, treat it as a normal prerequisite and ask before expanding the capture. Do not create an unrequested prerequisite unless the user approves.
-3. Follow the returned \`template\` and \`instruction\` fields. Read completed dependency files listed in \`dependencies\`, and apply \`context\` and \`rules\` as constraints without copying them into the artifact. Choose the output path before creating anything: when \`resolvedOutputPath\` is a glob, use the instruction to choose a concrete path inside \`changeRoot\` and verify it remains inside \`changeRoot\` after resolving symlinks, both in its parent directories and in the file itself if it already exists; if it does not, stop and tell the user. Otherwise the output path is \`resolvedOutputPath\`. If the instruction delegates creation to a specific skill or command, invoke it only if it can write the artifact to that output path; otherwise stop and tell the user. Otherwise write the artifact to that output path. Verify that the selected concrete output exists at that output path.
-4. After creating each artifact, re-run \`openspec status --change "<name>" --json\` (append the confirmed \`--store "<id>"\` only for a registered standalone store) and continue until every requested artifact is \`done\`, \`skipped\`, or was deliberately skipped because its own \`instruction\` stated a condition that did not apply. Tell the user about a deliberate conditional skip, remember it, and do not reconsider it. Dependencies are enablers, not gates: if a requested artifact is still \`blocked\` only because you deliberately skipped a conditional prerequisite, run \`openspec instructions "<artifact-id>" --change "<name>" --json\` (append the confirmed \`--store "<id>"\` only for a registered standalone store) despite the blocked status, then create it using step 3 only when those recorded conditional skips are its sole missing dependencies. If a requested artifact is blocked by a prerequisite the user did not ask to capture and cannot be conditionally skipped, explain that dependency and ask before expanding the capture.
-
-Capture the artifact(s) the user requested without asking them to invoke another workflow. If they asked only to start a change, stop after scaffolding and show its status. When the requested capture is done, stop there and name where the work continues. ${CAPTURE_PLANNING_HANDOFF}. ${CAPTURE_APPLY_HANDOFF}. Capturing artifacts never starts implementing them.
+${CAPTURE_CONFIRMATION} Once creation is confirmed, read \`references/create-change.md\` and follow it.
 
 ### When a change exists
 
@@ -223,17 +234,6 @@ If the user mentions a change or you detect one is relevant:
    - "This changes scope. Update the proposal?"
 
 4. **The user decides** - Offer and move on. Don't pressure. Don't auto-capture.
-
----
-
-## What You Don't Have To Do
-
-- Follow a script
-- Ask the same questions every time
-- Produce a specific artifact
-- Reach a conclusion
-- Stay on topic if a tangent is valuable
-- Be brief (this is thinking time)
 
 ---
 
@@ -375,12 +375,11 @@ But this summary is optional. Sometimes the thinking IS the value.
 - **Don't implement** - Never write application code or change workflow configuration (schemas, templates, or \`openspec/config.yaml\`), including through a Create action. Keep writes within the capture rules above. When the user is ready to build, ${GUARDRAIL_HANDOFF}.
 - **Don't fake understanding** - If something is unclear, dig deeper
 - **Don't rush** - Discovery is thinking time, not task time
-- **Don't force structure** - Let patterns emerge naturally
 - **Don't auto-capture** - If you offer to capture, wait for the user's answer before running \`openspec new change\` or writing any files. For the user's own capture request, follow the capture rules above.
-- **Don't manually scaffold changes** - Never create a new change directory under \`openspec/changes/\` by hand. Always use \`openspec new change "<name>"\` (with \`--store <id>\` when applicable) so required metadata such as \`.openspec.yaml\` is created before writing artifacts.
-- **Do visualize** - A good diagram is worth many paragraphs
-- **Do explore the codebase** - Ground discussions in reality
 - **Do question assumptions** - Including the user's and your own`,
+    references: {
+      'create-change.md': EXPLORE_CREATE_CHANGE,
+    },
     license: 'MIT',
     compatibility: 'Requires openspec CLI.',
     metadata: { author: 'openspec', version: '1.0' },
@@ -447,7 +446,7 @@ Depending on what the user brings, you might:
 - Brainstorm multiple approaches
 - Build comparison tables
 - Sketch tradeoffs
-- Recommend a path (if asked)
+- Recommend a path
 
 **Visualize**
 \`\`\`
@@ -516,21 +515,9 @@ Think freely. When insights crystallize, you might offer:
 - "This feels solid enough to start a change. Want me to create a proposal?"
 - Or keep exploring - no pressure to formalize
 
-${CAPTURE_SCOPE}
+${CAPTURE_CONFIRMATION} ${CREATE_ACTION_RULES}
 
-${CREATE_PROJECT_CHECK}
-
-${CREATE_BEFORE_CHECKPOINT}
-
-1. Run \`openspec new change "<name>"\` (with \`--store <id>\` when applicable) before creating any artifacts. Never create a new change directory under \`openspec/changes/\` by hand; the CLI scaffold creates required metadata such as \`.openspec.yaml\`. Keep the selected \`--store <id>\` on every applicable follow-up \`status\` and \`instructions\` command.
-
-   ${CREATE_COMPLETED_CHECKPOINT}
-
-2. Run \`openspec status --change "<name>" --json\` (append the confirmed \`--store "<id>"\` only for a registered standalone store), then process the requested artifacts in dependency order. For each requested artifact that is \`ready\`, run \`openspec instructions "<artifact-id>" --change "<name>" --json\` (append the confirmed \`--store "<id>"\` only for a registered standalone store). Before creating a requested artifact, evaluate any condition in its own \`instruction\` against the explored change; record a deliberate skip instead when the condition does not apply. If a requested artifact is blocked by a direct prerequisite the user did not request, run \`openspec instructions "<prerequisite-id>" --change "<name>" --json\` (append the confirmed \`--store "<id>"\` only for a registered standalone store) for that prerequisite whether it is \`ready\` or \`blocked\`. If its own \`instruction\` states a condition, evaluate that condition against the explored change and record a deliberate skip only when the condition does not apply. If the condition applies, or the prerequisite is not conditional, treat it as a normal prerequisite and ask before expanding the capture. Do not create an unrequested prerequisite unless the user approves.
-3. Follow the returned \`template\` and \`instruction\` fields. Read completed dependency files listed in \`dependencies\`, and apply \`context\` and \`rules\` as constraints without copying them into the artifact. Choose the output path before creating anything: when \`resolvedOutputPath\` is a glob, use the instruction to choose a concrete path inside \`changeRoot\` and verify it remains inside \`changeRoot\` after resolving symlinks, both in its parent directories and in the file itself if it already exists; if it does not, stop and tell the user. Otherwise the output path is \`resolvedOutputPath\`. If the instruction delegates creation to a specific skill or command, invoke it only if it can write the artifact to that output path; otherwise stop and tell the user. Otherwise write the artifact to that output path. Verify that the selected concrete output exists at that output path.
-4. After creating each artifact, re-run \`openspec status --change "<name>" --json\` (append the confirmed \`--store "<id>"\` only for a registered standalone store) and continue until every requested artifact is \`done\`, \`skipped\`, or was deliberately skipped because its own \`instruction\` stated a condition that did not apply. Tell the user about a deliberate conditional skip, remember it, and do not reconsider it. Dependencies are enablers, not gates: if a requested artifact is still \`blocked\` only because you deliberately skipped a conditional prerequisite, run \`openspec instructions "<artifact-id>" --change "<name>" --json\` (append the confirmed \`--store "<id>"\` only for a registered standalone store) despite the blocked status, then create it using step 3 only when those recorded conditional skips are its sole missing dependencies. If a requested artifact is blocked by a prerequisite the user did not ask to capture and cannot be conditionally skipped, explain that dependency and ask before expanding the capture.
-
-Capture the artifact(s) the user requested without asking them to invoke another workflow. If they asked only to start a change, stop after scaffolding and show its status. When the requested capture is done, stop there and name where the work continues. ${CAPTURE_PLANNING_HANDOFF}. ${CAPTURE_APPLY_HANDOFF}. Capturing artifacts never starts implementing them.
+${CREATE_STEPS}
 
 ### When a change exists
 
@@ -569,17 +556,6 @@ If the user mentions a change or you detect one is relevant:
 
 ---
 
-## What You Don't Have To Do
-
-- Follow a script
-- Ask the same questions every time
-- Produce a specific artifact
-- Reach a conclusion
-- Stay on topic if a tangent is valuable
-- Be brief (this is thinking time)
-
----
-
 ## Ending Discovery
 
 There's no required ending. Discovery might:
@@ -598,11 +574,7 @@ When things crystallize, you might offer a summary - but it's optional. Sometime
 - **Don't implement** - Never write application code or change workflow configuration (schemas, templates, or \`openspec/config.yaml\`), including through a Create action. Keep writes within the capture rules above. When the user is ready to build, ${GUARDRAIL_HANDOFF}.
 - **Don't fake understanding** - If something is unclear, dig deeper
 - **Don't rush** - Discovery is thinking time, not task time
-- **Don't force structure** - Let patterns emerge naturally
 - **Don't auto-capture** - If you offer to capture, wait for the user's answer before running \`openspec new change\` or writing any files. For the user's own capture request, follow the capture rules above.
-- **Don't manually scaffold changes** - Never create a new change directory under \`openspec/changes/\` by hand. Always use \`openspec new change "<name>"\` (with \`--store <id>\` when applicable) so required metadata such as \`.openspec.yaml\` is created before writing artifacts.
-- **Do visualize** - A good diagram is worth many paragraphs
-- **Do explore the codebase** - Ground discussions in reality
 - **Do question assumptions** - Including the user's and your own`
   };
 }

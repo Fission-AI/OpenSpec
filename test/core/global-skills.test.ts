@@ -84,6 +84,8 @@ describe('skills installed for this machine', { timeout: 60_000 }, () => {
     const old = path.join(cliProjectRoot, 'test/fixtures/released-output/published-skills/v2.0.0-openspec-explore.md');
     const content = readFileSync(old, 'utf8').replaceAll('\r\n', '\n');
     await fs.writeFile(globalSkill('openspec-explore'), content);
+    // A 2.0.0 install had no references.
+    await fs.rm(path.join(home, '.agents', 'skills', 'openspec-explore', 'references'), { recursive: true, force: true });
     const lock = JSON.parse(readFileSync(globalLock(), 'utf8'));
     lock.skills['openspec-explore'].skillFolderHash = skillFolderHash(new Map([['SKILL.md', content]]));
     await fs.writeFile(globalLock(), JSON.stringify(lock));
@@ -372,6 +374,7 @@ describe('skills installed for this machine', { timeout: 60_000 }, () => {
         asks: false,
         globalSkills: { write: 'definite', changes: [
           { path: '~/.agents/skills/openspec-explore/SKILL.md', action: 'update', edit: 'clean' },
+          { path: '~/.agents/skills/openspec-explore/references/create-change.md', action: 'add', edit: 'clean' },
         ] },
       });
 
