@@ -87,6 +87,18 @@ openspec/changes/add-rate-limiting/
 
 No code yet. Propose stops at the plan.
 
+### Pick up planning in a new chat
+
+Open a new chat in the same project and name the existing change. If an earlier decision only lives in the old chat, include it in your prompt.
+
+```text
+Use OpenSpec to check where we left off on add-rate-limiting. Read the saved plan and tell me what still needs drafting or review.
+```
+
+- **Finish the draft.** Ask the agent to finish the missing planning files in the existing change. If it stopped partway through writing specs for several capabilities, ask it to compare the proposal with the spec files on disk. The [optional Continue skill](../customize/profiles.md#expanding-the-set-optional-workflows) can fill in missing spec files before moving to the next artifact.
+- **Revise a draft.** Tell the agent what you want to change. Ask it to use the [Update skill](../reference/skills.md#openspec-update-change) and load the current artifact instructions so it has your project rules. Review the proposed edits before approving them.
+- **Review a finished draft.** If all the files are there, start with the review below.
+
 ## Step 3: Review and correct the plan
 
 Fix the plan while it's still words and nothing is built yet. Read in this order:
