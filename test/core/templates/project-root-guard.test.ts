@@ -4,6 +4,7 @@ import {
   PROJECT_ROOT_GUARD,
   ROUTER_PROJECT_ROOT_GUARD,
 } from '../../../src/core/templates/workflows/project-root.js';
+import { EXPLORE_PROJECT_CHECK } from '../../../src/core/templates/workflows/explore.js';
 import {
   generateSkillContent,
   getSkillTemplates,
@@ -20,13 +21,25 @@ import {
  * skill.
  */
 describe('project root guard', () => {
-  const guardFor = (workflowId: string) =>
-    workflowId === 'router' ? ROUTER_PROJECT_ROOT_GUARD : PROJECT_ROOT_GUARD;
+  // Explore states the check in its own words and keeps the no-root
+  // instructions in references/project-recovery.md.
+  const guardFor = (workflowId: string) => {
+    if (workflowId === 'router') return ROUTER_PROJECT_ROOT_GUARD;
+    if (workflowId === 'explore') return EXPLORE_PROJECT_CHECK;
+    return PROJECT_ROOT_GUARD;
+  };
 
   it('warns about an uninitialized project in every deployed skill including the router', () => {
     for (const { template, dirName, workflowId } of getSkillTemplates()) {
       const content = generateSkillContent(template, 'PARITY-BASELINE');
       expect(content, dirName).toContain(guardFor(workflowId));
+    }
+
+    const explore = getSkillTemplates().find(({ workflowId }) => workflowId === 'explore')!.template;
+    const recovery = explore.references?.['project-recovery.md'] ?? '';
+    expect(EXPLORE_PROJECT_CHECK).toContain('references/project-recovery.md');
+    for (const part of ['**Auto-selected**', '**Explicit OpenSpec request**', 'never create the root as a side effect']) {
+      expect(recovery, part).toContain(part);
     }
   });
 
