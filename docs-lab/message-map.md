@@ -50,6 +50,7 @@ maintain.
 | How should a user plan a change that spans repos? | [Multi-repo › Stores](multi-repo/stores.md) | Answered |
 | What does each skill do, and when should a user reach for it? | [Reference › Skills](reference/skills.md) | Answered |
 | Where does a user look up a terminal command? | [Reference › CLI](reference/cli.md) | Answered |
+| What should a user do when a main spec passes validation but disagrees with shipped behavior? | [Reference › CLI › Check a spec against shipped behavior](reference/cli.md#check-a-spec-against-shipped-behavior) | Answered |
 | How does a user learn what telemetry is collected, and opt out? | [Reference › Configuration › Environment variables](reference/configuration/environment-variables.md) owns the facts (was a README-TODO gap); [Help › FAQ](help/faq.md) routes searchers there | Skeleton |
 | Where does a user look up an artifact's format, or a schema definition's fields? | [Reference › Schemas](reference/schemas/index.md) | Answered |
 | Where does a user look up a setting or a file that changes OpenSpec's behavior? | [Reference › Configuration](reference/configuration/index.md) | Answered |
