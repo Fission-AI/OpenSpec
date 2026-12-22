@@ -87,7 +87,7 @@ If the user mentions a change or you detect one is relevant:
 
    Before editing an artifact, run `openspec instructions "<artifact-id>" --change "<name>" --json` and apply its `context` and `rules` without copying them into the artifact.
 
-   With the default schema, a spec goes at `specs/<capability-path>/spec.md`. With another schema, use the path `artifactPaths` gives. Preserve an existing capability's full path (for example, `identity/user-auth`) and follow the project's established organization for new capabilities.
+   With the default schema, a spec goes at `specs/<capability-path>/spec.md`. Preserve an existing capability's full path (for example, `identity/user-auth`) and follow the project's established organization for new capabilities.
 
 ---
 

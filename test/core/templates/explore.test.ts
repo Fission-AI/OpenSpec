@@ -55,7 +55,7 @@ describe('explore templates', () => {
 
   it('limits the specs/ path to the default schema', () => {
     expect(skill.instructions).toContain(
-      'With the default schema, a spec goes at `specs/<capability-path>/spec.md`. With another schema, use the path `artifactPaths` gives.'
+      'With the default schema, a spec goes at `specs/<capability-path>/spec.md`.'
     );
   });
 });
