@@ -116,11 +116,23 @@ OpenSpec has six built-in hooks: before and after creating, applying, and archiv
 | `change.create.before` | Before creating a change. |
 | `change.create.completed` | After the change is created, before writing any planning artifacts. |
 | `change.apply.before` | Before starting or resuming implementation when work is ready. |
-| `change.apply.completed` | When tracked tasks are complete, or implementation finishes without task tracking. |
+| `change.apply.completed` | When all tracked tasks in the change are complete, or implementation finishes without task tracking. |
 | `change.archive.before` | Before syncing specs or moving the change to the archive, after the user has confirmed archiving where required. |
 | `change.archive.completed` | After the change moves to the archive, even if specs were not synced. |
 
 Creating a change is not the same as completing its plan. To check the plan before implementation, use `change.apply.before`.
+
+### Review one task group at a time
+
+If you split a change across pull requests, tell your agent which task group to implement and what to review before you open each PR. In your AI chat, name the change and the group from `tasks.md`.
+
+```text
+Use OpenSpec Apply on add-rate-limit. Implement only the "Add endpoint limits" task group.
+If you finish that group, review its diff against the spec and summarize any findings.
+Leave the remaining tasks pending.
+```
+
+The agent can review the diff while the change is still in progress. Save `change.apply.completed` for actions that belong after the final task group.
 
 ### Modes
 
