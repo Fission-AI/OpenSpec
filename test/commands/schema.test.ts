@@ -839,7 +839,7 @@ artifacts:
         '--json',
       ]);
 
-      expect(fs.readFileSync(configPath, 'utf-8')).toBe('schema: my-workflow\ncontext: hi\n\n# Examples\n');
+      expect(fs.readFileSync(configPath, 'utf-8')).toBe('schema: my-workflow # default\ncontext: hi\n\n# Examples\n');
     });
 
     it('clears the dead defaultSchema key a previous run left behind', async () => {

@@ -4,7 +4,7 @@
  */
 
 import { isDeepStrictEqual } from 'node:util';
-import { type Document, isMap, isScalar, parseDocument } from 'yaml';
+import { type Document, type Pair, isMap, isScalar, parseDocument } from 'yaml';
 
 
 /** The file can't be read or edited safely. `fix` says what to do instead. */
@@ -111,7 +111,7 @@ export function replaceSetting(
 ): string {
   const doc = parseDocument(settingText(filePath, source, key) ?? '');
   const pair = isMap(doc.contents) ? doc.contents.items[0] : undefined;
-  if (!isScalar(pair?.key) || !isScalar(pair.value)) {
+  if (doc.errors.length || !isScalar(pair?.key) || !isScalar(pair.value)) {
     throw cannotEdit(filePath);
   }
   pair.key.value = newKey;
@@ -153,11 +153,16 @@ function findSetting(doc: Document.Parsed, source: string, key: string): Span | 
     return null;
   }
   const pair = doc.contents.items.find((item) => isScalar(item.key) && item.key.value === key);
-  if (!pair) {
-    return null;
-  }
+  return pair ? settingSpan(pair, source) : null;
+}
+
+function settingSpan(pair: Pair, source: string): Span {
   const [start, , keyEnd] = (pair.key as { range: [number, number, number] }).range;
   const valueEnd = (pair.value as { range?: [number, number, number] } | null)?.range?.[2] ?? keyEnd;
+  // The parser includes only the trailing newlines owned by a block scalar.
+  if (isScalar(pair.value) && (pair.value.type === 'BLOCK_LITERAL' || pair.value.type === 'BLOCK_FOLDED')) {
+    return { start, end: valueEnd };
+  }
   const lineEnd = source.indexOf('\n', valueEnd - 1);
   const lines = source.slice(start, lineEnd === -1 ? undefined : lineEnd + 1).split(/(?<=\n)/);
   // A comment that isn't indented belongs to whatever comes next.
@@ -172,8 +177,6 @@ function lastSetting(doc: Document.Parsed, source: string): Span | null {
   if (!isMap(doc.contents)) {
     return null;
   }
-  const spans = doc.contents.items.map((item) =>
-    isScalar(item.key) && typeof item.key.value === 'string' ? findSetting(doc, source, item.key.value) : null
-  );
-  return spans.reduce<Span | null>((last, span) => (span && (!last || span.end > last.end) ? span : last), null);
+  const last = doc.contents.items.at(-1);
+  return last && isScalar(last.key) ? settingSpan(last, source) : null;
 }

@@ -624,6 +624,18 @@ context: |
         );
       });
 
+      it.each([
+        '{ schema: tdd, githubCopilot: { cloudAgent: false, other: foo } }',
+        'schema: &name foo\ngithubCopilot:\n  other: *name\n',
+      ])('updates Copilot using the full document when needed for %s', async (source) => {
+        const configPath = await writeConfig(source);
+        await persistCopilotCloudOptIn(tempDir, true);
+        expect(parse(await fs.readFile(configPath, 'utf8')).githubCopilot).toEqual({
+          cloudAgent: true,
+          other: 'foo',
+        });
+      });
+
       it('changes only the githubCopilot block when the decision flips', async () => {
         const before = '# Ours\nschema: spec-driven\n\n# Copilot\ngithubCopilot:\n  cloudAgent: true # opted in\n\n# Examples\n#   rules: {}\n';
         const configPath = await writeConfig(before);

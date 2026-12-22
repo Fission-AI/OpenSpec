@@ -19,7 +19,7 @@ import {
 import type { SchemaYaml, Artifact } from '../core/artifact-graph/types.js';
 import { resolveConfigFilePath } from '../core/project-config.js';
 import { FileSystemUtils } from '../utils/file-system.js';
-import { YamlEditError, changeSettings } from '../utils/edit-yaml.js';
+import { YamlEditError, changeSettings, replaceSetting } from '../utils/edit-yaml.js';
 
 /**
  * Schema source location type
@@ -439,13 +439,20 @@ async function prepareDefaultConfigUpdate(
     }
     let content: string;
     try {
-      // A new setting goes after the last one, above the example comments.
-      content = changeSettings(
-        configPath,
-        originalContent.toString('utf-8'),
-        { schema: stringifyYaml({ schema: schemaName }), defaultSchema: null },
-        { add: 'after-last' }
-      );
+      const source = originalContent.toString('utf-8');
+      if (config.has('schema')) {
+        content = replaceSetting(configPath, source, 'schema', 'schema', schemaName);
+        if (config.has('defaultSchema')) {
+          content = changeSettings(configPath, content, { defaultSchema: null });
+        }
+      } else {
+        content = changeSettings(
+          configPath,
+          source,
+          { schema: stringifyYaml({ schema: schemaName }), defaultSchema: null },
+          { add: 'after-last' }
+        );
+      }
     } catch (error) {
       if (!(error instanceof YamlEditError)) throw error;
       config.set('schema', schemaName); // For example, the config is written in braces.

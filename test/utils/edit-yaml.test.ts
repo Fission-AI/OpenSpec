@@ -26,6 +26,15 @@ describe.each<[string, (text: string) => string]>([
     );
   });
 
+  it.each(['schema: tdd\n1: 2\n', 'notes: |+\n  text\n\n', 'notes: |+\n  text\n'])(
+    'keeps the entire last setting in %s',
+    (settings) => {
+      expect(afterLast(eol(settings + '# Examples\n'), { a: 'a: 1\n' })).toBe(
+        eol(settings + 'a: 1\n# Examples\n')
+      );
+    }
+  );
+
   it('replaces an existing setting where it is', () => {
     const source = eol('schema: tdd\n\n# Examples\n');
     expect(afterLast(source, { schema: 'schema: bdd\n', other: 'other: 1\n' })).toBe(
