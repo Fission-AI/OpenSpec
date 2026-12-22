@@ -35,10 +35,11 @@ describe.each<[string, (text: string) => string]>([
     }
   );
 
-  it('preserves trailing spaces and blank lines in a replacement block scalar', () => {
+  it.each(['LF', 'CRLF'])('preserves spaces and blank lines in a %s replacement block', (ending) => {
     const source = eol('notes: old\n# Examples\n');
     const replacement = 'notes: |+\n  text  \n\n';
-    expect(afterLast(source, { notes: replacement })).toBe(eol(replacement + '# Examples\n'));
+    const notes = ending === 'CRLF' ? windows(replacement) : replacement;
+    expect(afterLast(source, { notes })).toBe(eol(replacement + '# Examples\n'));
   });
 
   it('replaces an existing setting where it is', () => {
