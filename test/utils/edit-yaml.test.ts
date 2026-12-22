@@ -35,6 +35,12 @@ describe.each<[string, (text: string) => string]>([
     }
   );
 
+  it('preserves trailing spaces and blank lines in a replacement block scalar', () => {
+    const source = eol('notes: old\n# Examples\n');
+    const replacement = 'notes: |+\n  text  \n\n';
+    expect(afterLast(source, { notes: replacement })).toBe(eol(replacement + '# Examples\n'));
+  });
+
   it('replaces an existing setting where it is', () => {
     const source = eol('schema: tdd\n\n# Examples\n');
     expect(afterLast(source, { schema: 'schema: bdd\n', other: 'other: 1\n' })).toBe(

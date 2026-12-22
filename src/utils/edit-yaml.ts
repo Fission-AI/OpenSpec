@@ -58,7 +58,9 @@ export function changeSettings(
   const added: string[] = [];
   const edits: Array<Span & { text: string }> = [];
   for (const [key, change] of Object.entries(changes)) {
-    const text = change === null ? '' : `${change.trimEnd()}\n`.replace(/\r?\n/g, newline);
+    // Trailing spaces and blank lines can be part of a block scalar's value.
+    let text = change?.replace(/\r?\n/g, newline) ?? '';
+    if (text && !text.endsWith('\n')) text += newline;
     const span = findSetting(doc, source, key);
     if (span) {
       edits.push({ ...span, text });
