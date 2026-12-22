@@ -8,6 +8,7 @@ import {
   rememberProjectSkills,
   rememberProjectSkillsAndReport,
 } from '../../src/core/project-skills-scope.js';
+import { serializeConfig } from '../../src/core/config-prompts.js';
 
 describe("a project's choice to keep its skills in the repository", () => {
   let dir: string;
@@ -37,6 +38,42 @@ describe("a project's choice to keep its skills in the repository", () => {
 
     expect(saved).toBe(config());
     expect(await fs.readFile(config(), 'utf8')).toBe(`${before}skillsScope: project\n`);
+    expect(keepsProjectSkills(dir)).toBe(true);
+  });
+
+  it.each([
+    ['LF', (text: string) => text],
+    ['CRLF', (text: string) => text.replace(/\n/g, '\r\n')],
+  ])('is recorded above the examples of a generated config, with %s line endings', async (_, eol) => {
+    const before = eol(serializeConfig({ schema: 'spec-driven' }));
+    await fs.writeFile(config(), before);
+
+    await rememberProjectSkills(dir);
+
+    expect(await fs.readFile(config(), 'utf8')).toBe(
+      before.replace(eol('schema: spec-driven\n'), eol('schema: spec-driven\nskillsScope: project\n'))
+    );
+
+    await forgetProjectSkills(dir);
+
+    expect(await fs.readFile(config(), 'utf8')).toBe(before);
+  });
+
+  it('changes an existing choice where it is, keeping its comment', async () => {
+    await fs.writeFile(config(), 'skillsScope: global # team choice\nschema: spec-driven\n\n# Examples\n');
+
+    await rememberProjectSkills(dir);
+
+    expect(await fs.readFile(config(), 'utf8')).toBe(
+      'skillsScope: project # team choice\nschema: spec-driven\n\n# Examples\n'
+    );
+  });
+
+  it('is still recorded when the config is written in braces', async () => {
+    await fs.writeFile(config(), '{schema: spec-driven}\n');
+
+    await rememberProjectSkills(dir);
+
     expect(keepsProjectSkills(dir)).toBe(true);
   });
 
