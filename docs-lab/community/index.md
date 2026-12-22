@@ -22,7 +22,7 @@ Try a schema by following its repository's installation instructions. See [Schem
 | [code-migration](https://github.com/ryukirin/openspec-code-migration/tree/main/skills/migration-setup/schema/code-migration) | Helps migrate legacy systems to a new language or stack while preserving existing behavior. |
 | [specwright](https://github.com/sh1ny/specwright/tree/main/schemas/specwright) | Adapts the depth of design and review to the complexity of a change, with tests mapped to requirements. |
 | [ks-gated](https://github.com/MiLoe255/ks-kompass/tree/main/schemas/ks-gated) | Requires each change to be classified by criticality and AI delegation level before tasks, and has the agent ask a person to confirm before implementing. |
-| [spec-driven-with-beads](https://github.com/mehmood-baryalai/openspec-schemas/tree/main/openspec/schemas/spec-driven-with-beads) | Uses Beads (`bd`) molecules as the task and execution backend, with dependency-ordered steps, spec-compliance verification before closeout, and learnings distilled into reusable formulas. |
+| [spec-driven-with-beads](https://github.com/mehmood-baryalai/openspec-schemas/tree/main/openspec/schemas/spec-driven-with-beads) | Tracks tasks in Beads (`bd`) and works through them in dependency order, checks spec scenarios before the change is closed, and saves lessons for later sessions. |
 
 ## Community projects
 
