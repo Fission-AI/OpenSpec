@@ -35,4 +35,27 @@ describe('explore templates', () => {
 
     expect(offenders, 'fenced examples must be pure ASCII').toEqual([]);
   });
+
+  // The golden hashes only show that this text changed, not that a safeguard
+  // was lost. Shortening the skill in #2454 dropped these.
+  it('keeps the safeguards for creating a change', () => {
+    const createChange = skill.references!['create-change.md'];
+
+    expect(createChange).toContain('Run `openspec new change "<name>"`. If it fails, report the error and stop.');
+    expect(createChange).toContain('Before any retry, check what the action already did.');
+    expect(createChange).toContain('Apply its `context` and `rules` without copying them into the artifact.');
+  });
+
+  // `openspec status` does not return a linked preset's context and rules.
+  it('applies context and rules when it edits an existing change', () => {
+    expect(skill.instructions).toContain(
+      'Before editing an artifact, run `openspec instructions "<artifact-id>" --change "<name>" --json` and apply its `context` and `rules` without copying them into the artifact.'
+    );
+  });
+
+  it('limits the specs/ path to the default schema', () => {
+    expect(skill.instructions).toContain(
+      'With the default schema, a spec goes at `specs/<capability-path>/spec.md`.'
+    );
+  });
 });

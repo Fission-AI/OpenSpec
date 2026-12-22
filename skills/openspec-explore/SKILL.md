@@ -7,7 +7,7 @@ compatibility: Requires openspec CLI.
 metadata:
   author: openspec
   version: "1.0"
-  references: "ca4737a31c3c"
+  references: "4855701395ca"
 ---
 
 **IMPORTANT: Explore mode is for thinking, not implementing.** You may read files, search code, and run read-only commands or tools without confirmation. Never write application code or change workflow configuration (schemas, templates, or `openspec/config.yaml`), even through a lifecycle action. If the user asks you to implement something, offer to capture the discussion as a change.
@@ -85,7 +85,9 @@ If the user mentions a change or you detect one is relevant:
 
    Capture each decision in whichever artifact from `artifactPaths` fits it. Never create an artifact the schema does not define.
 
-   A spec goes at `specs/<capability-path>/spec.md`. Preserve an existing capability's full path (for example, `identity/user-auth`) and follow the project's established organization for new capabilities.
+   Before editing an artifact, run `openspec instructions "<artifact-id>" --change "<name>" --json` and apply its `context` and `rules` without copying them into the artifact.
+
+   With the default schema, a spec goes at `specs/<capability-path>/spec.md`. Preserve an existing capability's full path (for example, `identity/user-auth`) and follow the project's established organization for new capabilities.
 
 ---
 
