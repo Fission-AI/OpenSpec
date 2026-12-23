@@ -26,7 +26,7 @@ Propose a new change - create the change and generate all artifacts in one step.
 
    From their description, derive a kebab-case name (e.g., "add user authentication" → `add-user-auth`).
 
-   If the request contains ambiguity that would materially affect scope, externally observable behavior, compatibility, or acceptance criteria, ask the user before creating the change. For minor details, make a reasonable assumption and record it in the planning artifacts.
+   If the request contains ambiguity that would materially affect scope, externally observable behavior, compatibility, or acceptance criteria, ask the user and wait for their answer before creating the change. For minor details, make a reasonable assumption and record it in the planning artifacts.
 
 2. **Load project context**
 
