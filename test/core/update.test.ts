@@ -1274,7 +1274,7 @@ Outside content
         path.join(testDir, '.agents', 'skills', 'openspec-apply-change', 'SKILL.md'),
         'utf-8'
       );
-      expect(skillContent).toContain('ask to archive this change');
+      expect(skillContent).toContain('openspec-apply-change <other>');
       expect(skillContent).not.toMatch(/\/opsx[:-]/);
       expect(getConfiguredToolsForProfileSync(testDir)).toContain('codeassistant');
 

@@ -1820,7 +1820,7 @@ describe('InitCommand - profile and detection features', () => {
 
     const sharedSkill = await read('.agents', 'skills', 'openspec-apply-change', 'SKILL.md');
     expect(sharedSkill).not.toMatch(/\/opsx[:-]/);
-    expect(sharedSkill).toContain('ask to archive this change');
+    expect(sharedSkill).toContain('openspec-apply-change <other>');
     // Claude reaches the same shared skill through its link.
     expect(await read('.claude', 'skills', 'openspec-apply-change', 'SKILL.md')).toBe(sharedSkill);
 
