@@ -15,4 +15,4 @@ In both branches, never create the root as a side effect: do not run `openspec i
 
 ## Step 2: `openspec instructions create --json`
 
-If it reports `no_openspec_root`, stop without creating or changing any files and follow the **Project check** above for how this workflow was reached. Offer `openspec init` only for an explicit OpenSpec request, and wait for the user to request initialization. Do not initialize automatically or run `openspec new change`. After initialization, rerun this check before continuing. For any other root failure, stop and report the error; do not fall back to the current directory or run later OpenSpec commands without the selected store.
+If it reports `no_openspec_root`, stop without creating or changing any files and follow the two branches above for how this workflow was reached. After initialization, rerun this command before continuing. For any other root failure, stop and report the error; do not fall back to the current directory or run later OpenSpec commands without the selected store.

@@ -5,7 +5,6 @@ import {
   ROUTER_PROJECT_ROOT_GUARD,
 } from '../../../src/core/templates/workflows/project-root.js';
 import { EXPLORE_PROJECT_CHECK } from '../../../src/core/templates/workflows/explore.js';
-import { PROPOSE_PROJECT_CHECK } from '../../../src/core/templates/workflows/propose.js';
 import {
   generateSkillContent,
   getSkillTemplates,
@@ -23,12 +22,12 @@ import {
  */
 describe('project root guard', () => {
   // Explore states the check in its own words and keeps the no-root
-  // instructions in references/project-recovery.md. Propose keeps the shared
-  // check's first paragraph and moves the rest there too.
+  // instructions in references/project-recovery.md. Propose uses Explore's
+  // check and keeps the rest of the shared guard in its own reference.
   const guardFor = (workflowId: string) => {
     if (workflowId === 'router') return ROUTER_PROJECT_ROOT_GUARD;
     if (workflowId === 'explore') return EXPLORE_PROJECT_CHECK;
-    if (workflowId === 'propose') return PROPOSE_PROJECT_CHECK;
+    if (workflowId === 'propose') return EXPLORE_PROJECT_CHECK;
     return PROJECT_ROOT_GUARD;
   };
 
@@ -45,12 +44,12 @@ describe('project root guard', () => {
       expect(recovery, part).toContain(part);
     }
 
-    // Propose's check and its reference together still carry the whole shared guard.
+    // Propose uses Explore's check. Its reference carries the shared guard's
+    // other paragraphs, word for word.
     const propose = getSkillTemplates().find(({ workflowId }) => workflowId === 'propose')!.template;
     const proposeRecovery = propose.references?.['project-recovery.md'] ?? '';
-    expect(PROPOSE_PROJECT_CHECK).toContain('references/project-recovery.md');
-    for (const paragraph of PROJECT_ROOT_GUARD.split('\n\n')) {
-      expect(`${PROPOSE_PROJECT_CHECK}\n\n${proposeRecovery}`, paragraph).toContain(paragraph);
+    for (const paragraph of PROJECT_ROOT_GUARD.split('\n\n').slice(1)) {
+      expect(proposeRecovery, paragraph).toContain(paragraph);
     }
   });
 
