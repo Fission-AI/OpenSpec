@@ -81,7 +81,7 @@ const EXPECTED_FUNCTION_HASHES: Record<string, string> = {
   getOpsxOnboardCommandTemplate: '799132a5d0f8a91d41473f51f1bdee667726707f67b33728708683411c364482',
   getOpsxBulkArchiveCommandTemplate: '3f8e8a94db0ec7b681d299883275ae760b4b18da20bbde6b1c5239bbf43f36ab',
   getOpsxVerifyCommandTemplate: '72ada02ac21cb28a24fa2100085cd7e206ca0c77e57cff022e5f53849a7a55b0',
-  getOpsxProposeSkillTemplate: 'dd73818f77771dc3254fc5df31eea068d60798b0f69c3244722afa3d4578cd8d',
+  getOpsxProposeSkillTemplate: '4e4ed021f776b1d6a063a7669018233495813dfad6b3f0a8cb3971c404c24790',
   getOpsxProposeCommandTemplate: 'b1e8578e652f4840621a7f2bf234ab08fb84272705e8a211122ab4ba88d7249c',
   getFeedbackSkillTemplate: 'dabeb5e825b9349abc8156c3e7b8608f27987912a6d9bf47ef29addde6138133',
   getUpdateChangeSkillTemplate: 'cce4fa3fbde0e8620269c227402b4b2bbb6c47a6b446e28336b3512ff61aaffb',
@@ -99,7 +99,7 @@ const EXPECTED_GENERATED_SKILL_CONTENT_HASHES: Record<string, string> = {
   'openspec-bulk-archive-change': '6bd2d3c7e3cc4c7ca3cb05f9b8048b25ab4226dbe40495ddf8b6ce605ef0e103',
   'openspec-verify-change': '1ab3a0425a960d90f9cb68d1b5b81afaf2510b87d2702758a9fe3acce2272637',
   'openspec-onboard': '298ec8f33eb84d6efd987dbd82742a3daa99c570a3d08654690847a390515fbd',
-  'openspec-propose': '4d4f11be0a2cbaeb4faa98207d2ec9ff077246fe7db1fc2147740f61104eb026',
+  'openspec-propose': '22d295a969b0fab4c168e44396fb9f6b4df34abcf97f6df2a2b37cdf68f96549',
   'openspec-update-change': '60f4191a09e416feb1edf9be4ce3d6df9d2ec5c52aea3db4677ba830e02488b9',
   'openspec': '2d417f75ab63839df12fa89db2004ccd41ababba2a0f912e36e0edbc83f138e8',
 };
