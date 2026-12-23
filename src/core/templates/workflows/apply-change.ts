@@ -77,7 +77,7 @@ function inStep(block: string): string {
  * canonical `/opsx:<id>` tokens per surface downstream (see
  * command-references.ts).
  *
- * The surfaces differ in three ways:
+ * The surfaces differ in four ways:
  *
  * - A command is a single file, so it carries every instruction inline. The
  *   skill moves two parts it needs only in some runs into `references/`: what
@@ -89,9 +89,13 @@ function inStep(block: string): string {
  *   the CLI output: the response's field list, the ordinary steps of
  *   implementing a task, when to pause, and sample output. The skill leaves
  *   those out.
+ * - The command reruns the apply instructions after every task to confirm
+ *   the mark. Each rerun returns the whole task list, so the skill confirms
+ *   once, when the loop ends. The check before each mark already guards the
+ *   location, and marking a checkbox moves no lines.
  *
- * Both surfaces build every part from the same strings, so the wording
- * cannot drift.
+ * That last sentence is the skill's own. Both surfaces build every other
+ * part from the same strings, so the wording cannot drift.
  */
 export function getApplyInstructions(surface: 'skill' | 'command'): string {
   const inline = surface === 'command';
@@ -178,9 +182,11 @@ ${inStep(CONTEXT_GUIDANCE_NO_COPY)}`)}
    - Make the code changes required
    - Keep changes minimal and focused`)}
    - Before editing, confirm the checkbox at the returned \`sourcePath\` and \`line\` still matches the task description; if it does not, rerun the apply instructions and use the refreshed location
-   - Mark the task complete at its returned \`sourcePath\` and \`line\`: \`- [ ]\` → \`- [x]\`
-   - Rerun the apply instructions and confirm that task is now done and progress changed${commandOnly(`
-   - Continue to next task`)}
+   - Mark the task complete at its returned \`sourcePath\` and \`line\`: \`- [ ]\` → \`- [x]\`${inline ? `
+   - Rerun the apply instructions and confirm that task is now done and progress changed
+   - Continue to next task` : `
+
+   When the loop ends, rerun the apply instructions once and confirm that every task you marked is done and the progress count matches.`}
 
    Ignore \`lifecycle\` and \`lifecycleError\` on these reruns.${commandOnly(' Lifecycle actions come only from the Step 3 read.')}
 

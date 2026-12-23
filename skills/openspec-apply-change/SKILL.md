@@ -69,7 +69,8 @@ metadata:
    For each pending task:
    - Before editing, confirm the checkbox at the returned `sourcePath` and `line` still matches the task description; if it does not, rerun the apply instructions and use the refreshed location
    - Mark the task complete at its returned `sourcePath` and `line`: `- [ ]` → `- [x]`
-   - Rerun the apply instructions and confirm that task is now done and progress changed
+
+   When the loop ends, rerun the apply instructions once and confirm that every task you marked is done and the progress count matches.
 
    Ignore `lifecycle` and `lifecycleError` on these reruns.
 
