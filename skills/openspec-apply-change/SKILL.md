@@ -67,6 +67,7 @@ metadata:
 6. **Implement tasks (loop until done or blocked)**
 
    For each pending task:
+   - Keep changes to what the task asks for, and tick each task as soon as it's done, before starting the next
    - Before editing, confirm the checkbox at the returned `sourcePath` and `line` still matches the task description; if it does not, rerun the apply instructions and use the refreshed location
    - Mark the task complete at its returned `sourcePath` and `line`: `- [ ]` → `- [x]`
 

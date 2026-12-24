@@ -94,8 +94,10 @@ function inStep(block: string): string {
  *   once, when the loop ends. The check before each mark already guards the
  *   location, and marking a checkbox moves no lines.
  *
- * That last sentence is the skill's own. Both surfaces build every other
- * part from the same strings, so the wording cannot drift.
+ * The sentence for that last confirmation is the skill's own, and so is the
+ * first bullet of Step 6: without it, agents ticked every task at the end.
+ * Both surfaces build every other part from the same strings, so the wording
+ * cannot drift.
  */
 export function getApplyInstructions(surface: 'skill' | 'command'): string {
   const inline = surface === 'command';
@@ -177,10 +179,11 @@ ${inStep(CONTEXT_GUIDANCE_NO_COPY)}`)}
 
 6. **Implement tasks (loop until done or blocked)**
 
-   For each pending task:${commandOnly(`
+   For each pending task:${inline ? `
    - Show which task is being worked on
    - Make the code changes required
-   - Keep changes minimal and focused`)}
+   - Keep changes minimal and focused` : `
+   - Keep changes to what the task asks for, and tick each task as soon as it's done, before starting the next`}
    - Before editing, confirm the checkbox at the returned \`sourcePath\` and \`line\` still matches the task description; if it does not, rerun the apply instructions and use the refreshed location
    - Mark the task complete at its returned \`sourcePath\` and \`line\`: \`- [ ]\` → \`- [x]\`${inline ? `
    - Rerun the apply instructions and confirm that task is now done and progress changed
