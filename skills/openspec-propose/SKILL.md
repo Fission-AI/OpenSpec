@@ -70,6 +70,7 @@ Propose a new change - create the change and generate all artifacts in one step.
         openspec instructions <artifact-id> --change "<name>" --json
         ```
       - Read any completed dependency files for context - always re-read them from disk, even if you saw them earlier in the conversation (the user may have edited them)
+      - **Read existing specs before drafting the proposal.**
       - **Inspect the relevant project before drafting**: Read `context` and `rules` first, then inspect relevant implementation, nearby tests, configuration, and documentation outside `openspec/`. Keep inspection read-only and proportional to the change; reuse findings for later artifacts and inspect more only as needed.
         - Identify the target project from the request and project context; the planning home may be separate from the code. If source is unavailable, state the limitation and ask when it materially affects the plan.
         - Ground scope, approach, and tasks in what you find. Distinguish observed behavior from assumptions and proposed additions; surface conflicts with existing specs instead of silently deciding which is correct.
