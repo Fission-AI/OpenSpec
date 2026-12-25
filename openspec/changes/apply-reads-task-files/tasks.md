@@ -27,11 +27,11 @@ This work goes on the `simplify-apply` branch, inside pull request #2485. The pr
 ## 5. Evaluation and the pull request
 
 - [x] 5.1 Run the whole suite: `pnpm build`, `pnpm lint` and `pnpm test`. Verify there are no failures beyond the two known ones in `test/binary-installer.test.ts`.
-- [ ] 5.2 In `openspec-evals`, add an Apply scenario with about 24 tasks in one task file, and run it with the five existing Apply scenarios, `main` against the branch, on Claude Code and Codex. Verify the report gives, per version: builds that pass, correct ticks, ticks made as the work went on, apply instructions read, input tokens, cache-read tokens and cost per run.
-- [ ] 5.3 From the custom schema scenario's runs, verify that with two task files every task is ticked in the file that holds it, before and after.
+- [x] 5.2 In `openspec-evals`, add an Apply scenario with about 24 tasks in one task file, and run it with the five existing Apply scenarios, `main` against the branch, on Claude Code and Codex. Verify the report gives, per version: builds that pass, correct ticks, ticks made as the work went on, apply instructions read, input tokens, cache-read tokens and cost per run.
+- [x] 5.3 From the custom schema scenario's runs, verify that with two task files every task is ticked in the file that holds it, before and after.
 - [x] 5.4 Run one Apply session with the new skill against the previous CLI release, which has no `trackingFiles`, and verify the tasks are still ticked correctly.
 - [x] 5.5 Run three Verify sessions with the new skill: a finished change, a change with one unticked task, and a change with two task files where the unticked task is in the second file. Verify the first reports all tasks complete, and the other two each list the unticked task as a critical issue with counts that match `progress`.
-- [ ] 5.6 Rewrite the title and description of pull request #2485 so that it covers the CLI field and the Verify skill, closes #2304 and #2303, and carries the new evaluation results. Verify the author has approved the text before it is posted or anything is pushed.
+- [x] 5.6 Rewrite the title and description of pull request #2485 so that it covers the CLI field and the Verify skill, closes #2304 and #2303, and carries the new evaluation results. Verify the author has approved the text before it is posted or anything is pushed.
 
 ## Workflow follow-up
 
