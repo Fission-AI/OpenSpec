@@ -111,6 +111,39 @@ describe('top-level validate command', () => {
     expect(result.stderr).not.toContain('delete the files under specs/');
   });
 
+  it('fails when a change has an unparseable .openspec.yaml', async () => {
+    const chDir = path.join(changesDir, 'broken-metadata');
+    const deltaDir = path.join(chDir, 'specs', 'alpha');
+    await fs.mkdir(deltaDir, { recursive: true });
+    await fs.writeFile(
+      path.join(deltaDir, 'spec.md'),
+      [
+        '## ADDED Requirements',
+        '### Requirement: Validator SHALL support alpha change deltas',
+        'The validator SHALL accept deltas provided by the test harness.',
+        '',
+        '#### Scenario: Apply alpha delta',
+        '- **GIVEN** the test change delta',
+        '- **WHEN** openspec validate runs',
+        '- **THEN** the validator reports the change as valid',
+      ].join('\n'),
+      'utf-8'
+    );
+    await fs.writeFile(
+      path.join(chDir, '.openspec.yaml'),
+      'schema: spec-driven\ncreated: [2026-12-03\n',
+      'utf-8'
+    );
+
+    const direct = await runCLI(['validate', 'broken-metadata', '--type', 'change', '--strict'], { cwd: testDir });
+    expect(direct.exitCode).toBe(1);
+    expect(direct.stderr).toContain('Could not parse .openspec.yaml');
+
+    const bulk = await runCLI(['validate', '--all', '--strict'], { cwd: testDir });
+    expect(bulk.exitCode).toBe(1);
+    expect(bulk.stderr).toContain('Could not parse .openspec.yaml');
+  });
+
   it('validates all with --all and outputs JSON summary', async () => {
     const result = await runCLI(['validate', '--all', '--json'], { cwd: testDir });
     expect(result.exitCode).toBe(0);

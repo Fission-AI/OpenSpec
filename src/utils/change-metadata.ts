@@ -98,6 +98,33 @@ export function readUnknownChangeMetadataKeys(changeDir: string): string[] {
 }
 
 /**
+ * Why a change's `.openspec.yaml` does not parse, or null when it is missing,
+ * unreadable, or parses. Uses the same `yaml.parse` call as
+ * {@link readChangeMetadata}, so a file validate reports here is exactly a
+ * file every metadata-reading command rejects. An unreadable file is left to
+ * the marker readers, which already fail closed on it.
+ */
+export function readChangeMetadataParseError(changeDir: string): string | null {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(path.join(changeDir, METADATA_FILENAME), 'utf-8');
+  } catch {
+    return null;
+  }
+
+  try {
+    yaml.parse(raw);
+    return null;
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    // The parser quotes the offending source line, so the message is author
+    // input printed to a terminal: keep the first line and drop control
+    // characters.
+    return sanitizeInline(message.split('\n')[0]);
+  }
+}
+
+/**
  * Error thrown when change metadata validation fails.
  */
 export class ChangeMetadataError extends Error {

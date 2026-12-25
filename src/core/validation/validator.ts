@@ -39,6 +39,7 @@ import { discoverSpecFiles, findUnreadDeltaFiles, hasAnyFileUnder } from '../../
 import {
   METADATA_FILENAME,
   formatUnknownChangeMetadataKeysMessage,
+  readChangeMetadataParseError,
   readSkipSpecsMarker,
   readUnknownChangeMetadataKeys,
   resolveChangeSchema,
@@ -527,6 +528,18 @@ export class Validator {
     const marker = readSkipSpecsMarker(changeDir);
     if (marker.invalidReason) {
       issues.push({ level: 'ERROR', path: METADATA_FILENAME, message: this.formatInvalidMarkerMessage(marker.invalidReason) });
+    } else {
+      // The marker reader fails closed only on metadata that names it, so an
+      // unparseable file otherwise passes validate while status and
+      // instructions reject the change outright.
+      const metadataParseError = readChangeMetadataParseError(changeDir);
+      if (metadataParseError) {
+        issues.push({
+          level: 'ERROR',
+          path: METADATA_FILENAME,
+          message: `Could not parse ${METADATA_FILENAME} (${metadataParseError}). Fix the YAML in ${METADATA_FILENAME}, or remove the file.`,
+        });
+      }
     }
 
     const unknownMetadataKeys = readUnknownChangeMetadataKeys(changeDir);

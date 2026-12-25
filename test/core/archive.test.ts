@@ -5845,7 +5845,9 @@ The system SHALL do the thing differently.
 
     it('refuses a marker sitting in unparseable YAML', async () => {
       // Fail-closed branch: metadata the rest of the CLI cannot read must never
-      // authorise a deletion, and the abort has to say why.
+      // authorise a deletion, and the abort has to say why. Validation reports
+      // the unparseable metadata itself, so the abort comes from the
+      // validation gate, before the retirement logic runs.
       const changeName = 'retire-broken-yaml';
       const changeDir = await createChange(changeName, 'legacy-layer', REMOVE_ALL, {
         declareRetirement: false,
@@ -5862,7 +5864,7 @@ The system SHALL do the thing differently.
 
       expect(process.exitCode).toBe(1);
       expect(console.log).toHaveBeenCalledWith(
-        expect.stringContaining('the file is not valid YAML')
+        expect.stringContaining('Could not parse .openspec.yaml')
       );
       await expect(fs.access(path.join(mainSpecDir, 'spec.md'))).resolves.not.toThrow();
     });
