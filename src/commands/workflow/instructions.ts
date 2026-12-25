@@ -611,9 +611,14 @@ export async function generateApplyInstructions(
   let parsedTasks: LocatedTask[] = [];
   const unavailableTrackingFiles: Array<{ path: string; reason: string }> = [];
   let tracksFileExists = false;
+  // Every existing file the tracked tasks resolve to, readable or not, so the
+  // list always answers "which files hold this change's tasks". A file that
+  // cannot be read is also named, with its reason, in unavailableTrackingFiles.
+  let trackingFiles: string[] = [];
   if (tracksFile) {
     const tracksPaths = resolveArtifactOutputs(changeDir, tracksFile);
     tracksFileExists = tracksPaths.length > 0;
+    trackingFiles = tracksPaths;
     for (const tracksPath of tracksPaths) {
       try {
         const tasksContent = await fs.promises.readFile(tracksPath, 'utf-8');
@@ -716,6 +721,7 @@ export async function generateApplyInstructions(
     ...(context.preset ? { preset: context.preset.name } : {}),
     contextFiles,
     progress: { total, complete, remaining },
+    trackingFiles,
     tasks,
     taskTrackingConfigured: tracksFile !== null,
     ...(unavailableTrackingFiles.length > 0 ? { unavailableTrackingFiles } : {}),

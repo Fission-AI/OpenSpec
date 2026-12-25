@@ -5,6 +5,7 @@ import {
   ROUTER_PROJECT_ROOT_GUARD,
 } from '../../../src/core/templates/workflows/project-root.js';
 import { EXPLORE_PROJECT_CHECK } from '../../../src/core/templates/workflows/explore.js';
+import { APPLY_PROJECT_CHECK } from '../../../src/core/templates/workflows/apply-change.js';
 import {
   generateSkillContent,
   getSkillTemplates,
@@ -24,10 +25,13 @@ describe('project root guard', () => {
   // Explore states the check in its own words and keeps the no-root
   // instructions in references/project-recovery.md. Propose uses Explore's
   // check and keeps the rest of the shared guard in its own reference.
+  // Apply keeps the shared check's first paragraph and moves the rest to
+  // references/project-recovery.md.
   const guardFor = (workflowId: string) => {
     if (workflowId === 'router') return ROUTER_PROJECT_ROOT_GUARD;
     if (workflowId === 'explore') return EXPLORE_PROJECT_CHECK;
     if (workflowId === 'propose') return EXPLORE_PROJECT_CHECK;
+    if (workflowId === 'apply') return APPLY_PROJECT_CHECK;
     return PROJECT_ROOT_GUARD;
   };
 
@@ -42,6 +46,14 @@ describe('project root guard', () => {
     expect(EXPLORE_PROJECT_CHECK).toContain('references/project-recovery.md');
     for (const part of ['**Auto-selected**', '**Explicit OpenSpec request**', 'never create the root as a side effect']) {
       expect(recovery, part).toContain(part);
+    }
+
+    // Apply's check and its reference together still carry the whole shared guard.
+    const apply = getSkillTemplates().find(({ workflowId }) => workflowId === 'apply')!.template;
+    const applyRecovery = apply.references?.['project-recovery.md'] ?? '';
+    expect(APPLY_PROJECT_CHECK).toContain('references/project-recovery.md');
+    for (const paragraph of PROJECT_ROOT_GUARD.split('\n\n')) {
+      expect(`${APPLY_PROJECT_CHECK}\n\n${applyRecovery}`, paragraph).toContain(paragraph);
     }
 
     // Propose uses Explore's check. Its reference carries the shared guard's

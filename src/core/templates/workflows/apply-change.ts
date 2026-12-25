@@ -9,36 +9,116 @@ import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
 
 const BLOCKED_STATE_HANDOFF =
-  'show the missing artifacts and the recovery step from the CLI’s `instruction` field. Keep the selected store on any follow-up command.';
+  'show the missing artifacts and the recovery step from the CLI’s `instruction` field.';
+
+/** The lifecycle fields of the apply response, named the same way on both surfaces. */
+const LIFECYCLE_FIELDS =
+  '`lifecycle` (`before`, `completed`, `handling`) or `lifecycleError`: project lifecycle actions for this run.';
 
 /** The archive handoff shown once every task is done. */
 const ARCHIVE_HANDOFF =
   'Review the completed work, then ask to archive this change.';
 
+// The skill keeps the first paragraph of the shared project check. The rest of
+// it moves, word for word, into references/project-recovery.md.
+const PROJECT_CHECK_BREAK = PROJECT_ROOT_GUARD.indexOf('\n\n');
+
+export const APPLY_PROJECT_CHECK = `${PROJECT_ROOT_GUARD.slice(0, PROJECT_CHECK_BREAK)} If \`root\` is an object, continue. If \`root\` is \`null\`, or a command returns a JSON error with a \`recovery\` field, read \`references/project-recovery.md\` and follow it before running anything else.`;
+
+const APPLY_PROJECT_RECOVERY = `# When the project check fails
+
+${PROJECT_ROOT_GUARD.slice(PROJECT_CHECK_BREAK + 2)}`;
+
+// How to treat `context` and `operationGuidance`, in the three places the
+// command states it: after the Step 3 states, in Step 4, and in the
+// guardrails. Both fields are optional, so the skill keeps the first two in
+// references/context-and-guidance.md. The guardrails restate them, so the
+// skill leaves those out.
+const CONTEXT_GUIDANCE_RULES = `Treat \`context\` as a required prompt-level input. Read and consider it, and
+apply relevant project facts, conventions, and constraints while implementing.
+Treat \`operationGuidance\` as optional additive advice. Read and consider every
+entry, and follow entries that are applicable and compatible with the built-in
+workflow.
+
+Keep both fields separate from CLI-returned state, missing artifacts, tasks,
+progress, \`contextFiles\`, and the built-in \`instruction\`. They are not
+evidence of task completion, do not replace the built-in instruction, and do
+not permit bypassing a blocked state. If context conflicts with the built-in
+instruction, an explicit user choice, or a CLI-controlled value, report the
+conflict and preserve the controlling value. If guidance is inapplicable or
+conflicts with those controlling inputs, do not follow it and explain why.
+These are prompt-level behavior contracts, not enforceable checks.`;
+
+const CONTEXT_GUIDANCE_NO_COPY = `Do not copy \`context\` or \`operationGuidance\` verbatim into implementation
+files or planning artifacts unless the user separately asks for that content.`;
+
+const CONTEXT_GUIDANCE_GUARDRAILS = `- Do not use context or operation guidance as proof that a task is complete
+- Apply relevant project context; report conflicts with controlling workflow inputs
+- Consider every guidance entry; explain any inapplicable or conflicting advice
+- Do not copy runtime context or operation guidance into implementation files or planning artifacts`;
+
+const CONTEXT_GUIDANCE_REFERENCE = `# How to treat \`context\` and \`operationGuidance\`
+
+${CONTEXT_GUIDANCE_RULES}
+
+${CONTEXT_GUIDANCE_NO_COPY}`;
+
+/** Indents a block so it sits inside a numbered step. */
+function inStep(block: string): string {
+  return block
+    .split('\n')
+    .map((line) => (line ? `   ${line}` : line))
+    .join('\n');
+}
+
 /**
  * The apply workflow instructions, authored once and rendered by both the
- * skill and command surfaces. The surfaces are intentionally distinct, but
- * they differ only in how they are invoked — the generation transformers
- * rewrite the canonical `/opsx:<id>` tokens per surface downstream (see
- * command-references.ts). The instruction text itself is shared, so the two
- * cannot silently drift. Should a surface ever need genuinely different
- * wording, add a parameter here and pass it from that surface's template.
+ * skill and command surfaces. The generation transformers rewrite the
+ * canonical `/opsx:<id>` tokens per surface downstream (see
+ * command-references.ts).
+ *
+ * The surfaces differ in four ways:
+ *
+ * - A command is a single file, so it carries every instruction inline. The
+ *   skill moves two parts it needs only in some runs into `references/`: what
+ *   to do when the project check fails, and how to treat `context` and
+ *   `operationGuidance`.
+ * - The command restates some steps in its Input line, guardrails, and
+ *   closing section. The skill says each of those things once, in the step.
+ * - The command spells out what an agent works out unprompted or reads in
+ *   the CLI output: the response's field list, the ordinary steps of
+ *   implementing a task, when to pause, and sample output. The skill leaves
+ *   those out.
+ * - The command marks each task at the `sourcePath` and `line` of the
+ *   reply's parsed `tasks` list and reruns the apply instructions after every
+ *   task to confirm the mark. The skill ticks tasks in the task files the
+ *   reply names in `trackingFiles`, which the agent has already read, and
+ *   asks the CLI once more when the loop ends: its count, not the agent's,
+ *   decides whether the change is done. The parsed list is deprecated (#2487).
+ *
+ * The sentence for that last confirmation is the skill's own, and so is the
+ * bullet of Step 6: without it, agents ticked every task at the end.
+ * Both surfaces build every other part from the same strings, so the wording
+ * cannot drift.
  */
-export function getApplyInstructions(): string {
-  return `Implement tasks from an OpenSpec change.
+export function getApplyInstructions(surface: 'skill' | 'command'): string {
+  const inline = surface === 'command';
+  // Text only the command carries: what the skill keeps in a reference, lines
+  // that restate a step, and what an agent works out without being told.
+  const commandOnly = (text: string): string => (inline ? text : '');
 
-${STORE_SELECTION_GUIDANCE}
+  return `${commandOnly('Implement tasks from an OpenSpec change.\n\n')}${STORE_SELECTION_GUIDANCE}
 
-${PROJECT_ROOT_GUARD}
+${inline ? PROJECT_ROOT_GUARD : APPLY_PROJECT_CHECK}
 
-**Input**: Optionally specify a change name (e.g., \`/opsx:apply add-auth\`). If omitted, check if it can be inferred from conversation context. If vague or ambiguous you MUST prompt for available changes.
+${commandOnly(`**Input**: Optionally specify a change name (e.g., \`/opsx:apply add-auth\`). If omitted, check if it can be inferred from conversation context. If vague or ambiguous you MUST prompt for available changes.
 
-**Steps**
+`)}**Steps**
 
 1. **Select the change**
 
-   If a name is provided, use it. Otherwise:
-   - Infer from conversation context if the user mentioned a change
+   If a name is provided, use it. Otherwise:${commandOnly(`
+   - Infer from conversation context if the user mentioned a change`)}
    - Auto-select if only one active change exists
    - If ambiguous, run \`openspec list --json\` to get available changes and ask the user to select one
 
@@ -48,10 +128,10 @@ ${PROJECT_ROOT_GUARD}
    \`\`\`bash
    openspec status --change "<name>" --json
    \`\`\`
-   Parse the JSON to understand:
-   - \`schemaName\`: The workflow being used (e.g., "spec-driven")
-   - \`planningHome\`, \`changeRoot\`, and \`actionContext\`: planning scope and edit constraints
-   - Which artifact contains the tasks (typically "tasks" for spec-driven, check status for others)
+   Parse the JSON to understand:${commandOnly(`
+   - \`schemaName\`: The workflow being used (e.g., "spec-driven")`)}
+   - \`planningHome\`, \`changeRoot\`, and \`actionContext\`: planning scope and edit constraints${commandOnly(`
+   - Which artifact contains the tasks (typically "tasks" for spec-driven, check status for others)`)}
 
 3. **Get apply instructions**
 
@@ -59,7 +139,7 @@ ${PROJECT_ROOT_GUARD}
    openspec instructions apply --change "<name>" --json
    \`\`\`
 
-   This returns:
+${inline ? `   This returns:
    - \`contextFiles\`: artifact ID -> array of concrete file paths (varies by schema - could be proposal/specs/design/tasks or spec/tests/implementation/docs)
    - Progress (total, complete, remaining)
    - Task list with status, source path, and source line
@@ -67,39 +147,25 @@ ${PROJECT_ROOT_GUARD}
    - Optional \`context\`: current required project instruction input from the selected root
    - Optional \`operationGuidance\`: current advisory guidance for apply
    - \`missingArtifacts\` (when present): required artifact ids with no output
-   - Optional \`lifecycle\` (\`before\`, \`completed\`, \`handling\`) or \`lifecycleError\`: project lifecycle actions for this run. Older CLIs omit both. When both are absent, skip every lifecycle step below.
+   - Optional ${LIFECYCLE_FIELDS} Older CLIs omit both. When both are absent, skip every lifecycle step below.` : `   The response may include ${LIFECYCLE_FIELDS}`}
 
    **Handle states:**
    - If \`state: "blocked"\`: show the message and pause implementation. Skip lifecycle actions.
-     - If \`missingArtifacts\` is non-empty: ${BLOCKED_STATE_HANDOFF}
+     - If \`missingArtifacts\` is non-empty: ${BLOCKED_STATE_HANDOFF}${commandOnly(' Keep the selected store on any follow-up command.')}
      - Otherwise, follow the CLI instruction to create or repair the schema-configured tracking file from existing planning artifacts. Do not assume another artifact is ready or start implementation while blocked.
-   - If \`state: "all_done"\`: report that all tracked tasks are complete and suggest review or verification as appropriate before archiving. Skip \`lifecycle.before\`. If \`lifecycle.completed\` is present, read every \`contextFiles\` path first, then handle it following \`lifecycle.handling\`. If \`lifecycleError\` is present, report it and finish.
+   - If \`state: "all_done"\`: ${inline ? 'report that all tracked tasks are complete and suggest review or verification as appropriate before archiving' : 'show the message'}. Skip \`lifecycle.before\`. If \`lifecycle.completed\` is present, read every \`contextFiles\` path first, then handle it following \`lifecycle.handling\`. If \`lifecycleError\` is present, report it and finish.
    - Otherwise: proceed to implementation
 
-   Treat \`context\` as a required prompt-level input. Read and consider it, and
-   apply relevant project facts, conventions, and constraints while implementing.
-   Treat \`operationGuidance\` as optional additive advice. Read and consider every
-   entry, and follow entries that are applicable and compatible with the built-in
-   workflow.
-
-   Keep both fields separate from CLI-returned state, missing artifacts, tasks,
-   progress, \`contextFiles\`, and the built-in \`instruction\`. They are not
-   evidence of task completion, do not replace the built-in instruction, and do
-   not permit bypassing a blocked state. If context conflicts with the built-in
-   instruction, an explicit user choice, or a CLI-controlled value, report the
-   conflict and preserve the controlling value. If guidance is inapplicable or
-   conflicts with those controlling inputs, do not follow it and explain why.
-   These are prompt-level behavior contracts, not enforceable checks.
+${inline ? inStep(CONTEXT_GUIDANCE_RULES) : '   If the response includes `context` or `operationGuidance`, read `references/context-and-guidance.md` and follow it.'}
 
 4. **Read context files**
 
-   Read every file path listed under \`contextFiles\` from the apply instructions output.
+   Read every file path listed under \`contextFiles\` from the apply instructions output.${commandOnly(`
    The files depend on the schema being used:
    - **spec-driven**: proposal, specs, design, tasks
    - Other schemas: follow the contextFiles from CLI output
 
-   Do not copy \`context\` or \`operationGuidance\` verbatim into implementation
-   files or planning artifacts unless the user separately asks for that content.
+${inStep(CONTEXT_GUIDANCE_NO_COPY)}`)}
 
    When ready to implement, once per start or resume and before any edits:
    - If \`lifecycleError\` is present: report its \`issues\` and \`fix\`, and stop before editing anything.
@@ -115,32 +181,35 @@ ${PROJECT_ROOT_GUARD}
 
 6. **Implement tasks (loop until done or blocked)**
 
-   For each pending task:
+   For each pending task:${inline ? `
    - Show which task is being worked on
    - Make the code changes required
    - Keep changes minimal and focused
    - Before editing, confirm the checkbox at the returned \`sourcePath\` and \`line\` still matches the task description; if it does not, rerun the apply instructions and use the refreshed location
    - Mark the task complete at its returned \`sourcePath\` and \`line\`: \`- [ ]\` → \`- [x]\`
    - Rerun the apply instructions and confirm that task is now done and progress changed
-   - Continue to next task
+   - Continue to next task` : `
+   - Keep changes to what the task asks for, and tick each task in its task file (the files in \`trackingFiles\`) as soon as it's done, before starting the next: \`- [ ]\` → \`- [x]\`
 
-   Ignore \`lifecycle\` and \`lifecycleError\` on these reruns. Lifecycle actions come only from the Step 3 read.
+   When the loop ends, rerun the apply instructions once and take the progress count and \`state\` you report from that response, not from your own count.`}
 
-   **Pause if:**
-   - Task is unclear → ask for clarification
+   Ignore \`lifecycle\` and \`lifecycleError\` on these reruns.${commandOnly(' Lifecycle actions come only from the Step 3 read.')}
+
+   **Pause if:**${commandOnly(`
+   - Task is unclear → ask for clarification`)}
    - Implementation reveals a design issue → suggest updating artifacts
-   - A task needs work beyond what the spec and tasks describe, or you are tempted to drop, narrow, defer, or accept exceptions to specified behavior to make it fit → surface the added scope and ask; do not absorb it silently
+   - A task needs work beyond what the spec and tasks describe, or you are tempted to drop, narrow, defer, or accept exceptions to specified behavior to make it fit → surface the added scope and ask; do not absorb it silently${commandOnly(`
    - Error or blocker encountered → report and wait for guidance
-   - User interrupts
+   - User interrupts`)}
 
 7. **On completion or pause, show status**
 
    Display:
    - Tasks completed this session
    - Overall progress: "N/M tasks complete"
-   - If all done (the latest apply response has \`state: "all_done"\` on tracked schemas, or implementation finished without pausing on schemas without task tracking): report completion and suggest review or verification as appropriate before archiving. Then, if \`lifecycle.completed\` from Step 3 is present, handle it once following \`lifecycle.handling\`. If \`lifecycleError\` is present, report it and finish.
+   - If all done (the latest apply response has \`state: "all_done"\` on tracked schemas, or implementation finished without pausing on schemas without task tracking): report completion and suggest review or verification as appropriate before archiving. Then, if \`lifecycle.completed\` from Step 3 is present, handle it once following \`lifecycle.handling\`.${commandOnly(' If `lifecycleError` is present, report it and finish.')}
    - If paused: explain why and wait for guidance. Do not handle \`lifecycle.completed\`.
-
+${commandOnly(`
 **Output During Implementation**
 
 \`\`\`
@@ -192,8 +261,8 @@ before archiving. ${ARCHIVE_HANDOFF}
 
 What would you like to do?
 \`\`\`
-
-**Guardrails**
+`)}
+**Guardrails**${commandOnly(`
 - Keep going through tasks until done or blocked
 - Always read context files before starting (from the apply instructions output)
 - If task is ambiguous, pause and ask before implementing
@@ -201,16 +270,13 @@ What would you like to do?
 - Keep code changes minimal and scoped to each task
 - Update task checkbox immediately after completing each task
 - Pause on errors, blockers, or unclear requirements - don't guess
-- When a task needs work beyond what the spec describes, surface the added scope and pause - never silently narrow, defer, or simplify away specified behavior
-- Only mark a task \`- [x]\` when its specified behavior is fully implemented, not when it is partially done or deferred
+- When a task needs work beyond what the spec describes, surface the added scope and pause - never silently narrow, defer, or simplify away specified behavior`)}
+- Only mark a task \`- [x]\` when its specified behavior is fully implemented, not when it is partially done or deferred${commandOnly(`
 - Use contextFiles from CLI output, don't assume specific file names
 - Use each task's sourcePath and line to update its exact checkbox
-- Do not use context or operation guidance as proof that a task is complete
-- Apply relevant project context; report conflicts with controlling workflow inputs
-- Consider every guidance entry; explain any inapplicable or conflicting advice
-- Do not copy runtime context or operation guidance into implementation files or planning artifacts
-- Preserve CLI-controlled blocked/ready/all-done behavior and completion criteria
-- Take lifecycle actions only from the Step 3 read, never from \`openspec lifecycle actions\`
+${CONTEXT_GUIDANCE_GUARDRAILS}
+- Preserve CLI-controlled blocked/ready/all-done behavior and completion criteria`)}
+- Take lifecycle actions only from the Step 3 read, never from \`openspec lifecycle actions\`${commandOnly(`
 - Handle \`lifecycle.before\` once before edits and \`lifecycle.completed\` once when Apply finishes implementing (\`state: "all_done"\` on tracked schemas, or after finishing without pausing on schemas without task tracking), never when blocked or paused
 - What an action does, including pausing for input, comes from its own \`instructions\`
 
@@ -219,14 +285,18 @@ What would you like to do?
 This skill supports the "actions on a change" model:
 
 - **Can be invoked anytime**: Before all artifacts are done (if tasks exist), after partial implementation, interleaved with other actions
-- **Allows artifact updates**: If implementation reveals design issues, suggest updating artifacts - not phase-locked, work fluidly`;
+- **Allows artifact updates**: If implementation reveals design issues, suggest updating artifacts - not phase-locked, work fluidly`)}`;
 }
 
 export function getApplyChangeSkillTemplate(): SkillTemplate {
   return {
     name: 'openspec-apply-change',
     description: 'Implement tasks from an OpenSpec change. Use when the user wants to start implementing, continue implementation, or work through tasks. Also use when the user says "openspec apply", "opsx apply", or "openspec implement".',
-    instructions: getApplyInstructions(),
+    instructions: getApplyInstructions('skill'),
+    references: {
+      'context-and-guidance.md': CONTEXT_GUIDANCE_REFERENCE,
+      'project-recovery.md': APPLY_PROJECT_RECOVERY,
+    },
     license: 'MIT',
     compatibility: 'Requires openspec CLI.',
     metadata: { author: 'openspec', version: '1.0' },
@@ -239,6 +309,6 @@ export function getOpsxApplyCommandTemplate(): CommandTemplate {
     description: 'Implement tasks from an OpenSpec change (Experimental)',
     category: 'Workflow',
     tags: ['workflow', 'artifacts', 'experimental'],
-    content: getApplyInstructions(),
+    content: getApplyInstructions('command'),
   };
 }
