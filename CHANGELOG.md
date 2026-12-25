@@ -1,5 +1,21 @@
 # @fission-ai/openspec
 
+## 2.4.3
+
+### Patch Changes
+
+- [#2475](https://github.com/Fission-AI/OpenSpec/pull/2475) [`53d37f2`](https://github.com/Fission-AI/OpenSpec/commit/53d37f235930fafc95161f7bf1d916c8102b4155) Thanks [@ChrisPaliqaw](https://github.com/ChrisPaliqaw)! - New settings that OpenSpec writes to `openspec/config.yaml` (`skillsScope`, `githubCopilot`, and the default `schema`) now go above the example comments instead of at the end of the file, and the rest of the file keeps its text.
+
+- [#2478](https://github.com/Fission-AI/OpenSpec/pull/2478) [`cbd4edd`](https://github.com/Fission-AI/OpenSpec/commit/cbd4eddfba9997ad58bdc51c69b3f1d39013a239) Thanks [@ChrisPaliqaw](https://github.com/ChrisPaliqaw)! - The Explore skill again has safeguards that were lost when it was shortened in 2.4.2. If a change can't be created, for example because the name is taken, the agent stops instead of carrying on into the existing change. It also no longer assumes a custom schema keeps specs in `specs/`.
+  
+  Explore now applies the context and rules from a linked preset whenever it writes planning files, including in a change that already exists.
+  
+  Run `openspec update` after upgrading to refresh your installed skills.
+
+- [#2484](https://github.com/Fission-AI/OpenSpec/pull/2484) [`4f1cfc7`](https://github.com/Fission-AI/OpenSpec/commit/4f1cfc7be541eb04ecb11f4356d2642bdf6c9d17) Thanks [@ChrisPaliqaw](https://github.com/ChrisPaliqaw)! - The Propose skill is less than half as long, and opens extra instructions only when it needs them. When something unclear would materially change the plan, it now asks you and waits for your answer before creating the change. It is also told to read your existing specs before drafting the proposal.
+  
+  Run `openspec update` after upgrading to refresh your installed skills.
+
 ## 2.4.2
 
 ### Patch Changes
