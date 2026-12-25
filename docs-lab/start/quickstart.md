@@ -114,6 +114,16 @@ The agent reads the change folder, then works through `tasks.md`, checking off e
 - **Plan turned out wrong?** Fix the artifacts (either way from step 3), then continue applying.
 - **Progress** lives in the `tasks.md` checkboxes. There is no hidden state.
 
+### Check the behavior before archiving
+
+When the tasks are checked off, ask your agent to check the scenarios in the change's `specs/` folder. In your AI chat:
+
+```text
+Check the add-rate-limiting scenarios against the implementation. Run the tests that cover them and show me the results. Flag any scenario that failed or still needs a check.
+```
+
+If the code and spec disagree, decide which behavior you want. Ask your agent to fix the code or revise the change, then recheck the affected scenarios. See [how to review the results](../guides/review-the-plan.md#review-the-results).
+
 ## Step 5: Archive
 
 Archiving does two things: it updates your main specs with the change's requirements, and it moves the change folder into the archive folder (in `/openspec/changes/archive/*`).
