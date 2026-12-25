@@ -653,6 +653,19 @@ rmdir openspec/changes/mobile
 - `0`: listing printed, even when empty.
 - `1`: no OpenSpec root found (outside a project, no `--store`).
 
+### Find a change in a monorepo
+
+If a package keeps its own `openspec/` folder, look for its changes from that package directory. `openspec list` shows changes from one OpenSpec root at a time.
+
+If your agent can't find a change from the repository root, point it to the package. In your AI chat:
+
+```text
+Find the existing add-invoice-export change. Run OpenSpec from packages/billing.
+Show me which OpenSpec root you found and the change's status.
+```
+
+Check that the reported root is `packages/billing` before asking the agent to resume from that directory. For a terminal lookup, run `openspec list --json` from the package directory and check `root.path`.
+
 ## openspec show
 
 Prints a change or spec, as markdown or JSON.
