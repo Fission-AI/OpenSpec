@@ -55,7 +55,7 @@ You can have more than one store, though we recommend keeping the count low.
 
 ## Set up a store
 
-One person creates the store, then everyone else joins it.
+One person creates and publishes the store. Teammates who already have a code repo can [join the existing store](#join-an-existing-store).
 
 1. **Create the store** (one person, once per team). Run `openspec store setup` and answer the prompts:
 
@@ -93,38 +93,21 @@ One person creates the store, then everyone else joins it.
    # publish it
    git push -u origin main
    ```
-   
-3. **Join the store** (every teammate, once per machine):
-   
-   ```bash
-   # get the store onto your machine
-   git clone git@github.com:acme/team-plans.git ~/openspec/team-plans
-   
-   # tell OpenSpec where it lives
-   openspec store register ~/openspec/team-plans
-   ```
 
-   ```yaml
-   Store registered: team-plans
-   Location: /Users/you/openspec/team-plans
-   OpenSpec root: ready
-   Registry: registered
-   ```
-   
-   Registering tells your machine where this store lives. The store's name is already committed inside it, in `.openspec-store/store.yaml`. Setup registered the creator's copy, so only cloned copies need this step.
-   
-4. **Confirm it worked**, from any directory:
-   
-   ```bash
-   # any OpenSpec command reaches the store by name
-   openspec status --store team-plans
-   ```
+## Join an existing store
 
-   ```yaml
-   Using OpenSpec root: team-plans (/Users/you/openspec/team-plans)
-   No active changes. Create one with: openspec new change <name> --store team-plans
-   ```
-   
+If your agent reports `Unknown store 'team-plans'` when you ask it to propose a change, check for `team-plans` in the code repo's `openspec/config.yaml`. If the project declares that store, ask a teammate for the planning repo's clone URL.
+
+From your code repo, ask your agent to connect the store.
+
+> Clone `<planning-repo-url>` and register the checkout with OpenSpec. From this code repo, check that OpenSpec finds `team-plans` and show me which checkout it uses.
+
+If you already cloned the planning repo, give the agent the checkout path. Registration records that path on your machine and uses the store name saved in the planning repo.
+
+Once the agent confirms the checkout, ask it to propose the change again. The proposal and its other planning files will land in the store's `openspec/changes/` folder.
+
+For manual registration, see [`openspec store register`](../reference/cli.md#openspec-store-register). If your repo declares `checkout: dedicated`, see [dedicated checkouts](#using-stores-with-git-worktrees).
+
 ## Types of setups
 
 OpenSpec has three setups. The rest of this page uses these names:
@@ -222,7 +205,7 @@ No active changes. Create one with: openspec new change <name> --store team-plan
 ```
 
 - **Without the line**: run a plain command in a store-only project and OpenSpec stops with an error listing your registered stores.
-- **Commit it**: teammates who clone your project get the store setting too. With the default shared checkout, they need the store registered on their machine ([step 3 of Set up a store](#set-up-a-store)). For separate checkouts, see [Using stores with Git worktrees](#using-stores-with-git-worktrees).
+- **Commit it**: teammates who clone your project get the store setting too. With the default shared checkout, teammates [join the existing store](#join-an-existing-store) once per machine. For separate checkouts, see [Using stores with Git worktrees](#using-stores-with-git-worktrees).
 - **Next to real folders**: if your project also has `specs/` or `changes/` folders, OpenSpec uses those and ignores the line, with a warning.
 
 ### Install integrations in a store-only repo
