@@ -67,11 +67,9 @@ metadata:
 6. **Implement tasks (loop until done or blocked)**
 
    For each pending task:
-   - Keep changes to what the task asks for, and tick each task as soon as it's done, before starting the next
-   - Before editing, confirm the checkbox at the returned `sourcePath` and `line` still matches the task description; if it does not, rerun the apply instructions and use the refreshed location
-   - Mark the task complete at its returned `sourcePath` and `line`: `- [ ]` → `- [x]`
+   - Keep changes to what the task asks for, and tick each task in its task file (the files in `trackingFiles`) as soon as it's done, before starting the next: `- [ ]` → `- [x]`
 
-   When the loop ends, rerun the apply instructions once and confirm that every task you marked is done and the progress count matches.
+   When the loop ends, rerun the apply instructions once and take the progress count and `state` you report from that response, not from your own count.
 
    Ignore `lifecycle` and `lifecycleError` on these reruns.
 

@@ -89,13 +89,15 @@ function inStep(block: string): string {
  *   the CLI output: the response's field list, the ordinary steps of
  *   implementing a task, when to pause, and sample output. The skill leaves
  *   those out.
- * - The command reruns the apply instructions after every task to confirm
- *   the mark. Each rerun returns the whole task list, so the skill confirms
- *   once, when the loop ends. The check before each mark already guards the
- *   location, and marking a checkbox moves no lines.
+ * - The command marks each task at the `sourcePath` and `line` of the
+ *   reply's parsed `tasks` list and reruns the apply instructions after every
+ *   task to confirm the mark. The skill ticks tasks in the task files the
+ *   reply names in `trackingFiles`, which the agent has already read, and
+ *   asks the CLI once more when the loop ends: its count, not the agent's,
+ *   decides whether the change is done. The parsed list is deprecated (#2487).
  *
  * The sentence for that last confirmation is the skill's own, and so is the
- * first bullet of Step 6: without it, agents ticked every task at the end.
+ * bullet of Step 6: without it, agents ticked every task at the end.
  * Both surfaces build every other part from the same strings, so the wording
  * cannot drift.
  */
@@ -182,14 +184,14 @@ ${inStep(CONTEXT_GUIDANCE_NO_COPY)}`)}
    For each pending task:${inline ? `
    - Show which task is being worked on
    - Make the code changes required
-   - Keep changes minimal and focused` : `
-   - Keep changes to what the task asks for, and tick each task as soon as it's done, before starting the next`}
+   - Keep changes minimal and focused
    - Before editing, confirm the checkbox at the returned \`sourcePath\` and \`line\` still matches the task description; if it does not, rerun the apply instructions and use the refreshed location
-   - Mark the task complete at its returned \`sourcePath\` and \`line\`: \`- [ ]\` → \`- [x]\`${inline ? `
+   - Mark the task complete at its returned \`sourcePath\` and \`line\`: \`- [ ]\` → \`- [x]\`
    - Rerun the apply instructions and confirm that task is now done and progress changed
    - Continue to next task` : `
+   - Keep changes to what the task asks for, and tick each task in its task file (the files in \`trackingFiles\`) as soon as it's done, before starting the next: \`- [ ]\` → \`- [x]\`
 
-   When the loop ends, rerun the apply instructions once and confirm that every task you marked is done and the progress count matches.`}
+   When the loop ends, rerun the apply instructions once and take the progress count and \`state\` you report from that response, not from your own count.`}
 
    Ignore \`lifecycle\` and \`lifecycleError\` on these reruns.${commandOnly(' Lifecycle actions come only from the Step 3 read.')}
 
