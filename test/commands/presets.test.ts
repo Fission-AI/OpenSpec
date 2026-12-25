@@ -207,6 +207,8 @@ describe('presets', { timeout: 30_000 }, () => {
       ['a blank preset', 'preset:\n'],
       ['a preset that is not a name', 'preset: [a]\n'],
       ['invalid YAML that names a preset', 'preset: a\ngoal: [\n'],
+      ['invalid flow-style YAML that names a preset', '{preset: strict-tdd, goal: [\n'],
+      ['invalid JSON-style YAML that names a preset', '{"preset": "strict-tdd", "goal": [\n'],
     ])('stops on %s', async (_, metadata) => {
       addChange('add-login', metadata);
       for (const command of [['status'], ['instructions', 'proposal'], ['instructions', 'archive']]) {
