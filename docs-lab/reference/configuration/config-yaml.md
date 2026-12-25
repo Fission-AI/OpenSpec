@@ -10,7 +10,7 @@ Each OpenSpec project keeps its config file at `openspec/config.yaml`, in the pr
 
 | Key | Type | Required | Effect |
 | --- | --- | --- | --- |
-| `schema` | string | Yes | The workflow schema this project's changes follow |
+| `schema` | string | No | The project's default workflow schema for new changes |
 | `context` | string | No | Injected into every artifact, apply, and archive |
 | `rules` | map: artifact ID → list of strings | No | Extra rules added to one artifact's built-in guidance |
 | `operations` | map: operation → guidance list | No | Advisory guidance for apply and archive work |
@@ -28,7 +28,7 @@ What to write in these fields is covered in [Project configuration](../../custom
 
 ### schema
 
-The workflow schema every change in this project follows. Valid values are `spec-driven` or a schema name the project defines. Run [`openspec schemas`](../cli.md#openspec-schemas) to list the available schema names.
+The default workflow schema for new changes when no preset or explicit schema is selected. Use a name from [`openspec schemas`](../cli.md#openspec-schemas). The list includes schemas available from your machine's user-level folder. See [Use a schema from your machine](../../customize/schemas.md#use-a-schema-from-your-machine).
 
 ### context
 
