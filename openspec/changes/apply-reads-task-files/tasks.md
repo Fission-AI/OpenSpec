@@ -6,7 +6,7 @@ This work goes on the `simplify-apply` branch, inside pull request #2485. The pr
 
 - [x] 1.1 Add `trackingFiles` to the apply instructions reply in `src/commands/workflow/shared.ts` and `src/commands/workflow/instructions.ts`, filled from every path the tracked tasks resolve to, readable or not. Verify with new cases in `test/commands/apply-instructions-tasks.test.ts`: one task file, two task files from a pattern, no tracking configured, a tracking file not created yet, and an unreadable file that appears in both `trackingFiles` and `unavailableTrackingFiles`.
 - [x] 1.2 Confirm `tasks` is unchanged: the existing assertions on `id`, `description`, `done`, `sourcePath` and `line` in `test/commands/apply-instructions-tasks.test.ts` pass without edits, and JSON mode prints nothing new on stderr.
-- [ ] 1.3 Build expected paths in the new tests with `path.join`, and verify the Windows test jobs pass in CI.
+- [x] 1.3 Build expected paths in the new tests with `path.join`, and verify the Windows test jobs pass in CI.
 - [x] 1.4 Update section 4.6 of `docs/agent-contract.md`: add `trackingFiles`, list the real fields of a `tasks` entry, and say `tasks` is deprecated, will be removed in the next major version, and is replaced by `trackingFiles` and `progress`. Verify by reading the rendered section against a real reply.
 
 ## 2. The Apply skill
