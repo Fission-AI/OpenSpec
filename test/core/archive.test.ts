@@ -5869,6 +5869,26 @@ The system SHALL do the thing differently.
       await expect(fs.access(path.join(mainSpecDir, 'spec.md'))).resolves.not.toThrow();
     });
 
+    it('does not retire a capability when the marker sits in unparseable YAML and validation is skipped', async () => {
+      // Under --no-validate the retirement logic is the only gate left, and a
+      // marker it cannot honor must still leave the main spec in place.
+      const changeName = 'retire-broken-yaml-no-validate';
+      const changeDir = await createChange(changeName, 'legacy-layer', REMOVE_ALL, {
+        declareRetirement: false,
+      });
+      await fs.writeFile(
+        path.join(changeDir, '.openspec.yaml'),
+        'schema: spec-driven\nretire_capabilities: true\n  bad: [oops\n'
+      );
+      const mainSpecDir = path.join(tempDir, 'openspec', 'specs', 'legacy-layer');
+      await fs.mkdir(mainSpecDir, { recursive: true });
+      await fs.writeFile(path.join(mainSpecDir, 'spec.md'), mainSpec('legacy-layer'));
+
+      await archiveCommand.execute(changeName, { yes: true, noValidate: true });
+
+      await expect(fs.access(path.join(mainSpecDir, 'spec.md'))).resolves.not.toThrow();
+    });
+
     it('reports an unlink failure instead of archiving over a spec it could not delete', async () => {
       // If the unlink error were swallowed, archive would complete and leave a
       // main spec that `openspec validate` rejects - the exact state #1302 is
