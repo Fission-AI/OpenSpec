@@ -846,7 +846,7 @@ If a workflow cannot be loaded, view prints a warning and keeps that change's ta
 
 ## openspec validate
 
-Checks changes and specs for structural issues.
+Checks changes and specs for structural issues. A spec can pass, even with `--strict`, while its scenarios disagree with the code. To investigate a mismatch, see [Check a spec against shipped behavior](#check-a-spec-against-shipped-behavior).
 
 ```bash
 openspec validate add-rate-limit   # one change or spec, by name
@@ -977,6 +977,19 @@ Next steps:
 
 - `0`: every validated item passed, including an empty bulk scope.
 - `1`: an item failed, the report request is invalid, `openspec/config.yaml` cannot be read or is not valid YAML, or the run failed (for example an unknown name or no OpenSpec root). A config that cannot be read or parsed stops the run before any item is checked; with `--json` it is reported as a single `status` entry with the code `unreadable_config` or `unparseable_config`.
+
+### Check a spec against shipped behavior
+
+Give your agent the spec and the pull request or commit that may have changed the behavior. In your AI chat, ask for a report before any edits.
+
+```text
+Compare the scenarios in openspec/specs/practice-log/spec.md with the current code and tests.
+Use PR #123 to see what changed. Show me any mismatch and the evidence for it.
+Flag scenarios where you can't confirm what the code does.
+```
+
+- **The code changed as intended.** Ask your agent to update the affected requirements or scenarios in the main spec and validate the edited spec.
+- **The spec still describes the intended behavior.** Ask your agent to fix the code and add or update a test for the scenario.
 
 ### --report full|findings
 
