@@ -52,6 +52,16 @@ export interface ApplyInstructions extends OperationLifecycleFields {
     complete: number;
     remaining: number;
   };
+  /**
+   * Absolute path of every existing file that holds the change's tracked
+   * tasks, each once, readable or not. Empty when the schema tracks no tasks
+   * or no tracked file exists yet.
+   */
+  trackingFiles: string[];
+  /**
+   * @deprecated Read the files in `trackingFiles` and the counts in `progress`
+   * instead. Kept unchanged for the rest of this major version (#2487).
+   */
   tasks: TaskItem[];
   taskTrackingConfigured: boolean;
   unavailableTrackingFiles?: Array<{

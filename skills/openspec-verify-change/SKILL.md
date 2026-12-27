@@ -60,7 +60,7 @@ In both branches, never create the root as a side effect: do not run `openspec i
    openspec instructions apply --change "<name>" --json
    ```
 
-   This returns the change directory, `contextFiles` (artifact ID -> array of concrete file paths), `taskTrackingConfigured`, and top-level `tasks` and `progress` aggregated from every concrete file matched by the schema's `apply.tracks` configuration that could be read. Read all available artifacts from `contextFiles`.
+   This returns the change directory, `contextFiles` (artifact ID -> array of concrete file paths), `taskTrackingConfigured`, `trackingFiles` (every file that holds the change's tracked tasks, as matched by the schema's `apply.tracks` configuration), and `progress` counted from the ones that could be read. Read all available artifacts from `contextFiles`, including every file in `trackingFiles`.
 
    Treat apply `state` and `instruction` as context, not a verification verdict. Do not implement tasks or archive the change during verification. Ignore `lifecycle` and `lifecycleError` in this response. Verify does not run Apply lifecycle actions.
 
@@ -84,13 +84,13 @@ In both branches, never create the root as a side effect: do not run `openspec i
 5. **Verify Completeness**
 
    **Task Completion**:
-   - If `taskTrackingConfigured` is false, report **Task Completion** as not applicable. Do not treat empty `tasks` as missing evidence.
-   - Otherwise, use the top-level `tasks` and `progress` fields. They already aggregate every readable concrete file matched by `apply.tracks`, regardless of the tracked artifact's ID; do not infer tracking from a `contextFiles` key.
-   - If `unavailableTrackingFiles` is nonempty, mark **Task Completion** as not verified and include every unavailable path and reason. Continue using any readable task evidence, but do not infer completion from the partial `tasks` and `progress` fields.
-   - If `taskTrackingConfigured` is true and `tasks` is empty, mark **Task Completion** as not verified and record the reason from apply `state` and `instruction`. Nonzero totals alone do not establish evaluable task descriptions.
+   - If `taskTrackingConfigured` is false, report **Task Completion** as not applicable. Do not treat an empty `trackingFiles` as missing evidence.
+   - Otherwise, read the task descriptions and their checkboxes from the files in `trackingFiles`, and take the counts from `progress`. `trackingFiles` already covers every concrete file matched by `apply.tracks`, regardless of the tracked artifact's ID; do not infer tracking from a `contextFiles` key.
+   - If `unavailableTrackingFiles` is nonempty, mark **Task Completion** as not verified and include every unavailable path and reason. Continue using any readable task evidence, but do not infer completion from the readable files and the partial `progress`.
+   - If `taskTrackingConfigured` is true and the files in `trackingFiles` hold no task with a description, or `trackingFiles` is empty, mark **Task Completion** as not verified and record the reason from apply `state` and `instruction`. Nonzero totals alone do not establish evaluable task descriptions.
    - Report complete vs total tasks from `progress`.
    - If `progress.remaining` is greater than 0:
-     - Add CRITICAL issue for each listed incomplete task. If the remaining count exceeds the listed incomplete tasks, also report the incomplete checkboxes without descriptions and recommend adding descriptions and completing them. Do not infer completion from the listed tasks alone.
+     - Add CRITICAL issue for each unticked task. Also report unticked checkboxes that have no description, and recommend adding descriptions and completing them. Do not infer completion from the described tasks alone.
      - Recommendation: "Complete task: <description>" or "Mark as done if already implemented"
 
    **Spec Coverage**:

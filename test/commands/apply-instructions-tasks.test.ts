@@ -213,6 +213,96 @@ ${tracked ? '  tracks: checklist.md\n' : ''}`
     expect(instructions.instruction).toContain(tasksPath);
   });
 
+  describe('trackingFiles', () => {
+    it('names the single task file', async () => {
+      writeTasks('- [x] Finished task\n- [ ] Pending task\n');
+      const tasksPath = fs.realpathSync.native(path.join(changeDir, 'tasks.md'));
+
+      const instructions = await generateApplyInstructions(tempDir, 'my-change');
+
+      expect(instructions.trackingFiles).toEqual([tasksPath]);
+      expect(path.isAbsolute(instructions.trackingFiles[0])).toBe(true);
+      expect(fs.readFileSync(instructions.trackingFiles[0], 'utf-8')).toContain('Pending task');
+    });
+
+    it('names every file a tracking pattern matches, each once, and no other artifact', async () => {
+      writeGlobTasksSchema();
+      const backendTasks = path.join(changeDir, 'backend', 'tasks.md');
+      const frontendTasks = path.join(changeDir, 'frontend', 'tasks.md');
+      fs.mkdirSync(path.dirname(backendTasks), { recursive: true });
+      fs.mkdirSync(path.dirname(frontendTasks), { recursive: true });
+      fs.writeFileSync(backendTasks, '- [x] Finished backend task\n');
+      fs.writeFileSync(frontendTasks, '- [ ] Pending frontend task\n');
+      fs.writeFileSync(path.join(changeDir, 'notes.md'), '- [ ] A checkbox outside the task files\n');
+
+      const instructions = await generateApplyInstructions(tempDir, 'my-change');
+
+      expect(instructions.trackingFiles).toEqual([
+        fs.realpathSync.native(backendTasks),
+        fs.realpathSync.native(frontendTasks),
+      ]);
+      expect(instructions.progress).toEqual({ total: 2, complete: 1, remaining: 1 });
+    });
+
+    it('is empty when the schema tracks no tasks', async () => {
+      const schemaDir = path.join(tempDir, 'openspec', 'schemas', 'untracked');
+      fs.mkdirSync(schemaDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(schemaDir, 'schema.yaml'),
+        `name: untracked
+version: 1
+artifacts:
+  - id: implementation
+    generates: checklist.md
+    description: Implementation checklist
+    template: checklist.md
+    requires: []
+apply:
+  requires: [implementation]
+`
+      );
+      fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: untracked\n');
+      fs.writeFileSync(path.join(changeDir, 'checklist.md'), '- [ ] Pending task\n');
+
+      const instructions = await generateApplyInstructions(tempDir, 'my-change');
+
+      expect(instructions.trackingFiles).toEqual([]);
+      expect(instructions.taskTrackingConfigured).toBe(false);
+    });
+
+    it('is empty while the task file has not been created', async () => {
+      const instructions = await generateApplyInstructions(tempDir, 'my-change');
+
+      expect(instructions.trackingFiles).toEqual([]);
+      expect(instructions.taskTrackingConfigured).toBe(true);
+      expect(instructions.state).toBe('blocked');
+    });
+
+    it('still names a task file that cannot be read', async () => {
+      writeGlobTasksSchema();
+      const backendTasks = path.join(changeDir, 'backend', 'tasks.md');
+      const frontendTasks = path.join(changeDir, 'frontend', 'tasks.md');
+      fs.mkdirSync(path.dirname(backendTasks), { recursive: true });
+      fs.mkdirSync(path.dirname(frontendTasks), { recursive: true });
+      fs.writeFileSync(backendTasks, '- [x] Finished backend task\n');
+      fs.writeFileSync(frontendTasks, '- [x] Finished frontend task\n');
+      vi.spyOn(fs.promises, 'readFile').mockRejectedValueOnce(
+        Object.assign(new Error('permission denied'), { code: 'EACCES' })
+      );
+
+      const instructions = await generateApplyInstructions(tempDir, 'my-change');
+
+      expect(instructions.trackingFiles).toEqual([
+        fs.realpathSync.native(backendTasks),
+        fs.realpathSync.native(frontendTasks),
+      ]);
+      expect(instructions.unavailableTrackingFiles).toEqual([
+        { path: fs.realpathSync.native(backendTasks), reason: 'EACCES: permission denied' },
+      ]);
+      expect(instructions.progress).toEqual({ total: 1, complete: 1, remaining: 0 });
+    });
+  });
+
   it('returns existing spec and design paths even when their files contain no evidence', async () => {
     writeTasks('- [x] Finished task\n');
     const spec = path.join(changeDir, 'specs', 'demo', 'spec.md');
