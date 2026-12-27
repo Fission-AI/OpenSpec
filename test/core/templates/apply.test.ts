@@ -16,6 +16,14 @@ describe('apply skill task tracking', () => {
     expect(skill).not.toMatch(/`line`/);
   });
 
+  it('has the agent read the task files before it reports the remaining tasks', () => {
+    // A schema can track files that no artifact generates, and those are in
+    // `trackingFiles` but not in `contextFiles`.
+    const readStep = skill.indexOf('Read every file listed under `contextFiles` and `trackingFiles`');
+    expect(readStep).toBeGreaterThan(-1);
+    expect(readStep).toBeLessThan(skill.indexOf('Remaining tasks overview'));
+  });
+
   it('keeps the instruction to tick each task as soon as it is done', () => {
     expect(skill).toContain("as soon as it's done, before starting the next");
   });

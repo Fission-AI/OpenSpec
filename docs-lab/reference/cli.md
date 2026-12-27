@@ -1515,13 +1515,24 @@ With `--json`, each form returns one object. The artifact form starts:
   ...
 ```
 
-and continues with `outputPath`, `existingOutputPaths`, the full `instruction` and `template` strings, `dependencies`, `unlocks`, and `root`. The `apply` form carries `contextFiles`, `progress`, `tasks`, `taskTrackingConfigured`, `state` (`blocked`, `ready`, `all_done`), and `instruction`.
+and continues with `outputPath`, `existingOutputPaths`, the full `instruction` and `template` strings, `dependencies`, `unlocks`, and `root`. The `apply` form carries `contextFiles`, `progress`, `trackingFiles`, `tasks` (deprecated), `taskTrackingConfigured`, `state` (`blocked`, `ready`, `all_done`), and `instruction`.
 
 `create` needs no change. It prints the project context, and with `--json` returns `context` (when there is any), `root`, and the lifecycle fields below. With no OpenSpec root it exits 1 and the JSON carries `"root": null` with a `status` diagnostic.
 
+`trackingFiles` lists the absolute path of every file that holds the change's tasks. Read and tick the tasks there, and take the counts from `progress` (`total`, `complete`, `remaining`). The list is empty when the schema tracks no tasks or no tracked file exists yet.
+
+```json
+"progress": { "total": 3, "complete": 1, "remaining": 2 },
+"trackingFiles": [
+  "/Users/you/projects/my-app/openspec/changes/add-rate-limit/tasks.md"
+]
+```
+
+`tasks` is deprecated. It stays available until the next major version ([#2487](https://github.com/Fission-AI/OpenSpec/issues/2487)); use `trackingFiles` and `progress` instead.
+
 Each `tasks` entry carries `id`, `description`, `done`, `sourcePath`, and `line`. `sourcePath` is the absolute path to the tracked file that supplied the task. `line` is the task checkbox's one-based line number in that file. `description` is the task's full text: a task wrapped onto several lines comes back as one line, with a trailing `\` line break removed.
 
-`taskTrackingConfigured` is always a boolean: `true` when the schema sets a non-null [`apply.tracks`](schemas/schema-yaml.md#tracks), even if no file matches, and `false` otherwise. If a matched tracking file cannot be read, `unavailableTrackingFiles` contains its absolute `path` and error `reason`. This field is omitted when every matched file is readable. Readable files still contribute to `tasks` and `progress`, but `state` cannot be `all_done` until every matched file is read.
+`taskTrackingConfigured` is always a boolean: `true` when the schema sets a non-null [`apply.tracks`](schemas/schema-yaml.md#tracks), even if no file matches, and `false` otherwise. If a matched tracking file cannot be read, `unavailableTrackingFiles` contains its absolute `path` and error `reason`, and the file is still listed in `trackingFiles`. `unavailableTrackingFiles` is omitted when every matched file is readable. Readable files still contribute to `tasks` and `progress`, but `state` cannot be `all_done` until every matched file is read.
 
 **Lifecycle fields**
 

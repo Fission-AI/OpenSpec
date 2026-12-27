@@ -50,7 +50,7 @@ metadata:
 
 4. **Read context files**
 
-   Read every file path listed under `contextFiles` from the apply instructions output.
+   Read every file listed under `contextFiles` and `trackingFiles` in the apply instructions output.
 
    When ready to implement, once per start or resume and before any edits:
    - If `lifecycleError` is present: report its `issues` and `fix`, and stop before editing anything.

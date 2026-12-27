@@ -97,7 +97,9 @@ function inStep(block: string): string {
  *   decides whether the change is done. The parsed list is deprecated (#2487).
  *
  * The sentence for that last confirmation is the skill's own, and so is the
- * bullet of Step 6: without it, agents ticked every task at the end.
+ * bullet of Step 6: without it, agents ticked every task at the end. Step 4
+ * of the skill names `trackingFiles` as well as `contextFiles`, because a
+ * schema can track files that none of its artifacts generate.
  * Both surfaces build every other part from the same strings, so the wording
  * cannot drift.
  */
@@ -160,7 +162,7 @@ ${inline ? inStep(CONTEXT_GUIDANCE_RULES) : '   If the response includes `contex
 
 4. **Read context files**
 
-   Read every file path listed under \`contextFiles\` from the apply instructions output.${commandOnly(`
+   ${inline ? 'Read every file path listed under `contextFiles` from the apply instructions output.' : 'Read every file listed under `contextFiles` and `trackingFiles` in the apply instructions output.'}${commandOnly(`
    The files depend on the schema being used:
    - **spec-driven**: proposal, specs, design, tasks
    - Other schemas: follow the contextFiles from CLI output
