@@ -35,16 +35,16 @@ The agent SHALL verify that all required work has been completed.
 
 #### Scenario: Task completion check
 - **WHEN** verifying completeness
-- **THEN** the agent uses the top-level `tasks` and `progress` from apply instructions
-- **AND** apply instructions aggregate every concrete file matched by the active schema's `apply.tracks`, regardless of the tracked artifact's ID
+- **THEN** the agent reads the task descriptions and their state from the files listed in `trackingFiles` of the apply instructions
+- **AND** `trackingFiles` covers every concrete file matched by the active schema's `apply.tracks`, regardless of the tracked artifact's ID
 - **AND** reports complete and total task counts from `progress`
 - **AND** reports completion status with specific incomplete tasks listed
-- **AND** reports remaining checkboxes without descriptions when `progress.remaining` exceeds the listed incomplete tasks
+- **AND** reports unticked checkboxes that have no description
 
 #### Scenario: Tracking evidence becomes unavailable
 - **WHEN** one or more files matched by `apply.tracks` cannot be read after resolution
 - **THEN** apply instructions include every unavailable path and reason
-- **AND** preserve tasks and progress from readable tracking files
+- **AND** preserve progress from readable tracking files
 - **AND** do not report `all_done`
 - **AND** the agent marks Task Completion as not verified from partial evidence
 
