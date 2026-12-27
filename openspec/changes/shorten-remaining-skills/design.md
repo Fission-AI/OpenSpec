@@ -1,0 +1,160 @@
+# Design
+
+## Context
+
+See proposal.md for the motivation. The facts that shape the approach:
+
+| Skill | Words in `SKILL.md` today |
+| --- | --- |
+| Update | 1,733 |
+| Sync | 2,377 |
+| Archive | 2,871 |
+| Verify | 2,981 |
+| Bulk archive | 3,499 |
+| Onboard | 2,654 |
+| New | 1,074 |
+| Continue | 1,655 |
+| Fast-forward | 1,881 |
+
+- Each skill is generated from a template in `src/core/templates/workflows/`. The generated files under `skills/` are committed, and two test files hold a line for every skill: `test/core/templates/skill-templates-parity.test.ts` (hashes) and `test/core/templates/project-root-guard.test.ts` (the project check).
+- Explore, Propose and Apply already ship reference files, so the generator, `openspec init` and `openspec update` handle them today. Nothing new is needed there.
+- The evaluation project has scenarios for Explore, Propose and Apply only.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- Each of the nine skills is shorter and behaves as it does today.
+- The normal path of each skill reads without the rare cases in the way.
+- Every skill is compared old against new before it merges.
+
+**Non-Goals:**
+
+- A word-count target. A line is judged on whether an agent needs it, not on length.
+- Changing what any skill does, the CLI, the schemas or the main specs.
+- Merging New, Continue and Fast-forward into fewer skills (#2298).
+
+## Decisions
+
+### 1. Behaviour stays the same; only the wording is cut
+
+Each of the nine skills keeps doing what it does today: the same steps, the same questions to the user, the same points where it stops, and the same handling of stores, custom schemas and lifecycle actions. Only its instructions get shorter.
+
+**Why:** with behaviour unchanged, the old and new versions can be compared directly, and one kind of test fits all nine skills.
+
+**Alternative considered:** also make the behaviour changes the tracking issue (#2341) lists, such as safer merging in Sync, moving folders with the CLI in Archive, and a shorter Onboard tutorial. Not chosen: each needs its own spec changes and testing, so each gets its own change later.
+
+### 2. No spec changes: the change is marked as wording only
+
+The change has no spec files. Its `.openspec.yaml` sets `skip_specs: true`, which the schema provides for a change where no behaviour changes.
+
+If a cut would break a requirement in a skill's existing spec, it counts as a behaviour change and is left out of this change.
+
+**Why:** specs describe behaviour, and none changes.
+
+**Alternative considered:** add a requirement about skill length so the change has a spec. Not chosen: length is not behaviour a user relies on, and the schema says not to invent a requirement to satisfy validation.
+
+### 3. A line stays only if an agent would not work it out
+
+For each line of a skill, ask: would a capable agent do this without being told? The line stays only if one of these holds:
+
+- the agent cannot see the information, for example what a CLI field means;
+- our own text, or the CLI's output, would point it the wrong way;
+- a mistake is costly: lost work, a repeated lifecycle action, or a write the user did not approve.
+
+Two checks back each answer: what the CLI already prints at that moment, and why the line was added. A line added to fix a reported problem stays.
+
+Each skill's cuts are listed, with a one-line reason each, for the maintainer's yes before the skill is rebuilt.
+
+**Why:** it is the test already used on Explore and Propose.
+
+**Alternative considered:** keep every line and move the long parts into reference files. Not chosen: an instruction the agent still has to follow costs the same wherever it sits.
+
+### 4. Rare cases move to reference files inside each skill
+
+Text an agent needs only sometimes moves out of `SKILL.md` into a file under that skill's own `references/` folder, and `SKILL.md` says when to read it. Examples: a project with no OpenSpec root, an older CLI, lifecycle actions.
+
+Text needed on every run is not moved. It is shortened in place or cut.
+
+Each skill ships its own reference files and never reads another skill's. Text that several skills share is generated from one source, and each reference file is named in its skill's template, so install and update track it by name.
+
+**Why:** the normal path gets short and the rare case loses nothing.
+
+**Alternative considered:** one references folder shared by all skills. Not chosen: a skill can be installed without the others.
+
+### 5. The shared opening block is shortened as in Propose
+
+All nine skills open with the same block of about 475 words on choosing a store and checking that the project uses OpenSpec. Each gets the version Propose uses, about 120 words: two short paragraphs, plus `references/project-recovery.md` for the case where no OpenSpec root is found. That reference is generated from the shared text, not retyped.
+
+A skill whose spec asks for a different check keeps it. New, for example, uses its first `openspec instructions create` read as the check.
+
+**Why:** it is the largest single cut, about 350 words per skill, and the rare cases keep every word.
+
+**Alternative considered:** leave the block alone until the open pull request #2369 is settled. Not chosen: each skill would stay about 350 words longer for an unknown time.
+
+### 6. The `/openspec` router skill is left unchanged
+
+The `/openspec` router, the skill that picks the right OpenSpec skill when the user names none, is not edited in this change.
+
+**Why:** it is 852 words, already keeps its rare cases in reference files, and the tracking issue (#2341) says to keep it for now.
+
+**Alternative considered:** treat it as a tenth skill. Not chosen: there is little left to cut.
+
+### 7. One pull request per skill, in the tracking issue's order
+
+Nine pull requests. Each holds one skill's template, its regenerated files, its own test edits and a changeset, and says "Part of #2341".
+
+Order: Update, Sync, Archive, Verify, Bulk archive, Onboard, New, Continue, Fast-forward. Sync merges before Archive, and Archive before Bulk archive, as the tracking issue asks: Archive runs Sync's merge, and Bulk archive repeats Archive's steps.
+
+Two test files hold a line for every skill (the skill hashes and the project check). Pull requests open at the same time conflict there; the one that merges second takes `main` in and keeps both lines.
+
+**Why:** a problem in one skill does not hold up the others, and it is how Explore, Propose and Apply shipped.
+
+**Alternative considered:** one pull request for all nine. Not chosen: it is too large to review, and one failed evaluation would block every skill.
+
+### 8. Every skill is tried old against new in single sessions
+
+Before a skill's pull request is marked ready, each test the tracking issue (#2341) names for that skill is run twice: once with today's skill and once with the shortened one. Same request, same starting project, a fresh Claude Code session each. The two should behave alike: the same kind of questions, the same files written, the same stopping point. Each reference file is also checked to be installed and to be read when its case comes up. The results, including what did not work, go in the pull request description.
+
+Tests for the six skills that get single sessions only:
+
+- **Update:** a small wording change, a scope change that affects several artifacts, a user who rejects a proposed edit.
+- **Verify:** a correct implementation, a ticked but unfinished task, a behaviour regression, a removed requirement.
+- **Onboard:** a fresh project, a project already set up, a custom schema.
+- **New, Continue, Fast-forward:** starting a change, resuming a half-written plan, completing its remaining artifacts.
+
+**Why:** it is cheap, and in these six skills a difference shows up in the conversation, where the user can correct it.
+
+**Alternative considered:** a full evaluation for all nine. Not chosen: it needs new scenarios for every skill.
+
+### 9. Sync, Archive and Bulk archive also get a full evaluation
+
+Sync, Archive and Bulk archive get the single sessions and also a full evaluation in the evaluation project: ten runs per scenario, today's skill against the shortened one, on Claude Code and on Codex. A skill ships only if no measure clearly drops.
+
+Scenarios, from the tracking issue (#2341):
+
+- **Sync:** new and modified requirements, a repeated sync, concurrent changes, a retired capability, invalid delta files.
+- **Archive:** changes already synced and not yet synced, incomplete tasks, a failed sync, an archive name that already exists, lifecycle actions.
+- **Bulk archive:** independent changes, overlapping specs, an archive name that already exists, a batch where one change fails.
+
+**Why:** these three edit the main specs and move folders. A mistake there loses work and may not show in the conversation.
+
+**Alternative considered:** single sessions only, as for the other six. Not chosen: one session cannot show a mistake that happens one time in ten.
+
+### 10. Evaluation scenarios are requested from another thread
+
+The scenarios for the full evaluation do not exist yet, and this change does not write them. When the work reaches Sync, the builder drafts a prompt for the thread that owns the evaluation project. The prompt says which scenarios each of the three skills needs, the starting state of each, and what counts as a correct result. The scenarios are then built there as a separate change, with the maintainer's detailed review.
+
+The pull requests for Sync, Archive and Bulk archive stay drafts until their scenarios exist and have been run. The other six skills do not wait for this.
+
+**Why:** the evaluation project is a separate repository with its own thread of work.
+
+**Alternative considered:** write the scenarios inside this change. Chosen at first, then revised by the maintainer.
+
+## Risks / Trade-offs
+
+- [The open pull request #2369 rewrites the same opening block in all thirteen skills] → Whichever merges second resolves the overlap. The reference file is generated from the shared text, so most of it should be regenerating files. This has not been tried.
+- [A cut line turns out to matter in a case the single sessions did not cover] → A line added by a fix for a reported problem is kept (decision 3), and each pull request lists what was cut so a line can be restored, as happened for Explore in #2478.
+- [Sync, Archive and Bulk archive wait on scenarios built elsewhere] → The other six skills do not wait, and the three stay as draft pull requests until then.
+- [Single sessions were run on Claude Code only for six skills] → Accepted for now. A difference in these skills shows in the conversation.
+- [Platforms] → No platform-specific behaviour. Reference files are plain Markdown, installed by the same code that installs Explore's and Propose's on macOS, Linux and Windows. Each pull request's Windows CI jobs confirm it.
