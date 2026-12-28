@@ -80,7 +80,7 @@
     "commander": "^14.0.0",
     "cross-spawn": "7.1.2",
     "diff": "^9.0.0",
-    "ora": "^9.4.1",
+    "ora": "^10.0.0",
     "picomatch": "^4.0.4",
     "skills": "1.10.1",
     "tinyglobby": "^0.2.17",
