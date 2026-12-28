@@ -84,7 +84,7 @@ const EXPECTED_FUNCTION_HASHES: Record<string, string> = {
   getOpsxProposeSkillTemplate: 'a26b48288eb699772fafba74205534641e44042f71b49cd8385c34f0cd36e014',
   getOpsxProposeCommandTemplate: '1b7dc9449f409f83f99591c1cc9f896f0b9ed6f447589e70b785cfbceb7e46ea',
   getFeedbackSkillTemplate: 'dabeb5e825b9349abc8156c3e7b8608f27987912a6d9bf47ef29addde6138133',
-  getUpdateChangeSkillTemplate: 'cce4fa3fbde0e8620269c227402b4b2bbb6c47a6b446e28336b3512ff61aaffb',
+  getUpdateChangeSkillTemplate: '800d81c76b181da4db2a907dc08051434c15d027bd8c843ebd6c0e6284c48b33',
   getOpsxUpdateCommandTemplate: 'fccf064479b2bd1c6dc91c4293486ce807b5e52012334e8925ca5e7fc27d8822',
 };
 
@@ -100,7 +100,7 @@ const EXPECTED_GENERATED_SKILL_CONTENT_HASHES: Record<string, string> = {
   'openspec-verify-change': '36f941e1c9b0ce0d3e9ffdf95e80ab47f7b67ddf15b829feae11094e4b8098fb',
   'openspec-onboard': '298ec8f33eb84d6efd987dbd82742a3daa99c570a3d08654690847a390515fbd',
   'openspec-propose': '36413186088596a722835c8f5762f07657d479e121591e77c87d84d4ba2df7bc',
-  'openspec-update-change': '60f4191a09e416feb1edf9be4ce3d6df9d2ec5c52aea3db4677ba830e02488b9',
+  'openspec-update-change': '37bde76e999634264b51609c761916e1cd7b9252b309efc3859fbe669495bb3a',
   'openspec': '2d417f75ab63839df12fa89db2004ccd41ababba2a0f912e36e0edbc83f138e8',
 };
 
@@ -206,11 +206,11 @@ describe('skill templates split parity', () => {
   // check fails if any template's interpolation drifts.
   it('teaches store selection in every deployed skill template', () => {
     // The router only reads, and names `--store` on the commands it runs.
-    // Explore states its own shorter store rule, and the propose skill uses the same one.
+    // Explore states its own shorter store rule, and the propose and update skills use the same one.
     for (const { template, dirName, workflowId } of getSkillTemplates().filter(({ workflowId }) => workflowId !== 'router')) {
       const content = generateSkillContent(template, 'PARITY-BASELINE');
       expect(content, dirName).toContain(
-        workflowId === 'explore' || workflowId === 'propose' ? EXPLORE_STORE_SELECTION : STORE_SELECTION_GUIDANCE
+        workflowId === 'explore' || workflowId === 'propose' || workflowId === 'update' ? EXPLORE_STORE_SELECTION : STORE_SELECTION_GUIDANCE
       );
     }
   });

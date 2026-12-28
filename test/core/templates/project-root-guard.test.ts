@@ -27,11 +27,13 @@ describe('project root guard', () => {
   // check and keeps the rest of the shared guard in its own reference.
   // Apply keeps the shared check's first paragraph and moves the rest to
   // references/project-recovery.md.
+  // Update uses Explore's check, as Propose does.
   const guardFor = (workflowId: string) => {
     if (workflowId === 'router') return ROUTER_PROJECT_ROOT_GUARD;
     if (workflowId === 'explore') return EXPLORE_PROJECT_CHECK;
     if (workflowId === 'propose') return EXPLORE_PROJECT_CHECK;
     if (workflowId === 'apply') return APPLY_PROJECT_CHECK;
+    if (workflowId === 'update') return EXPLORE_PROJECT_CHECK;
     return PROJECT_ROOT_GUARD;
   };
 
@@ -62,6 +64,13 @@ describe('project root guard', () => {
     const proposeRecovery = propose.references?.['project-recovery.md'] ?? '';
     for (const paragraph of PROJECT_ROOT_GUARD.split('\n\n').slice(1)) {
       expect(proposeRecovery, paragraph).toContain(paragraph);
+    }
+
+    // Update splits the shared guard the same way as Propose.
+    const update = getSkillTemplates().find(({ workflowId }) => workflowId === 'update')!.template;
+    const updateRecovery = update.references?.['project-recovery.md'] ?? '';
+    for (const paragraph of PROJECT_ROOT_GUARD.split('\n\n').slice(1)) {
+      expect(updateRecovery, paragraph).toContain(paragraph);
     }
   });
 
