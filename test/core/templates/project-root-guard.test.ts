@@ -28,12 +28,14 @@ describe('project root guard', () => {
   // Apply keeps the shared check's first paragraph and moves the rest to
   // references/project-recovery.md.
   // Update uses Explore's check, as Propose does.
+  // Sync uses Apply's check: it writes main specs, and that check names `sync specs`.
   const guardFor = (workflowId: string) => {
     if (workflowId === 'router') return ROUTER_PROJECT_ROOT_GUARD;
     if (workflowId === 'explore') return EXPLORE_PROJECT_CHECK;
     if (workflowId === 'propose') return EXPLORE_PROJECT_CHECK;
     if (workflowId === 'apply') return APPLY_PROJECT_CHECK;
     if (workflowId === 'update') return EXPLORE_PROJECT_CHECK;
+    if (workflowId === 'sync') return APPLY_PROJECT_CHECK;
     return PROJECT_ROOT_GUARD;
   };
 
@@ -71,6 +73,13 @@ describe('project root guard', () => {
     const updateRecovery = update.references?.['project-recovery.md'] ?? '';
     for (const paragraph of PROJECT_ROOT_GUARD.split('\n\n').slice(1)) {
       expect(updateRecovery, paragraph).toContain(paragraph);
+    }
+
+    // Sync's check and its reference together still carry the whole shared guard, as Apply's do.
+    const sync = getSkillTemplates().find(({ workflowId }) => workflowId === 'sync')!.template;
+    const syncRecovery = sync.references?.['project-recovery.md'] ?? '';
+    for (const paragraph of PROJECT_ROOT_GUARD.split('\n\n')) {
+      expect(`${APPLY_PROJECT_CHECK}\n\n${syncRecovery}`, paragraph).toContain(paragraph);
     }
   });
 
