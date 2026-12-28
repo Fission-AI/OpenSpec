@@ -32,7 +32,7 @@ The command SHALL verify task completion status before archiving to prevent prem
 #### Scenario: Incomplete tasks found
 
 - **WHEN** incomplete tasks are found (marked with `- [ ]`) during an interactive text run without `--yes` or `--allow-incomplete-tasks`
-- **THEN** display all incomplete tasks to the user
+- **THEN** display the number of incomplete tasks
 - **AND** prompt for confirmation to continue
 - **AND** default to "No" for safety
 
