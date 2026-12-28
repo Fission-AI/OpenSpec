@@ -1,10 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
 import { PresetError } from '../../../src/core/presets/errors.js';
-import { parsePresetLinks, readPresetLinks } from '../../../src/core/presets/links.js';
+import { folderLinkPath, parsePresetLinks, readPresetLinks } from '../../../src/core/presets/links.js';
 
 const SHA = '3f9c2e1a7b5d4c0e9f8a1b2c3d4e5f6a7b8c9d0e';
 const REPO = 'https://github.com/acme/presets';
@@ -173,5 +173,29 @@ presets:
   it('reads presets when the lifecycle block is broken', () => {
     write(`lifecycle:\n  actions: *missing\npresets:\n  - path: /p\n    use: [a]\n`);
     expect(readPresetLinks(root)).toEqual([{ path: '/p', use: ['a'] }]);
+  });
+});
+
+describe('folderLinkPath', () => {
+  let tempDir: string;
+
+  beforeEach(() => {
+    tempDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-link-path-')));
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  // On Windows, the current folder can be a junction or a short name, while
+  // the path of config.yaml is always the real one.
+  it("doesn't depend on how the user got to the current folder", () => {
+    const project = path.join(tempDir, 'work', 'app');
+    const alias = path.join(tempDir, 'alias');
+    fs.mkdirSync(path.join(project, 'presets'), { recursive: true });
+    fs.symlinkSync(project, alias, 'junction');
+    vi.spyOn(process, 'cwd').mockReturnValue(alias);
+    expect(folderLinkPath(path.join(project, 'openspec', 'config.yaml'), 'presets')).toBe('../presets');
   });
 });

@@ -9,6 +9,7 @@
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 
+import { FileSystemUtils } from '../../utils/file-system.js';
 import { isKebabId, KEBAB_ID_DESCRIPTION } from '../id.js';
 import { parseConfigYaml, resolveConfigFilePath } from '../project-config.js';
 import { PresetError } from './errors.js';
@@ -100,9 +101,13 @@ export function folderLinkPath(configPath: string, given: string): string {
   if (path.isAbsolute(given)) {
     return folder;
   }
-  // The reader resolves this from config.yaml's folder, as written, so a
-  // symlinked openspec/ resolves the same way here.
-  const relative = path.relative(path.dirname(configPath), folder);
+  // The reader starts from config.yaml's folder as written, even if openspec/ is
+  // a symlink, so that isn't resolved here. The given folder is, since the
+  // current folder might be an alias, such as a Windows junction.
+  const relative = path.relative(
+    path.dirname(configPath),
+    FileSystemUtils.canonicalizeExistingPath(folder)
+  );
   // On Windows, a folder on another drive has no relative path.
   if (path.isAbsolute(relative)) {
     return folder;

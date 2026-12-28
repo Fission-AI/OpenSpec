@@ -300,6 +300,11 @@ describe('openspec preset add', { timeout: 30_000 }, () => {
       expect(await fails('strict-tdd', repo)).toContain(`Couldn't edit ${configPath()} automatically.`);
     });
 
+    it('when a link uses an anchor from another setting', async () => {
+      configure('context: &folder ../../presets\npresets:\n  - path: *folder\n    use: [strict-tdd]\n');
+      expect(await fails('lightweight-tdd', folder)).toContain("Couldn't edit");
+    });
+
     it('when the use list it edits has an alias', async () => {
       // The folder is named after its preset, so that the alias resolves to it.
       const named = path.join(root, 'openspec', 'strict-tdd');

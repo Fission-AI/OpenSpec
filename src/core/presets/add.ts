@@ -114,7 +114,13 @@ export async function addPresets(
     ? link
     : { path: folderLinkPath(configPath, repoOrPath), use: link.use };
   editPresetLinks(projectRoot, (list, doc) => {
-    if (!isDeepStrictEqual(resolvePresetLinks(doc.toJS()?.presets, configPath), links)) {
+    let current: unknown;
+    try {
+      current = doc.toJS()?.presets;
+    } catch {
+      throw cannotEdit(configPath); // For example, it uses an anchor from another setting.
+    }
+    if (!isDeepStrictEqual(resolvePresetLinks(current, configPath), links)) {
       throw new PresetError(
         `${configPath} changed while OpenSpec was adding its presets.`,
         'preset_config_changed',
