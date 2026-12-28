@@ -64,7 +64,7 @@ For each line of a skill, ask: would a capable agent do this without being told?
 
 Two checks back each answer: what the CLI already prints at that moment, and why the line was added. A line added to fix a reported problem stays.
 
-Each skill's cuts are listed, with a one-line reason each, for the maintainer's yes before the skill is rebuilt.
+The maintainer and the builder go through each skill together, one section at a time. The builder shows the section as it is and says what it would keep, cut or move, and why. The maintainer decides each point. Nothing is edited until the whole skill has been gone through.
 
 **Why:** it is the test already used on Explore and Propose.
 
