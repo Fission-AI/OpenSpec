@@ -31,26 +31,33 @@ See proposal.md for the motivation. The facts that shape the approach:
 **Non-Goals:**
 
 - A word-count target. A line is judged on whether an agent needs it, not on length.
-- Changing what any skill does, the CLI, the schemas or the main specs.
+- Changing what any skill does, the CLI or the schemas.
 - Merging New, Continue and Fast-forward into fewer skills (#2298).
 
 ## Decisions
 
-### 1. Behaviour stays the same; only the wording is cut
+### 1. Behaviour stays the same; the text gets shorter and better
 
-Each of the nine skills keeps doing what it does today: the same steps, the same questions to the user, the same points where it stops, and the same handling of stores, custom schemas and lifecycle actions. Only its instructions get shorter.
+Each of the nine skills keeps doing what it does today: the same steps, the same questions to the user, the same points where it stops, and the same handling of stores, custom schemas and lifecycle actions. Its instructions get shorter.
 
-**Why:** with behaviour unchanged, the old and new versions can be compared directly, and one kind of test fits all nine skills.
+Shortening is not the only edit allowed. Where a skill's text is out of date, wrong or unclear, it is corrected too, its description included. The builder proposes each improvement in the section where it comes up, and the maintainer decides it as they decide a cut. An improvement that would change behaviour a spec describes is put to the maintainer as its own question: it goes in here with a spec change, or into a change of its own.
+
+**Why:** with behaviour unchanged, the old and new versions can be compared directly, and one kind of test fits all nine skills. Improvements ride along because every line is being read anyway; the maintainer set this after the work began: "any improvement to the skills is fair game".
 
 **Alternative considered:** also make the behaviour changes the tracking issue (#2341) lists, such as safer merging in Sync, moving folders with the CLI in Archive, and a shorter Onboard tutorial. Not chosen: each needs its own spec changes and testing, so each gets its own change later.
 
-### 2. No spec changes: the change is marked as wording only
+### 2. Spec changes only to correct a spec, each decided by the maintainer
 
-The change has no spec files. Its `.openspec.yaml` sets `skip_specs: true`, which the schema provides for a change where no behaviour changes.
+The change began with no spec files and `skip_specs: true` in its `.openspec.yaml`. It now has one delta spec, for Sync (`specs/specs-sync-skill/spec.md`), so that setting is gone. The delta corrects the spec where it did not describe what the skill does; no behaviour changes:
 
-If a cut would break a requirement in a skill's existing spec, it counts as a behaviour change and is left out of this change.
+- **"No changes needed".** The spec asked for an exact sentence the skill never contained. It now asks for the behaviour: report that no main spec needed changing. Agents already do this.
+- **MODIFIED requirements.** The spec said to replace the requirement with the delta's version. The skill has always merged: it applies the delta's changes and keeps scenarios the delta does not mention. The spec now says that.
 
-**Why:** specs describe behaviour, and none changes.
+**A behaviour change that was tried and taken out.** For a few hours on 2026-12-27 Sync stopped when a MODIFIED requirement left out a scenario the main spec has, as `openspec validate` and `openspec archive` do. Review showed what that costs: a change written before another change added a scenario to the same requirement is blocked, Bulk archive's "older first" order fails for the newer change, and Archive and Bulk archive still describe the old merge. In every session `main`'s text kept the scenario, named it and warned that the delta is out of date, and the tracking issue's goal for Sync is "without making the user manage the merge". So Sync keeps scenarios the delta does not mention, as before. Agreeing with the CLI here would be its own change, covering Sync, Archive and Bulk archive together.
+
+If a cut would break a requirement in a skill's existing spec, it still counts as a behaviour change: it is left out, or put to the maintainer as its own question (decision 1).
+
+**Why:** specs describe behaviour. Where a spec asks for a sentence instead of behaviour, or says something the skill does not do, the spec is corrected so the two keep agreeing.
 
 **Alternative considered:** add a requirement about skill length so the change has a spec. Not chosen: length is not behaviour a user relies on, and the schema says not to invent a requirement to satisfy validation.
 
@@ -140,6 +147,8 @@ Scenarios, from the tracking issue (#2341):
 **Why:** these three edit the main specs and move folders. A mistake there loses work and may not show in the conversation.
 
 **Alternative considered:** single sessions only, as for the other six. Not chosen: one session cannot show a mistake that happens one time in ten.
+
+**Sync shipped on a trial.** On 2026-12-27 the maintainer decided that a trial in the evaluation project is enough for Sync: one run per scenario of its eight scenarios, `main` against the shortened skill, on Claude Code and on Codex. The trial found one drop (after a partial sync the new text did not say the change is still active), which was fixed and run again; that text passed every check on both agents. The stop on a MODIFIED block was then taken out (decision 2), and the trial ran once more on the final text (`24312704`): every check passed for `main` and for the shortened skill, on both agents. The ten-run evaluation was not run for Sync. Archive and Bulk archive are not decided again: the ten runs above still stand for them.
 
 ### 10. Evaluation scenarios are requested from another thread, after each skill is shortened
 

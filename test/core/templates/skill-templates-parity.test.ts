@@ -66,7 +66,7 @@ const EXPECTED_FUNCTION_HASHES: Record<string, string> = {
   getContinueChangeSkillTemplate: 'b5e2b34a05ed78c3534a8e79fd5e322db93569e65d78c737778544f156bc9990',
   getApplyChangeSkillTemplate: '096be1f94a227135d0ffe1e654e3823a3118ef0855e395b443e8b49ae0822cfd',
   getFfChangeSkillTemplate: '154803dc1d3e7ed9649d3a00fe84e8960b5706ee59b66831f3668adb3617ff0a',
-  getSyncSpecsSkillTemplate: '14b6e7a115bcd0488bed7ffd53cd74c1fb64590dd73d7e005bf36198ac6c239f',
+  getSyncSpecsSkillTemplate: '03532a6a4d28a4fe756311f03e64c1fc295175dc08d11e4597b93c20f2a6e713',
   getOnboardSkillTemplate: '02b2f8072e5cd164ce4126f36db7f74e5d8862d320616d281f13f0e195860369',
   getOpsxExploreCommandTemplate: 'd20510d9fdc98acd1af7cb7adce6ae0145291f62a34766e01b9c39c77b3c2ede',
   getOpsxNewCommandTemplate: '36518dce998c4d66b5077b5482585dc9f10f3b459ee5c5c65683a5ef89414a78',
@@ -94,7 +94,7 @@ const EXPECTED_GENERATED_SKILL_CONTENT_HASHES: Record<string, string> = {
   'openspec-continue-change': '2e4e8f43e38c2f28effd35546f5c23fb21c43a9ec005ae213191b6eeb1e83de2',
   'openspec-apply-change': '4f51c037241c99fbe5cb8f35b2bd55e7d7af811ac70a3332acfd17645cf3e17a',
   'openspec-ff-change': '22f89145051fe9a15869696d7eeda8348f35fc93664630fb869c2803adbbf810',
-  'openspec-sync-specs': '3875af81f74a041e2f9b3b3d318bc9c52f1d28c3c67575c0e8d03d6f13c04fe9',
+  'openspec-sync-specs': 'f47a23036a2c403ae2a9e512e2f6534eadacb1ee283e6842ef7e5d9c062e1794',
   'openspec-archive-change': '914c6913eeaea3e0c06fa2c0a07e9abba3a9058f32a6439b17612018321fec40',
   'openspec-bulk-archive-change': '6bd2d3c7e3cc4c7ca3cb05f9b8048b25ab4226dbe40495ddf8b6ce605ef0e103',
   'openspec-verify-change': '36f941e1c9b0ce0d3e9ffdf95e80ab47f7b67ddf15b829feae11094e4b8098fb',
@@ -206,11 +206,11 @@ describe('skill templates split parity', () => {
   // check fails if any template's interpolation drifts.
   it('teaches store selection in every deployed skill template', () => {
     // The router only reads, and names `--store` on the commands it runs.
-    // Explore states its own shorter store rule, and the propose and update skills use the same one.
+    // Explore states its own shorter store rule, and the propose, update and sync skills use the same one.
     for (const { template, dirName, workflowId } of getSkillTemplates().filter(({ workflowId }) => workflowId !== 'router')) {
       const content = generateSkillContent(template, 'PARITY-BASELINE');
       expect(content, dirName).toContain(
-        workflowId === 'explore' || workflowId === 'propose' || workflowId === 'update' ? EXPLORE_STORE_SELECTION : STORE_SELECTION_GUIDANCE
+        ['explore', 'propose', 'update', 'sync'].includes(workflowId) ? EXPLORE_STORE_SELECTION : STORE_SELECTION_GUIDANCE
       );
     }
   });

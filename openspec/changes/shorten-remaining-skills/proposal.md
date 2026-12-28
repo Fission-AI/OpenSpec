@@ -7,10 +7,11 @@ Nine OpenSpec skills still carry about 20,700 words of instructions. Much of tha
 ## What Changes
 
 - Shorten the instructions of nine skills: Update, Sync, Archive, Verify, Bulk archive, Onboard, New, Continue and Fast-forward. What each skill does stays the same.
+- Correct text that is out of date, wrong or unclear while each skill is gone through.
 - Cut lines an agent would follow without being told. Keep a line only when the information is hidden from the agent, our own text would mislead it, or a mistake is costly.
 - Move text needed only in rare cases into reference files that ship inside each skill, and have `SKILL.md` say when to read them.
 - Replace the opening block on choosing a store and checking the project with the short version Propose uses, in all nine skills.
-- Ship one pull request per skill, each compared old against new before it merges. Sync, Archive and Bulk archive also get a full evaluation.
+- Ship one pull request per skill, each compared old against new before it merges. Sync, Archive and Bulk archive are also run in the evaluation project.
 
 Not part of this change:
 
@@ -26,7 +27,7 @@ None.
 
 ### Modified Capabilities
 
-None. No requirement changes, so the change sets `skip_specs: true`.
+- `specs-sync-skill`: wording only. The "no changes needed" scenario describes the behaviour instead of an exact sentence, and the MODIFIED scenario says the skill merges instead of replacing.
 
 ## Impact
 
@@ -35,4 +36,5 @@ None. No requirement changes, so the change sets `skip_specs: true`.
 - **Tests:** `test/core/templates/skill-templates-parity.test.ts` and `test/core/templates/project-root-guard.test.ts` hold a line per skill and change with each pull request.
 - **Other work:** the open pull request #2369 edits the same opening block in every skill.
 - **Evaluation project:** needs new scenarios for Sync, Archive and Bulk archive, built there as a separate change.
-- **No change** to the CLI, the schemas, or the main specs.
+- **Main specs:** `specs-sync-skill` changes when this change is archived.
+- **No change** to the CLI or the schemas.
