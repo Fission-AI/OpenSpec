@@ -274,7 +274,7 @@ export function loadChangePreset(changeDir: string, projectRoot: string): Preset
   try {
     parsed = yaml.parse(content);
   } catch {
-    return /^\s*(['"]?)preset\1\s*:/m.test(content) ? unreadable() : undefined;
+    return /(?<![\w-])(['"]?)preset\1\s*:/.test(content) ? unreadable() : undefined;
   }
   const preset = (parsed as { preset?: unknown } | null)?.preset;
   if (preset === undefined) {

@@ -101,9 +101,11 @@ export function folderLinkPath(configPath: string, given: string): string {
   if (path.isAbsolute(given)) {
     return folder;
   }
-  // Compares real paths, since the project might be given through a symlink.
+  // The reader starts from config.yaml's folder as written, even if openspec/ is
+  // a symlink, so that isn't resolved here. The given folder is, since the
+  // current folder might be an alias, such as a Windows junction.
   const relative = path.relative(
-    FileSystemUtils.canonicalizeExistingPath(path.dirname(configPath)),
+    path.dirname(configPath),
     FileSystemUtils.canonicalizeExistingPath(folder)
   );
   // On Windows, a folder on another drive has no relative path.
