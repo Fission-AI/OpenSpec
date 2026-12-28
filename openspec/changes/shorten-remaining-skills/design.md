@@ -141,13 +141,13 @@ Scenarios, from the tracking issue (#2341):
 
 **Alternative considered:** single sessions only, as for the other six. Not chosen: one session cannot show a mistake that happens one time in ten.
 
-### 10. Evaluation scenarios are requested from another thread
+### 10. Evaluation scenarios are requested from another thread, after each skill is shortened
 
-The scenarios for the full evaluation do not exist yet, and this change does not write them. When the work reaches Sync, the builder drafts a prompt for the thread that owns the evaluation project. The prompt says which scenarios each of the three skills needs, the starting state of each, and what counts as a correct result. The scenarios are then built there as a separate change, with the maintainer's detailed review.
+The scenarios for the full evaluation do not exist yet, and this change does not write them. Once one of the three skills is shortened and its draft pull request is open, the builder drafts a prompt for the thread that owns the evaluation project. The prompt says which scenarios that skill needs, the starting state of each, and what counts as a correct result. It goes out skill by skill, so the scenarios for Sync are built while Archive is being shortened. The scenarios are then built there as a separate change, with the maintainer's detailed review.
 
 The pull requests for Sync, Archive and Bulk archive stay drafts until their scenarios exist and have been run. The other six skills do not wait for this.
 
-**Why:** the evaluation project is a separate repository with its own thread of work.
+**Why:** the evaluation project is a separate repository with its own thread of work. The prompt follows the shortening because the shortening shows what to test: for Update, the cases most worth a scenario were the part moved to a reference file and a line that was cut.
 
 **Alternative considered:** write the scenarios inside this change. Chosen at first, then revised by the maintainer.
 

@@ -73,6 +73,7 @@ ${CONTINUE_SCOPE_NOTE}
 1. **Select the change**
 
    If a name is provided, use it. Otherwise:
+   - Infer from conversation context if the user mentioned a change
    - Auto-select if only one active change exists
    - If ambiguous, run \`openspec list --json\` to get available changes and ask the user to select one
 
