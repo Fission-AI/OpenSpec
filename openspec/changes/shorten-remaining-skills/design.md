@@ -48,10 +48,18 @@ Shortening is not the only edit allowed. Where a skill's text is out of date, wr
 
 ### 2. Spec changes only to correct a spec, each decided by the maintainer
 
-The change began with no spec files and `skip_specs: true` in its `.openspec.yaml`. It now has one delta spec, for Sync (`specs/specs-sync-skill/spec.md`), so that setting is gone. The delta corrects the spec where it did not describe what the skill does; no behaviour changes:
+The change began with no spec files and `skip_specs: true` in its `.openspec.yaml`. It now has two delta specs, for Sync (`specs/specs-sync-skill/spec.md`) and Archive (`specs/opsx-archive-skill/spec.md`), so that setting is gone. Each delta corrects the spec where it did not describe what the skill does; no behaviour changes. For Sync:
 
 - **"No changes needed".** The spec asked for an exact sentence the skill never contained. It now asks for the behaviour: report that no main spec needed changing. Agents already do this.
 - **MODIFIED requirements.** The spec said to replace the requirement with the delta's version. The skill has always merged: it applies the delta's changes and keeps scenarios the delta does not mention. The spec now says that.
+
+For Archive:
+
+- **"In the experimental workflow".** Gone from the first requirement, as from the skill's description.
+- **Skipped artifacts.** The spec warned about any artifact not `done`. The skill has counted a `skipped` artifact as complete since #1399. The spec now says `done` or `skipped`.
+- **"Suggest reviewing if archive was intentional".** No version of the skill ever said it, and the user has already confirmed each warning before the archive. The line is gone.
+
+One line is left for later: Archive's spec quotes a yes/no sync prompt while the skill offers three choices. It goes with the cleanup of the `/opsx:*` names in the skill specs.
 
 **A behaviour change that was tried and taken out.** For a few hours on 2026-12-27 Sync stopped when a MODIFIED requirement left out a scenario the main spec has, as `openspec validate` and `openspec archive` do. Review showed what that costs: a change written before another change added a scenario to the same requirement is blocked, Bulk archive's "older first" order fails for the newer change, and Archive and Bulk archive still describe the old merge. In every session `main`'s text kept the scenario, named it and warned that the delta is out of date, and the tracking issue's goal for Sync is "without making the user manage the merge". So Sync keeps scenarios the delta does not mention, as before. Agreeing with the CLI here would be its own change, covering Sync, Archive and Bulk archive together.
 

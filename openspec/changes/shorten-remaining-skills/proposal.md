@@ -28,6 +28,7 @@ None.
 ### Modified Capabilities
 
 - `specs-sync-skill`: wording only. The "no changes needed" scenario describes the behaviour instead of an exact sentence, and the MODIFIED scenario says the skill merges instead of replacing.
+- `opsx-archive-skill`: wording only. The first requirement no longer says "in the experimental workflow", the artifact check counts a `skipped` artifact as complete, and the summary with warnings no longer asks to "suggest reviewing if archive was intentional".
 
 ## Impact
 
@@ -36,5 +37,5 @@ None.
 - **Tests:** `test/core/templates/skill-templates-parity.test.ts` and `test/core/templates/project-root-guard.test.ts` hold a line per skill and change with each pull request.
 - **Other work:** the open pull request #2369 edits the same opening block in every skill.
 - **Evaluation project:** needs new scenarios for Sync, Archive and Bulk archive, built there as a separate change.
-- **Main specs:** `specs-sync-skill` changes when this change is archived.
+- **Main specs:** `specs-sync-skill` and `opsx-archive-skill` change when this change is archived.
 - **No change** to the CLI or the schemas.
