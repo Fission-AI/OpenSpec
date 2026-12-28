@@ -8,6 +8,7 @@ import { EXPLORE_PROJECT_CHECK } from '../../../src/core/templates/workflows/exp
 import { APPLY_PROJECT_CHECK } from '../../../src/core/templates/workflows/apply-change.js';
 import { SYNC_PROJECT_CHECK } from '../../../src/core/templates/workflows/sync-specs.js';
 import { ARCHIVE_PROJECT_CHECK } from '../../../src/core/templates/workflows/archive-change.js';
+import { VERIFY_PROJECT_CHECK } from '../../../src/core/templates/workflows/verify-change.js';
 import {
   generateSkillContent,
   getSkillTemplates,
@@ -34,6 +35,8 @@ describe('project root guard', () => {
   // thing Sync writes, a main spec.
   // Archive has its own check in the same shape: it names the two things
   // Archive writes, a main spec and the change's folder.
+  // Verify has its own check in the same shape. It writes nothing, so it
+  // says "Before verifying".
   const guardFor = (workflowId: string) => {
     if (workflowId === 'router') return ROUTER_PROJECT_ROOT_GUARD;
     if (workflowId === 'explore') return EXPLORE_PROJECT_CHECK;
@@ -42,6 +45,7 @@ describe('project root guard', () => {
     if (workflowId === 'update') return EXPLORE_PROJECT_CHECK;
     if (workflowId === 'sync') return SYNC_PROJECT_CHECK;
     if (workflowId === 'archive') return ARCHIVE_PROJECT_CHECK;
+    if (workflowId === 'verify') return VERIFY_PROJECT_CHECK;
     return PROJECT_ROOT_GUARD;
   };
 
@@ -95,6 +99,14 @@ describe('project root guard', () => {
     expect(ARCHIVE_PROJECT_CHECK).toContain('references/project-recovery.md');
     for (const paragraph of PROJECT_ROOT_GUARD.split('\n\n').slice(1)) {
       expect(archiveRecovery, paragraph).toContain(paragraph);
+    }
+
+    // Verify splits the shared guard the same way as Propose, Update and Sync.
+    const verify = getSkillTemplates().find(({ workflowId }) => workflowId === 'verify')!.template;
+    const verifyRecovery = verify.references?.['project-recovery.md'] ?? '';
+    expect(VERIFY_PROJECT_CHECK).toContain('references/project-recovery.md');
+    for (const paragraph of PROJECT_ROOT_GUARD.split('\n\n').slice(1)) {
+      expect(verifyRecovery, paragraph).toContain(paragraph);
     }
   });
 
