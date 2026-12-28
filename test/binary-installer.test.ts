@@ -156,6 +156,30 @@ describe.skipIf(process.platform === 'win32')('standalone installer (install.sh)
     expect(result.out).toContain('npm install -g @fission-ai/openspec');
   });
 
+  // Some curl builds (8.14.1 on macOS 27.3) exit 0 for a 404 when --retry is
+  // set: they print the error and write no file. This stand-in does the same
+  // on every machine, so CI covers it too (#2498).
+  it('does not take a missing file for a download when curl exits 0 for a 404', async () => {
+    const realCurl = execFileSync('sh', ['-c', 'command -v curl'], { encoding: 'utf8' }).trim();
+    const bin = fs.mkdtempSync(path.join(root, 'curl-'));
+    fs.writeFileSync(
+      path.join(bin, 'curl'),
+      `#!/bin/sh\n"${realCurl}" "$@"\ncode=$?\n[ "$code" = 22 ] && exit 0\nexit "$code"\n`,
+      { mode: 0o755 }
+    );
+    const env = { PATH: `${bin}${path.delimiter}${process.env.PATH}` };
+
+    const fallback = await install('mid-release', env);
+    expect(fallback.code, fallback.out).toBe(0);
+    expect(fallback.installed).toContain('echo 1.1.0');
+    expect(fallback.out).toContain('v1.2.0 is still being prepared; installing v1.1.0.');
+
+    const none = await install('nothing-complete', env);
+    expect(none.code).not.toBe(0);
+    expect(none.installed).toBeNull();
+    expect(none.out).toContain('found no release with the standalone files');
+  });
+
   it('installs a pinned version even when it is not the newest', async () => {
     const result = await install('current', { OPENSPEC_VERSION: '1.1.0' });
     expect(result.code, result.out).toBe(0);
