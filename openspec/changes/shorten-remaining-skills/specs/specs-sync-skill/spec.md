@@ -16,11 +16,7 @@ The agent SHALL reconcile main specs with delta specs using the delta operation 
 #### Scenario: MODIFIED requirements
 - **WHEN** delta contains `## MODIFIED Requirements` with a requirement
 - **AND** the requirement exists in main spec
-- **THEN** replace the requirement in main spec with the delta version
-
-#### Scenario: MODIFIED leaves out a scenario
-- **WHEN** a MODIFIED requirement lacks a scenario name the main spec's requirement has
-- **THEN** stop the sync for that capability without changing its main spec, and name those scenarios
+- **THEN** apply the delta's changes and keep scenarios it does not mention
 
 #### Scenario: REMOVED requirements
 - **WHEN** delta contains `## REMOVED Requirements` with a requirement name
