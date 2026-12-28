@@ -146,6 +146,8 @@ Scenarios, from the tracking issue (#2341):
 
 **Alternative considered:** single sessions only, as for the other six. Not chosen: one session cannot show a mistake that happens one time in ten.
 
+**Sync shipped on a trial.** On 2026-12-27 the maintainer decided that a trial in the evaluation project is enough for Sync: one run per scenario of its eight scenarios, `main` against the shortened skill, on Claude Code and on Codex. The trial found one drop (after a partial sync the new text did not say the change is still active), which was fixed and run again; the final text passed every check on both agents. The ten-run evaluation was not run for Sync. Archive and Bulk archive are not decided again: the ten runs above still stand for them.
+
 ### 10. Evaluation scenarios are requested from another thread, after each skill is shortened
 
 The scenarios for the full evaluation do not exist yet, and this change does not write them. Once one of the three skills is shortened and its draft pull request is open, the builder drafts a prompt for the thread that owns the evaluation project. The prompt says which scenarios that skill needs, the starting state of each, and what counts as a correct result. It goes out skill by skill, so the scenarios for Sync are built while Archive is being shortened. The scenarios are then built there as a separate change, with the maintainer's detailed review.

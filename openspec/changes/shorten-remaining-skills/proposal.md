@@ -11,7 +11,7 @@ Nine OpenSpec skills still carry about 20,700 words of instructions. Much of tha
 - Cut lines an agent would follow without being told. Keep a line only when the information is hidden from the agent, our own text would mislead it, or a mistake is costly.
 - Move text needed only in rare cases into reference files that ship inside each skill, and have `SKILL.md` say when to read them.
 - Replace the opening block on choosing a store and checking the project with the short version Propose uses, in all nine skills.
-- Ship one pull request per skill, each compared old against new before it merges. Sync, Archive and Bulk archive also get a full evaluation.
+- Ship one pull request per skill, each compared old against new before it merges. Sync, Archive and Bulk archive are also run in the evaluation project.
 
 Not part of this change:
 
