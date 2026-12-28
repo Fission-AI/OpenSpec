@@ -8,22 +8,24 @@ import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
 import { EXPLORE_STORE_SELECTION } from './explore.js';
-import { APPLY_PROJECT_CHECK } from './apply-change.js';
 
-// The skill keeps the first paragraph of the shared project check, as Apply
-// does: it names `sync specs`. The rest of it moves, word for word, into
-// references/project-recovery.md.
+// The skill's project check is one sentence in the shape Explore uses, naming
+// the one thing Sync writes: a main spec. The shared check's paragraphs after
+// its first move, word for word, into references/project-recovery.md.
+export const SYNC_PROJECT_CHECK = `**Project check:** Before changing a main spec, confirm the project has an OpenSpec root: run \`openspec list --json\` and read the JSON even if the command exits non-zero. If \`root\` is an object, continue. If \`root\` is \`null\`, or a command returns a JSON error with a \`recovery\` field, read \`references/project-recovery.md\` and follow it before running anything else.`;
+
 const PROJECT_CHECK_BREAK = PROJECT_ROOT_GUARD.indexOf('\n\n');
 
 const SYNC_PROJECT_RECOVERY = `# When the project check fails
 
 ${PROJECT_ROOT_GUARD.slice(PROJECT_CHECK_BREAK + 2)}`;
 
-// Step 3's rules for a caller that names a subset of the delta specs, word for word.
+// Step 3's rules for a caller that names a subset of the delta specs, word for
+// word but for naming the caller: Bulk archive is the skill that narrows the set.
 const SYNC_NAMED_DELTA_PATHS = `# When the caller names which delta specs to sync
 
 A caller narrows it by naming an explicit list of complete entries from
-\`existingOutputPaths\` — copy those absolute values verbatim. Archive does
+\`existingOutputPaths\` — copy those absolute values verbatim. Bulk archive does
 this inline, and a user can too (for example, by selecting the entry ending
 in \`/specs/billing/invoices/spec.md\`).
 Then sync only the named paths and leave the remaining delta specs untouched:
@@ -74,7 +76,7 @@ This is an **agent-driven** operation - you will read delta specs and directly e
 
 ${EXPLORE_STORE_SELECTION}
 
-${APPLY_PROJECT_CHECK}
+${SYNC_PROJECT_CHECK}
 
 \`<capability-path>\` is the spec directory relative to \`specs/\` (for example, \`user-auth\` or \`identity/user-auth\`). Preserve the full path from each delta spec when resolving its main spec.
 
@@ -87,7 +89,7 @@ ${APPLY_PROJECT_CHECK}
    - Auto-select if only one active change exists
    - If ambiguous, run \`openspec list --json\` to get available changes and ask the user to select one
 
-   When prompting, show changes that have delta specs (under \`specs/\` directory).
+   When prompting, show changes that have delta specs.
 
    Always announce: "Using change: <name>" and how to override (e.g., \`/opsx:sync <other>\`).
 
@@ -109,14 +111,14 @@ ${APPLY_PROJECT_CHECK}
    instructions or writing a main spec.
 
    Sync every path in \`existingOutputPaths\` unless the caller narrowed the set
-   by naming an explicit list of its entries: an archive skill running this
+   by naming an explicit list of its entries: Bulk archive running this
    workflow inline, or the user. Then read \`references/named-delta-paths.md\`,
    sync only the named paths, and never widen the selection back to the full list.
 
 4. **For each delta spec, apply changes to main specs**
 
    Before the first main-spec write, obtain one current specs-rule snapshot:
-   - If archive invoked this workflow inline and supplied a valid snapshot from
+   - If Archive or Bulk archive invoked this workflow inline and supplied a valid snapshot from
      \`openspec instructions specs --change "<name>" --json\`, reuse it and do not
      fetch the same instructions again.
    - Otherwise run that command once now with the same selected-root flags.
@@ -151,11 +153,10 @@ ${APPLY_PROJECT_CHECK}
       - If requirement already exists → update it to match (treat as implicit MODIFIED)
 
       **MODIFIED Requirements:**
-      - Apply the changes - this can be:
-        - Adding new scenarios the main spec does not have yet
-        - Modifying existing scenarios
-        - Changing the requirement description
-      - Preserve scenarios/content not mentioned in the delta
+      - Replace the requirement with the delta's block
+      - If the block lacks a scenario name the main spec's requirement has, stop
+        the sync for that capability before changing its main spec and name those
+        scenarios, as \`openspec archive\` does
 
       **REMOVED Requirements:**
       - Remove the entire requirement block from main spec
@@ -218,13 +219,8 @@ The system SHALL do something new.
 - **THEN** system does Y
 \`\`\`
 
-**Key Principle: Intelligent Merging**
-
-Unlike programmatic merging, you merge rather than overwrite:
-- A MODIFIED block carries the whole requirement - body plus every scenario that survives the change. \`openspec validate\` and \`openspec archive\` both reject one that drops a scenario the main spec still has.
-- Keep anything the delta does not mention, in the main spec's existing order
-
 **Guardrails**
+- Leave the rest of the main spec as it is
 - Never copy a delta file into a main spec as-is - merge its content so the main spec keeps the Main Spec Format Reference structure, with no delta operation headers
 - The operation should be idempotent - running twice should give same result`,
     license: 'MIT',

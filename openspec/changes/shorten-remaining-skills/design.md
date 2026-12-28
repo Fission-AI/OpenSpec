@@ -31,26 +31,31 @@ See proposal.md for the motivation. The facts that shape the approach:
 **Non-Goals:**
 
 - A word-count target. A line is judged on whether an agent needs it, not on length.
-- Changing what any skill does, the CLI, the schemas or the main specs.
+- Changing what any skill does, the CLI or the schemas. The one exception the maintainer has decided is in decision 2.
 - Merging New, Continue and Fast-forward into fewer skills (#2298).
 
 ## Decisions
 
-### 1. Behaviour stays the same; only the wording is cut
+### 1. Behaviour stays the same; the text gets shorter and better
 
-Each of the nine skills keeps doing what it does today: the same steps, the same questions to the user, the same points where it stops, and the same handling of stores, custom schemas and lifecycle actions. Only its instructions get shorter.
+Each of the nine skills keeps doing what it does today: the same steps, the same questions to the user, the same points where it stops, and the same handling of stores, custom schemas and lifecycle actions. Its instructions get shorter.
 
-**Why:** with behaviour unchanged, the old and new versions can be compared directly, and one kind of test fits all nine skills.
+Shortening is not the only edit allowed. Where a skill's text is out of date, wrong or unclear, it is corrected too, its description included. The builder proposes each improvement in the section where it comes up, and the maintainer decides it as they decide a cut. An improvement that would change behaviour a spec describes is put to the maintainer as its own question: it goes in here with a spec change, or into a change of its own.
+
+**Why:** with behaviour unchanged, the old and new versions can be compared directly, and one kind of test fits all nine skills. Improvements ride along because every line is being read anyway; the maintainer set this after the work began: "any improvement to the skills is fair game".
 
 **Alternative considered:** also make the behaviour changes the tracking issue (#2341) lists, such as safer merging in Sync, moving folders with the CLI in Archive, and a shorter Onboard tutorial. Not chosen: each needs its own spec changes and testing, so each gets its own change later.
 
-### 2. No spec changes: the change is marked as wording only
+### 2. Spec changes only where the maintainer decided one
 
-The change has no spec files. Its `.openspec.yaml` sets `skip_specs: true`, which the schema provides for a change where no behaviour changes.
+The change began with no spec files and `skip_specs: true` in its `.openspec.yaml`. It now has one delta spec, for Sync (`specs/specs-sync-skill/spec.md`), so that setting is gone. The delta holds two edits the maintainer decided while Sync's text was corrected:
 
-If a cut would break a requirement in a skill's existing spec, it counts as a behaviour change and is left out of this change.
+- **A MODIFIED requirement that leaves out a scenario.** Sync's spec said to replace the requirement, one step of the skill said to keep scenarios the delta does not mention, and `openspec validate` and `openspec archive` refuse such a block. Sync now stops for that capability and names the scenarios, as the CLI does. This is the one behaviour change in this change.
+- **"No changes needed".** The spec asked for an exact sentence the skill never contained. It now asks for the behaviour: report that no main spec needed changing. Agents already do this.
 
-**Why:** specs describe behaviour, and none changes.
+If a cut would break a requirement in a skill's existing spec, it still counts as a behaviour change: it is left out, or put to the maintainer as its own question (decision 1).
+
+**Why:** specs describe behaviour. Where the maintainer changes behaviour, or a spec asks for a sentence instead of behaviour, the spec changes with the skill so the two keep agreeing.
 
 **Alternative considered:** add a requirement about skill length so the change has a spec. Not chosen: length is not behaviour a user relies on, and the schema says not to invent a requirement to satisfy validation.
 

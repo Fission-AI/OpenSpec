@@ -6,7 +6,8 @@ Nine OpenSpec skills still carry about 20,700 words of instructions. Much of tha
 
 ## What Changes
 
-- Shorten the instructions of nine skills: Update, Sync, Archive, Verify, Bulk archive, Onboard, New, Continue and Fast-forward. What each skill does stays the same.
+- Shorten the instructions of nine skills: Update, Sync, Archive, Verify, Bulk archive, Onboard, New, Continue and Fast-forward. What each skill does stays the same, with one exception the maintainer decided: Sync now stops when a MODIFIED requirement leaves out a scenario the main spec has, as `openspec archive` does.
+- Correct text that is out of date, wrong or unclear while each skill is gone through.
 - Cut lines an agent would follow without being told. Keep a line only when the information is hidden from the agent, our own text would mislead it, or a mistake is costly.
 - Move text needed only in rare cases into reference files that ship inside each skill, and have `SKILL.md` say when to read them.
 - Replace the opening block on choosing a store and checking the project with the short version Propose uses, in all nine skills.
@@ -26,13 +27,14 @@ None.
 
 ### Modified Capabilities
 
-None. No requirement changes, so the change sets `skip_specs: true`.
+- `specs-sync-skill`: Sync stops when a MODIFIED requirement leaves out a scenario the main spec has, and the "no changes needed" scenario describes the behaviour instead of an exact sentence.
 
 ## Impact
 
 - **Skill text:** the nine templates in `src/core/templates/workflows/` and the generated files under `skills/openspec-*/`, including new `references/` folders.
-- **Users:** after `openspec update`, each of the nine skills is shorter and has reference files beside its `SKILL.md`. The skills behave as before.
+- **Users:** after `openspec update`, each of the nine skills is shorter and has reference files beside its `SKILL.md`. The skills behave as before, but for Sync's one new stop.
 - **Tests:** `test/core/templates/skill-templates-parity.test.ts` and `test/core/templates/project-root-guard.test.ts` hold a line per skill and change with each pull request.
 - **Other work:** the open pull request #2369 edits the same opening block in every skill.
 - **Evaluation project:** needs new scenarios for Sync, Archive and Bulk archive, built there as a separate change.
-- **No change** to the CLI, the schemas, or the main specs.
+- **Main specs:** `specs-sync-skill` changes when this change is archived.
+- **No change** to the CLI or the schemas.

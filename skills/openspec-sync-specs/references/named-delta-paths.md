@@ -1,7 +1,7 @@
 # When the caller names which delta specs to sync
 
 A caller narrows it by naming an explicit list of complete entries from
-`existingOutputPaths` — copy those absolute values verbatim. Archive does
+`existingOutputPaths` — copy those absolute values verbatim. Bulk archive does
 this inline, and a user can too (for example, by selecting the entry ending
 in `/specs/billing/invoices/spec.md`).
 Then sync only the named paths and leave the remaining delta specs untouched:
