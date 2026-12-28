@@ -41,6 +41,7 @@ maintain.
 | What happened to the `delivery` setting? | [Customize › Profiles](customize/profiles.md), Delivery section; [Help › Upgrade to 2.0](help/upgrade-to-2.md) | Answered |
 | How does a user make the workflows plan changes their way: context, rules, and guidance? | [Customize › Project configuration](customize/project-config.md) | Answered |
 | How does a user get artifacts written in a language other than English? | [Customize › Project configuration](customize/project-config.md), the context section's "Another language" note | Answered |
+| How can a team help its coding agent use project terms correctly and review changes to their meaning? | [Customize › Project configuration › Project terminology](customize/project-config.md#project-terminology) | Answered |
 | How does a user add reusable actions at specific workflow checkpoints, and when should they use lifecycle actions instead of tasks or other config fields? | [Customize › Lifecycle actions](customize/lifecycle-actions.md) | Answered |
 | How should a user change what OpenSpec produces? | [Customize › Schemas](customize/schemas.md), with the fork walkthrough in "Creating your own custom schema" | Answered |
 | How does a user share one OpenSpec setup across projects? | [Customize › Presets](customize/presets.md) | Answered |

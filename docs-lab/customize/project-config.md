@@ -87,6 +87,26 @@ Use `context` for facts and constraints that should shape workflow output. Keep 
 
 **Another language**: because context reaches every artifact, you can add `Write all artifacts in Spanish.` to instruct the agent to write proposal, spec, design, and tasks artifacts in Spanish.
 
+#### Project terminology
+
+If your agent keeps misreading a project term, point `context` at your team's glossary. Add a line such as this to `openspec/config.yaml`:
+
+```yaml
+context: |
+  Read docs/glossary.md for project terminology before drafting or revising a change.
+```
+
+OpenSpec passes the instruction to the agent, which can then open the glossary in the repository.
+
+If a change introduces a new meaning for a term, ask the agent to spell out both meanings in the proposal so reviewers can check the distinction. For example, in your AI chat:
+
+```text
+Read docs/glossary.md before proposing collections that include source
+documents. In the proposal, explain that collections contain reports today
+and would also contain source documents after this change. Keep the current
+definition in the glossary until the change ships.
+```
+
 ### rules
 
 `rules` attach to one artifact, keyed by artifact id. Each line is added to that artifact's built-in guidance:
