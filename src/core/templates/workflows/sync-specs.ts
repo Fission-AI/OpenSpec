@@ -196,6 +196,7 @@ ${SYNC_PROJECT_CHECK}
    After applying all changes, summarize:
    - Which capabilities were updated
    - What changes were made (requirements added/modified/removed/renamed)
+   - That the change is still active, not archived
    - Any new main spec left with a TBD Purpose placeholder, so it gets written
      now rather than lingering
 
