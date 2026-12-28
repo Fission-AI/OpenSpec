@@ -7,6 +7,7 @@ import {
 import { EXPLORE_PROJECT_CHECK } from '../../../src/core/templates/workflows/explore.js';
 import { APPLY_PROJECT_CHECK } from '../../../src/core/templates/workflows/apply-change.js';
 import { SYNC_PROJECT_CHECK } from '../../../src/core/templates/workflows/sync-specs.js';
+import { ARCHIVE_PROJECT_CHECK } from '../../../src/core/templates/workflows/archive-change.js';
 import { VERIFY_PROJECT_CHECK } from '../../../src/core/templates/workflows/verify-change.js';
 import {
   generateSkillContent,
@@ -32,6 +33,8 @@ describe('project root guard', () => {
   // Update uses Explore's check, as Propose does.
   // Sync has its own one-sentence check, in Explore's shape: it names the one
   // thing Sync writes, a main spec.
+  // Archive has its own check in the same shape: it names the two things
+  // Archive writes, a main spec and the change's folder.
   // Verify has its own check in the same shape. It writes nothing, so it
   // says "Before verifying".
   const guardFor = (workflowId: string) => {
@@ -41,6 +44,7 @@ describe('project root guard', () => {
     if (workflowId === 'apply') return APPLY_PROJECT_CHECK;
     if (workflowId === 'update') return EXPLORE_PROJECT_CHECK;
     if (workflowId === 'sync') return SYNC_PROJECT_CHECK;
+    if (workflowId === 'archive') return ARCHIVE_PROJECT_CHECK;
     if (workflowId === 'verify') return VERIFY_PROJECT_CHECK;
     return PROJECT_ROOT_GUARD;
   };
@@ -87,6 +91,14 @@ describe('project root guard', () => {
     expect(SYNC_PROJECT_CHECK).toContain('references/project-recovery.md');
     for (const paragraph of PROJECT_ROOT_GUARD.split('\n\n').slice(1)) {
       expect(syncRecovery, paragraph).toContain(paragraph);
+    }
+
+    // Archive splits the shared guard the same way as Propose, Update and Sync.
+    const archive = getSkillTemplates().find(({ workflowId }) => workflowId === 'archive')!.template;
+    const archiveRecovery = archive.references?.['project-recovery.md'] ?? '';
+    expect(ARCHIVE_PROJECT_CHECK).toContain('references/project-recovery.md');
+    for (const paragraph of PROJECT_ROOT_GUARD.split('\n\n').slice(1)) {
+      expect(archiveRecovery, paragraph).toContain(paragraph);
     }
 
     // Verify splits the shared guard the same way as Propose, Update and Sync.
