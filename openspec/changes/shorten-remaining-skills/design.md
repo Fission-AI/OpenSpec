@@ -150,11 +150,13 @@ Scenarios, from the tracking issue (#2341):
 
 **Sync shipped on a trial.** On 2026-12-27 the maintainer decided that a trial in the evaluation project is enough for Sync: one run per scenario of its eight scenarios, `main` against the shortened skill, on Claude Code and on Codex. The trial found one drop (after a partial sync the new text did not say the change is still active), which was fixed and run again; that text passed every check on both agents. The stop on a MODIFIED block was then taken out (decision 2), and the trial ran once more on the final text (`24312704`): every check passed for `main` and for the shortened skill, on both agents. The ten-run evaluation was not run for Sync. Archive and Bulk archive are not decided again: the ten runs above still stand for them.
 
+**Verify gets a trial as well.** Verify is one of the six skills that get single sessions only. On 2026-12-28 the maintainer asked for Verify scenarios in the evaluation project too, so its pull request waits for a trial there: one run per scenario, `main` against the shortened skill, on Claude Code and on Codex. The other five are not decided by this.
+
 ### 10. Evaluation scenarios are requested from another thread, after each skill is shortened
 
 The scenarios for the full evaluation do not exist yet, and this change does not write them. Once one of the three skills is shortened and its draft pull request is open, the builder drafts a prompt for the thread that owns the evaluation project. The prompt says which scenarios that skill needs, the starting state of each, and what counts as a correct result. It goes out skill by skill, so the scenarios for Sync are built while Archive is being shortened. The scenarios are then built there as a separate change, with the maintainer's detailed review.
 
-The pull requests for Sync, Archive and Bulk archive stay drafts until their scenarios exist and have been run. The other six skills do not wait for this.
+The pull requests for Sync, Archive and Bulk archive stay drafts until their scenarios exist and have been run. The other six skills do not wait for this, except Verify, which waits for its trial (decision 9).
 
 **Why:** the evaluation project is a separate repository with its own thread of work. The prompt follows the shortening because the shortening shows what to test: for Update, the cases most worth a scenario were the part moved to a reference file and a line that was cut.
 
