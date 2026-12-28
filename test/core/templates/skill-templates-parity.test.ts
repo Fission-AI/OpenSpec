@@ -74,7 +74,7 @@ const EXPECTED_FUNCTION_HASHES: Record<string, string> = {
   getOpsxApplyCommandTemplate: '0ce9bb2c2f0fc865a335f97607b5b89745b7fcefee4dd23be6dc70834c5c1bd5',
   getOpsxFfCommandTemplate: 'e4051e66e0777f5fb181ff6162b5fbecc1c22a39c248f2761ef5f1848f70685e',
   getArchiveChangeSkillTemplate: '86544d7a48c005581883e1621b7bb4b60c1cc4afa69fa32e09cb6939845388c7',
-  getBulkArchiveChangeSkillTemplate: 'b72588faa23e42f2e78e2d693112fcbcd1144edba1c33f9e7893030a0fb9612a',
+  getBulkArchiveChangeSkillTemplate: 'a26658a66853578061c39949a987d649e384d442134df4d8298bd95f3af345d1',
   getOpsxSyncCommandTemplate: '239a050da89fe68967a875f20118b49ca0b97e8985949e0085cb71033aa4717c',
   getVerifyChangeSkillTemplate: '4cf307b270a7e759f462a19a23ec6c7986583ed1443aa1c2b2658964ded8efdb',
   getOpsxArchiveCommandTemplate: 'd3aac8e3a2ea28d2e18f31aa2f1d1445c97107ea7f48931618eddff329d9698d',
@@ -96,7 +96,7 @@ const EXPECTED_GENERATED_SKILL_CONTENT_HASHES: Record<string, string> = {
   'openspec-ff-change': '22f89145051fe9a15869696d7eeda8348f35fc93664630fb869c2803adbbf810',
   'openspec-sync-specs': 'f47a23036a2c403ae2a9e512e2f6534eadacb1ee283e6842ef7e5d9c062e1794',
   'openspec-archive-change': '21c45fcb69a45463cd67d584fdb628d4ecbffd78a194fc7f8038c0a10c833f2b',
-  'openspec-bulk-archive-change': '6bd2d3c7e3cc4c7ca3cb05f9b8048b25ab4226dbe40495ddf8b6ce605ef0e103',
+  'openspec-bulk-archive-change': '948ebc68a5056c7a604be977eaf1c668208c46ff789825059cd104911bcf2060',
   'openspec-verify-change': '7d84fbc1851c9f50a87c31588f6710e6fe90e3b4553cb0c9d8e55effc405aff2',
   'openspec-onboard': '298ec8f33eb84d6efd987dbd82742a3daa99c570a3d08654690847a390515fbd',
   'openspec-propose': '36413186088596a722835c8f5762f07657d479e121591e77c87d84d4ba2df7bc',
@@ -206,11 +206,11 @@ describe('skill templates split parity', () => {
   // check fails if any template's interpolation drifts.
   it('teaches store selection in every deployed skill template', () => {
     // The router only reads, and names `--store` on the commands it runs.
-    // Explore states its own shorter store rule, and the propose, update, sync, archive and verify skills use the same one.
+    // Explore states its own shorter store rule, and the propose, update, sync, archive, verify and bulk-archive skills use the same one.
     for (const { template, dirName, workflowId } of getSkillTemplates().filter(({ workflowId }) => workflowId !== 'router')) {
       const content = generateSkillContent(template, 'PARITY-BASELINE');
       expect(content, dirName).toContain(
-        ['explore', 'propose', 'update', 'sync', 'archive', 'verify'].includes(workflowId) ? EXPLORE_STORE_SELECTION : STORE_SELECTION_GUIDANCE
+        ['explore', 'propose', 'update', 'sync', 'archive', 'verify', 'bulk-archive'].includes(workflowId) ? EXPLORE_STORE_SELECTION : STORE_SELECTION_GUIDANCE
       );
     }
   });
