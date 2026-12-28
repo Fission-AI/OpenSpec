@@ -396,7 +396,13 @@ describe('openspec preset add', { timeout: 30_000 }, () => {
       // Someone reorders the list while the new commit downloads.
       await expect(
         addPresets(root, ['strict-tdd'], repo, () => configure(swapped))
-      ).rejects.toThrow(`${configPath()} changed while OpenSpec was adding its presets.`);
+      ).rejects.toMatchObject({
+        diagnostic: {
+          code: 'preset_config_changed',
+          message: `${configPath()} changed while OpenSpec was adding its presets.`,
+          fix: 'Run the command again.',
+        },
+      });
     } finally {
       vi.unstubAllEnvs();
     }
