@@ -91,8 +91,8 @@ describe('archive task discovery uses schema-resolved CLI progress', () => {
 
       const args = command![1].trim().split(/\s+/);
       expect(args).toEqual(['list', '--json']);
-      // Archive states the short store rule ("add `--store <id>` to every
-      // command"); Bulk archive still carries the long one ("then pass").
+      // Archive and Bulk archive state the short store rule ("add `--store
+      // <id>` to every command"); the long one says "then pass".
       const storeFlag = content.match(/(?:then pass|add) `(--store) <id>`/);
       expect(storeFlag).not.toBeNull();
       const scopedArgs = [...args, storeFlag![1], storeId];
