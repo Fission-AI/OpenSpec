@@ -1,5 +1,51 @@
 # @fission-ai/openspec
 
+## 2.5.0
+
+### Minor Changes
+
+- [#2485](https://github.com/Fission-AI/OpenSpec/pull/2485) [`33d82e1`](https://github.com/Fission-AI/OpenSpec/commit/33d82e12f837486784a3168aa9e0f70d2d205fd5) Thanks [@ChrisPaliqaw](https://github.com/ChrisPaliqaw)! - `openspec instructions apply --json` now names the files that hold a change's tasks, in a new `trackingFiles` field. The Apply skill ticks each task in its task file, and the Verify skill reads the tasks there and takes the counts from `progress`.
+  
+  The parsed `tasks` list in the same reply is deprecated. It is still returned, unchanged, so older skills and scripts keep working, and it will be removed in the next major version ([#2487](https://github.com/Fission-AI/OpenSpec/issues/2487)). If you read `tasks` in a script, switch to `trackingFiles` and `progress`.
+  
+  Run `openspec update` after upgrading to refresh your installed skills.
+
+### Patch Changes
+
+- [#2475](https://github.com/Fission-AI/OpenSpec/pull/2475) [`53d37f2`](https://github.com/Fission-AI/OpenSpec/commit/53d37f235930fafc95161f7bf1d916c8102b4155) Thanks [@ChrisPaliqaw](https://github.com/ChrisPaliqaw)! - New settings that OpenSpec writes to `openspec/config.yaml` (`skillsScope`, `githubCopilot`, and the default `schema`) now go above the example comments instead of at the end of the file, and the rest of the file keeps its text.
+
+- [#2478](https://github.com/Fission-AI/OpenSpec/pull/2478) [`cbd4edd`](https://github.com/Fission-AI/OpenSpec/commit/cbd4eddfba9997ad58bdc51c69b3f1d39013a239) Thanks [@ChrisPaliqaw](https://github.com/ChrisPaliqaw)! - The Explore skill again has safeguards that were lost when it was shortened in 2.4.2. If a change can't be created, for example because the name is taken, the agent stops instead of carrying on into the existing change. It also no longer assumes a custom schema keeps specs in `specs/`.
+  
+  Explore now applies the context and rules from a linked preset whenever it writes planning files, including in a change that already exists.
+  
+  Run `openspec update` after upgrading to refresh your installed skills.
+
+- [#2499](https://github.com/Fission-AI/OpenSpec/pull/2499) [`515693f`](https://github.com/Fission-AI/OpenSpec/commit/515693fd16fbd76448bc03a51479834dd2f92e3e) Thanks [@ChrisPaliqaw](https://github.com/ChrisPaliqaw)! - The standalone installer (`install.sh`) no longer takes a missing file for a finished download. On a `curl` that exits 0 for a 404 when `--retry` is set (8.14.1 on macOS 27.3), installing while the newest release was still being prepared failed with an `awk` error. It now falls back to the newest complete release, as intended.
+
+- [#2507](https://github.com/Fission-AI/OpenSpec/pull/2507) [`c8eaba2`](https://github.com/Fission-AI/OpenSpec/commit/c8eaba22a83a0b510b8eac5b167f1922901b07f7) Thanks [@ChrisPaliqaw](https://github.com/ChrisPaliqaw)! - Preset edge cases: malformed flow-style or JSON-style `.openspec.yaml` metadata that names a preset now reports `preset_unreadable` instead of silently ignoring the preset, `preset add` stops when `config.yaml` changes while a preset downloads, and relative folder links written through a symlinked `openspec/` directory resolve back to the preset collection.
+
+- [#2485](https://github.com/Fission-AI/OpenSpec/pull/2485) [`33d82e1`](https://github.com/Fission-AI/OpenSpec/commit/33d82e12f837486784a3168aa9e0f70d2d205fd5) Thanks [@ChrisPaliqaw](https://github.com/ChrisPaliqaw)! - The Apply skill is less than half its previous length: about 850 words instead of 1,900. The steps for a project that isn't set up for OpenSpec, and for project context and guidance, moved into reference files that the agent reads only when it needs them.
+  
+  Apply still ticks each task as soon as it's done. It now confirms the ticks with the CLI once, when it finishes or pauses, instead of after every task, so long changes use less of the agent's context.
+  
+  Run `openspec update` after upgrading to refresh your installed skills.
+
+- [#2504](https://github.com/Fission-AI/OpenSpec/pull/2504) [`4457532`](https://github.com/Fission-AI/OpenSpec/commit/4457532ffdace564e1ce3aeddf622c8da58daeac) Thanks [@ChrisPaliqaw](https://github.com/ChrisPaliqaw)! - The Archive skill is about half as long, and opens extra instructions only when it needs them: when the project has no OpenSpec root, when the project sets context or archive guidance, or when a delta's main spec is missing and the delta cannot create it. It works as before. Run `openspec update` after upgrading to refresh your installed skills.
+
+- [#2511](https://github.com/Fission-AI/OpenSpec/pull/2511) [`a408ed5`](https://github.com/Fission-AI/OpenSpec/commit/a408ed5485437c7eaa07e98679c0c6a7f4e12f99) Thanks [@ChrisPaliqaw](https://github.com/ChrisPaliqaw)! - The Bulk archive skill is about 40% shorter, and opens extra instructions only when it needs them: when the project has no OpenSpec root, or when the project sets context or archive guidance. It now waits for your confirmation before it changes a main spec or moves a change, even when your request already names the changes. Run `openspec update` after upgrading to refresh your installed skills.
+
+- [#2484](https://github.com/Fission-AI/OpenSpec/pull/2484) [`4f1cfc7`](https://github.com/Fission-AI/OpenSpec/commit/4f1cfc7be541eb04ecb11f4356d2642bdf6c9d17) Thanks [@ChrisPaliqaw](https://github.com/ChrisPaliqaw)! - The Propose skill is less than half as long, and opens extra instructions only when it needs them. When something unclear would materially change the plan, it now asks you and waits for your answer before creating the change. It is also told to read your existing specs before drafting the proposal.
+  
+  Run `openspec update` after upgrading to refresh your installed skills.
+
+- [#2503](https://github.com/Fission-AI/OpenSpec/pull/2503) [`a3a5b04`](https://github.com/Fission-AI/OpenSpec/commit/a3a5b0425e0499d126e8bd320d6cbca0e59a645b) Thanks [@ChrisPaliqaw](https://github.com/ChrisPaliqaw)! - The Sync skill is a little over half as long, and opens extra instructions only when it needs them: when a change retires a capability, or when you name which delta specs to sync. It works as before. Run `openspec update` after upgrading to refresh your installed skills.
+
+- [#2502](https://github.com/Fission-AI/OpenSpec/pull/2502) [`aed10ae`](https://github.com/Fission-AI/OpenSpec/commit/aed10aea9d2f3ee041f7adf9eec5e5a09e6f9c92) Thanks [@ChrisPaliqaw](https://github.com/ChrisPaliqaw)! - The Update skill is less than half as long, and opens extra instructions only when it needs them. It works as before.
+  
+  Run `openspec update` after upgrading to refresh your installed skills.
+
+- [#2506](https://github.com/Fission-AI/OpenSpec/pull/2506) [`304d005`](https://github.com/Fission-AI/OpenSpec/commit/304d005d68563cf024f029aa65efb3d788fa3a10) Thanks [@ChrisPaliqaw](https://github.com/ChrisPaliqaw)! - The Verify skill is about half as long, and opens extra instructions only when it needs them: when the project has no OpenSpec root, or when the change removes or renames a requirement. It works as before. Run `openspec update` after upgrading to refresh your installed skills.
+
 ## 2.4.2
 
 ### Patch Changes
