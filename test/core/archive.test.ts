@@ -5869,6 +5869,29 @@ The system SHALL do the thing differently.
       await expect(fs.access(path.join(mainSpecDir, 'spec.md'))).resolves.not.toThrow();
     });
 
+    it('reports unparseable metadata before resolving its preset', async () => {
+      const changeName = 'retire-broken-yaml-preset';
+      const changeDir = await createChange(changeName, 'legacy-layer', REMOVE_ALL, {
+        declareRetirement: false,
+      });
+      await fs.writeFile(
+        path.join(changeDir, '.openspec.yaml'),
+        'schema: spec-driven\npreset: team\ncreated: [2026-12-03\n'
+      );
+      const mainSpecDir = path.join(tempDir, 'openspec', 'specs', 'legacy-layer');
+      await fs.mkdir(mainSpecDir, { recursive: true });
+      await fs.writeFile(path.join(mainSpecDir, 'spec.md'), mainSpec('legacy-layer'));
+
+      await archiveCommand.execute(changeName, { yes: true });
+
+      expect(process.exitCode).toBe(1);
+      expect(console.log).toHaveBeenCalledWith(
+        expect.stringContaining('Could not parse .openspec.yaml')
+      );
+      await expect(fs.access(path.join(mainSpecDir, 'spec.md'))).resolves.not.toThrow();
+      await expect(fs.access(changeDir)).resolves.not.toThrow();
+    });
+
     it('does not retire a capability when the marker sits in unparseable YAML and validation is skipped', async () => {
       // Under --no-validate the retirement logic is the only gate left, and a
       // marker it cannot honor must still leave the main spec in place.
@@ -5886,7 +5909,12 @@ The system SHALL do the thing differently.
 
       await archiveCommand.execute(changeName, { yes: true, noValidate: true });
 
+      expect(process.exitCode ?? 0).toBe(0);
       await expect(fs.access(path.join(mainSpecDir, 'spec.md'))).resolves.not.toThrow();
+      await expect(fs.access(changeDir)).rejects.toThrow();
+      await expect(
+        fs.readdir(path.join(tempDir, 'openspec', 'changes', 'archive'))
+      ).resolves.toContain(`${formatLocalDate()}-${changeName}`);
     });
 
     it('reports an unlink failure instead of archiving over a spec it could not delete', async () => {

@@ -15,6 +15,14 @@ import { sanitizeInline } from '../core/references.js';
 
 export const METADATA_FILENAME = '.openspec.yaml';
 
+/**
+ * Prefix of the error `validate` reports for a change whose metadata cannot be
+ * parsed, and the string its "Next steps" footers match on. Derived from
+ * {@link METADATA_FILENAME} so the reported error and the footers that look for
+ * it cannot drift apart if the file is ever renamed.
+ */
+export const CHANGE_METADATA_UNPARSEABLE = `Could not parse ${METADATA_FILENAME}`;
+
 export { CHANGE_METADATA_KNOWN_KEYS };
 
 /**
@@ -117,10 +125,11 @@ export function readChangeMetadataParseError(changeDir: string): string | null {
     return null;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    // The parser quotes the offending source line, so the message is author
-    // input printed to a terminal: keep the first line and drop control
-    // characters.
-    return sanitizeInline(message.split('\n')[0]);
+    // The parser quotes the offending source line after the first one, and the
+    // first line ends in the colon that introduces that quote: keep the first
+    // line, drop control characters, and drop the trailing colon so the reason
+    // does not read as `column 1:)`.
+    return sanitizeInline(message.split('\n')[0]).replace(/\s*:+\s*$/, '');
   }
 }
 
@@ -278,9 +287,17 @@ export function readChangeMetadata(
  * only the metadata's `preset` field, so problems with other fields are left
  * for `readChangeMetadata` to report.
  *
+ * A caller that is about to validate the change can ignore a YAML parse error
+ * here so validation reports it. Callers that skip validation must not: an
+ * unreadable preset has to remain a reason to stop.
+ *
  * @throws PresetError if the change's preset isn't linked or can't be used
  */
-export function loadChangePreset(changeDir: string, projectRoot: string): Preset | undefined {
+export function loadChangePreset(
+  changeDir: string,
+  projectRoot: string,
+  options: { ignoreParseError?: boolean } = {}
+): Preset | undefined {
   const changeName = path.basename(changeDir);
   const unreadable = (): never => {
     throw new PresetError(
@@ -301,6 +318,9 @@ export function loadChangePreset(changeDir: string, projectRoot: string): Preset
   try {
     parsed = yaml.parse(content);
   } catch {
+    if (options.ignoreParseError) {
+      return undefined;
+    }
     return /(?<![\w-])(['"]?)preset\1\s*:/.test(content) ? unreadable() : undefined;
   }
   const preset = (parsed as { preset?: unknown } | null)?.preset;

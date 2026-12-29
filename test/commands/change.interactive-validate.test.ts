@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { promises as fs } from 'fs';
 import path from 'path';
 import { execFileSync } from 'child_process';
+import { runCLI } from '../helpers/run-cli.js';
 
 // Note: We cannot truly simulate TTY prompts in this test runner easily.
 // Instead, we verify non-interactive fallback behavior and basic invocation.
@@ -42,6 +43,47 @@ describe('change validate (interactive behavior)', () => {
       process.chdir(originalCwd);
       process.env = originalEnv;
     }
+  });
+
+  it('prints metadata-specific next steps for an unparseable .openspec.yaml', async () => {
+    const chDir = path.join(changesDir, 'broken-metadata');
+    const deltaDir = path.join(chDir, 'specs', 'alpha');
+    await fs.mkdir(deltaDir, { recursive: true });
+    await fs.writeFile(
+      path.join(chDir, 'proposal.md'),
+      '# Change: Broken metadata\n\n## Why\nBecause the metadata file in this fixture cannot be parsed at all.\n\n## What Changes\n- **alpha:** Add something',
+      'utf-8'
+    );
+    await fs.writeFile(
+      path.join(deltaDir, 'spec.md'),
+      [
+        '## ADDED Requirements',
+        '### Requirement: Validator SHALL support alpha change deltas',
+        'The validator SHALL accept deltas provided by the test harness.',
+        '',
+        '#### Scenario: Apply alpha delta',
+        '- **GIVEN** the test change delta',
+        '- **WHEN** openspec validate runs',
+        '- **THEN** the validator reports the change as valid',
+      ].join('\n'),
+      'utf-8'
+    );
+    await fs.writeFile(
+      path.join(chDir, '.openspec.yaml'),
+      'schema: spec-driven\n# maybe add preset: later\ncreated: [2026-12-03\n',
+      'utf-8'
+    );
+
+    const result = await runCLI(['change', 'validate', 'broken-metadata'], { cwd: testDir });
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain('Could not parse .openspec.yaml');
+    expect(result.stderr).toContain('Fix the YAML in .openspec.yaml.');
+    expect(result.stderr).not.toContain('or remove the file');
+    // The deltas here are fine, so the footer must not send the author to
+    // author deltas or scenarios.
+    expect(result.stderr).toContain('Do not delete .openspec.yaml to clear this');
+    expect(result.stderr).toContain('lose the schema and markers it declares');
+    expect(result.stderr).not.toContain('Ensure change has deltas in specs/');
   });
 });
 

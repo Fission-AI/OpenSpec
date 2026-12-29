@@ -1447,8 +1447,12 @@ export class ArchiveCommand {
       );
     }
 
-    // Stops if the change's preset can't be used, before anything is written.
-    loadChangePreset(changeDir, root.path);
+    const skipValidation = options.validate === false || options.noValidate === true;
+
+    // Let the validation gate report malformed YAML instead of a secondary
+    // preset error. Without validation, an unreadable preset must still stop
+    // the archive before anything is written.
+    loadChangePreset(changeDir, root.path, { ignoreParseError: !skipValidation });
 
     const unknownMetadataKeys = readUnknownChangeMetadataKeys(changeDir);
     const unknownMetadataWarning =
@@ -1458,8 +1462,6 @@ export class ArchiveCommand {
     if (unknownMetadataWarning && !json) {
       console.warn(chalk.yellow(unknownMetadataWarning));
     }
-
-    const skipValidation = options.validate === false || options.noValidate === true;
 
     // Validate specs and change before archiving
     if (!skipValidation) {
@@ -1549,6 +1551,11 @@ export class ArchiveCommand {
             break;
           }
         } catch {}
+      }
+      if (!hasDeltaSpecs) {
+        // This change will not reach validateChangeDeltaSpecs, so malformed
+        // metadata that names a preset must still fail closed here.
+        loadChangePreset(changeDir, root.path);
       }
       if (hasDeltaSpecs) {
         // No mainSpecsDir here on purpose: the scenario-loss check standalone

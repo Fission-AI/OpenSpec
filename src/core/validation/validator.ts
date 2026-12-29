@@ -37,6 +37,7 @@ import { FileSystemUtils } from '../../utils/file-system.js';
 import { assertDiscoveredSpecFile } from '../../utils/spec-path-containment.js';
 import { discoverSpecFiles, findUnreadDeltaFiles, hasAnyFileUnder } from '../../utils/spec-discovery.js';
 import {
+  CHANGE_METADATA_UNPARSEABLE,
   METADATA_FILENAME,
   formatUnknownChangeMetadataKeysMessage,
   readChangeMetadataParseError,
@@ -537,7 +538,7 @@ export class Validator {
         issues.push({
           level: 'ERROR',
           path: METADATA_FILENAME,
-          message: `Could not parse ${METADATA_FILENAME} (${metadataParseError}). Fix the YAML in ${METADATA_FILENAME}, or remove the file.`,
+          message: `${CHANGE_METADATA_UNPARSEABLE} (${metadataParseError}). Fix the YAML in ${METADATA_FILENAME}.`,
         });
       }
     }

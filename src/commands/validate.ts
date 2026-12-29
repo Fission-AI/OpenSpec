@@ -21,7 +21,7 @@ import { getAvailableChanges } from './workflow/shared.js';
 import { nearestMatches } from '../utils/match.js';
 import { promises as fs } from 'fs';
 import { getTaskProgressDetailForChange, type SchemaGlobCache } from '../utils/task-progress.js';
-import { loadChangePreset } from '../utils/change-metadata.js';
+import { CHANGE_METADATA_UNPARSEABLE, METADATA_FILENAME, loadChangePreset } from '../utils/change-metadata.js';
 import { FileSystemUtils } from '../utils/file-system.js';
 import { folderStyleNameProblem } from '../core/id.js';
 import { readConfigParseError } from '../core/project-config.js';
@@ -362,7 +362,7 @@ export class ValidateCommand {
         process.exitCode = 1;
         return;
       }
-      loadChangePreset(changeDir, root.path);
+      loadChangePreset(changeDir, root.path, { ignoreParseError: true });
       const report = await validator.validateChangeDeltaSpecs(changeDir, {
         mainSpecsDir: root.specsDir,
         projectRoot: root.path,
@@ -413,6 +413,11 @@ export class ValidateCommand {
     const invalidMarkerIssue = issues.some(i =>
       i.message.includes(VALIDATION_MESSAGES.CHANGE_SKIP_SPECS_INVALID_METADATA)
     );
+    // Unparseable metadata makes the delta-authoring bullets below wrong: the
+    // file's schema and markers were never read, and the deltas may be fine.
+    const unparseableMetadataIssue = issues.some(i =>
+      i.message.includes(CHANGE_METADATA_UNPARSEABLE)
+    );
     // A namespace folder has no deltas to author, so the delta-authoring
     // bullets below would point at a directory that is not the change (#1846).
     const nestedIssue = issues.some(i => i.message.includes(NESTED_CHANGE_ISSUE_MARKER));
@@ -425,6 +430,9 @@ export class ValidateCommand {
     } else if (type === 'change' && invalidMarkerIssue) {
       bullets.push('- Fix .openspec.yaml so the skip_specs marker can be honored (it needs a known schema or a linked preset)');
       bullets.push('- Or remove skip_specs from .openspec.yaml and add delta specs instead');
+    } else if (type === 'change' && unparseableMetadataIssue) {
+      bullets.push(`- Fix the YAML in ${METADATA_FILENAME}: an unclosed bracket, a duplicated key or bad indentation stops the file from parsing`);
+      bullets.push(`- Do not delete ${METADATA_FILENAME} to clear this: the change would lose the schema and markers it declares`);
     } else if (type === 'change') {
       bullets.push('- Ensure change has deltas in specs/: use headers ## ADDED/MODIFIED/REMOVED/RENAMED Requirements');
       bullets.push('- Each requirement MUST include at least one #### Scenario: block');
@@ -502,7 +510,7 @@ export class ValidateCommand {
             durationMs: Date.now() - start,
           };
         }
-        loadChangePreset(changeDir, root.path);
+        loadChangePreset(changeDir, root.path, { ignoreParseError: true });
         const report = await validator.validateChangeDeltaSpecs(changeDir, {
           mainSpecsDir: root.specsDir,
           projectRoot: root.path,

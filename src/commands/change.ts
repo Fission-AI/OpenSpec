@@ -8,7 +8,7 @@ import { ChangeParser } from '../core/parsers/change-parser.js';
 import { Change, Delta } from '../core/schemas/index.js';
 import { prepareLinkedPresets } from '../core/presets/project.js';
 import type { RootOutput } from '../core/root-selection.js';
-import { loadChangePreset } from '../utils/change-metadata.js';
+import { CHANGE_METADATA_UNPARSEABLE, METADATA_FILENAME, loadChangePreset } from '../utils/change-metadata.js';
 import { isInteractive } from '../utils/interactive.js';
 import { getActiveChangeIds } from '../utils/item-discovery.js';
 import {
@@ -557,7 +557,7 @@ export class ChangeCommand {
     } catch {
       throw new Error(`Change "${changeName}" not found at ${changeDir}`);
     }
-    loadChangePreset(changeDir, process.cwd());
+    loadChangePreset(changeDir, process.cwd(), { ignoreParseError: true });
 
     const validator = new Validator(options?.strict || false);
     const report = await validator.validateChangeDeltaSpecs(changeDir, {
@@ -607,12 +607,20 @@ export class ChangeCommand {
     const invalidMarkerIssue = issues.some(i =>
       i.message.includes(VALIDATION_MESSAGES.CHANGE_SKIP_SPECS_INVALID_METADATA)
     );
+    // Unparseable metadata makes the delta-authoring bullets below wrong: the
+    // file's schema and markers were never read, and the deltas may be fine.
+    const unparseableMetadataIssue = issues.some(i =>
+      i.message.includes(CHANGE_METADATA_UNPARSEABLE)
+    );
     if (conflictIssue) {
       bullets.push('- This change declares skip_specs (no spec deltas): delete the files under specs/, or remove skip_specs from .openspec.yaml if requirements do change');
       bullets.push('- skip_specs is only honored when .openspec.yaml is valid change metadata (it needs a known schema or a linked preset)');
     } else if (invalidMarkerIssue) {
       bullets.push('- Fix .openspec.yaml so the skip_specs marker can be honored (it needs a known schema or a linked preset)');
       bullets.push('- Or remove skip_specs from .openspec.yaml and add delta specs instead');
+    } else if (unparseableMetadataIssue) {
+      bullets.push(`- Fix the YAML in ${METADATA_FILENAME}: an unclosed bracket, a duplicated key or bad indentation stops the file from parsing`);
+      bullets.push(`- Do not delete ${METADATA_FILENAME} to clear this: the change would lose the schema and markers it declares`);
     } else {
       bullets.push('- Ensure change has deltas in specs/: use headers ## ADDED/MODIFIED/REMOVED/RENAMED Requirements');
       bullets.push('- Each requirement MUST include at least one #### Scenario: block');
