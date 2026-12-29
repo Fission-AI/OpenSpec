@@ -217,6 +217,10 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         description: 'Skip confirmation prompts',
       },
       {
+        name: 'allow-incomplete-tasks',
+        description: 'Allow archiving a change with incomplete tasks',
+      },
+      {
         name: 'skip-specs',
         description: 'Skip spec update operations',
       },

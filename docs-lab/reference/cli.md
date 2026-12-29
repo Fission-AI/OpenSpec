@@ -1136,10 +1136,11 @@ With no name, archive prompts you to pick a change. Outside an interactive termi
 
 | Flag | Effect |
 |---|---|
-| `-y, --yes` | Answer yes to every confirmation: spec updates, incomplete tasks, skipped validation. |
+| `-y, --yes` | Confirm spec updates and skipped validation. Incomplete tasks still block the archive. |
+| `--allow-incomplete-tasks` | Explicitly allow archiving with unchecked tracked tasks. Other confirmations still apply. |
 | `--skip-specs` | Archive without touching the main specs (infrastructure, tooling, or doc-only changes). |
 | `--no-validate` | Skip validation. Archive asks you to confirm first, and `-y` answers it. |
-| `--json` | Print a structured result instead of text. Needs `--yes` to confirm spec updates. |
+| `--json` | Print a structured result without prompting. Needs `--yes` to confirm spec updates or skipped validation. Non-blocking warnings appear in `archive.warnings`. |
 | `--store <id>` | Use a registered store as the OpenSpec root instead of the current project. |
 
 **Output**
@@ -1193,17 +1194,29 @@ Validation failed. Please fix the errors before archiving.
 To skip validation (not recommended), use --no-validate flag.
 ```
 
-Incomplete tasks warn but don't block. Interactively archive asks whether to continue, and `-y` continues on its own:
+Incomplete tasks block `--yes` and `--json` runs with the diagnostic code
+`archive_tasks_incomplete` before any main specs change or the change moves.
+Interactive text runs without either flag ask whether to continue, defaulting
+to No. Complete the tasks first. To intentionally archive a partial change,
+explicitly pass the override:
+
+```bash
+openspec archive add-rate-limit --yes --allow-incomplete-tasks
+```
 
 ```
 Task status: 1/2 tasks
-Warning: 1 incomplete task(s) found. Continuing due to --yes flag.
+Warning: 1 incomplete task(s) found. Continuing due to --allow-incomplete-tasks flag.
 ```
+
+With `--json`, a successful override records the same warning in
+`archive.warnings`, alongside any spec-merge or metadata warnings. The
+`warnings` field is omitted when there are no warnings.
 
 **Exit codes**
 
 - `0`: the change was archived, with or without spec updates.
-- `1`: validation failed, the change name is unknown, or a confirmation was needed and no answer could be read.
+- `1`: validation failed, the change name is unknown, incomplete tasks blocked the archive, or a required confirmation could not be obtained. JSON failures return `archive: null` and a `status` diagnostic.
 
 ## openspec new
 

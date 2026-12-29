@@ -102,6 +102,7 @@ describe('openspec CLI e2e basics', () => {
 
     const normalizedOutput = result.stdout.replace(/\s+/g, ' ').trim();
     expect(normalizedOutput).toContain('Archive a completed change and update main specs');
+    expect(normalizedOutput).toContain('--allow-incomplete-tasks Allow archiving a change with incomplete tasks');
     expect(normalizedOutput).toContain('deterministic spec merge is in maintenance mode');
     expect(normalizedOutput).toContain('Existing CLI workflows remain supported');
     expect(normalizedOutput).toContain('https://github.com/Fission-AI/OpenSpec/issues/2033');
@@ -611,26 +612,52 @@ describe('openspec CLI e2e basics', () => {
       expect(await fileExists(path.join(projectDir, 'openspec', 'specs', 'greeting', 'spec.md'))).toBe(false);
     });
 
-    it('reports the incomplete-task prompt the same way', async () => {
+    it.each([false, true])('refuses incomplete tasks without an override (yes=%s)', async (yes) => {
       const projectDir = await prepareChange({ tasksComplete: false });
-      const result = await runCLI(['archive', 'add-greeting'], { cwd: projectDir });
+      const result = await runCLI(['archive', 'add-greeting', ...(yes ? ['--yes'] : [])], { cwd: projectDir });
 
       const output = `${result.stdout}${result.stderr}`;
       expect(result.exitCode).toBe(1);
       expect(output).not.toContain('force closed the prompt');
       expect(output).toContain('1 incomplete task(s) found');
-      expect(output).toContain('openspec archive add-greeting --yes');
+      expect(output).toContain('Complete the tasks first, or pass --allow-incomplete-tasks to archive anyway.');
+      expect(output).not.toContain('--yes');
+      expect(output).not.toContain('openspec archive add-greeting');
+      expect(await fileExists(path.join(projectDir, 'openspec', 'changes', 'add-greeting', 'tasks.md'))).toBe(true);
+      expect(await fileExists(path.join(projectDir, 'openspec', 'specs', 'greeting', 'spec.md'))).toBe(false);
+    });
+
+    it('archives incomplete tasks only with the explicit override in non-interactive JSON mode', async () => {
+      const projectDir = await prepareChange({ tasksComplete: false });
+      const blocked = await runCLI(['archive', 'add-greeting', '--json', '--yes'], { cwd: projectDir });
+      expect(blocked.exitCode).toBe(1);
+      expect(JSON.parse(blocked.stdout)).toMatchObject({
+        archive: null,
+        status: [{ code: 'archive_tasks_incomplete' }],
+      });
+
+      const result = await runCLI(
+        ['archive', 'add-greeting', '--json', '--yes', '--allow-incomplete-tasks'],
+        { cwd: projectDir },
+      );
+      expectJsonOnlyOutput(result);
+      expect(JSON.parse(result.stdout).archive.warnings).toContain(
+        'Warning: 1 incomplete task(s) found. Continuing due to --allow-incomplete-tasks flag.'
+      );
+      expect(await fileExists(path.join(projectDir, 'openspec', 'specs', 'greeting', 'spec.md'))).toBe(true);
     });
 
     it('keeps the caller\'s own flags in the suggested rerun', async () => {
-      // Suggesting a bare --yes rerun here would merge the deltas that
-      // --skip-specs was passed to leave alone.
       const projectDir = await prepareChange({ tasksComplete: false });
-      const result = await runCLI(['archive', 'add-greeting', '--skip-specs'], { cwd: projectDir });
+      const result = await runCLI(
+        ['archive', 'add-greeting', '--skip-specs', '--no-validate', '--allow-incomplete-tasks'],
+        { cwd: projectDir },
+      );
 
-      const output = `${result.stdout}${result.stderr}`;
       expect(result.exitCode).toBe(1);
-      expect(output).toContain('openspec archive add-greeting --skip-specs --yes');
+      expect(result.stdout + result.stderr).toContain(
+        'openspec archive add-greeting --skip-specs --no-validate --allow-incomplete-tasks --yes'
+      );
     });
 
     it('reports the skip-validation prompt the same way', async () => {
@@ -698,14 +725,14 @@ describe('openspec CLI e2e basics', () => {
       const scratch = path.join(base, 'no-root-here');
       await fs.mkdir(scratch, { recursive: true });
 
-      const result = await runCLI(['archive', 'add-greeting', '--store', 'team-store'], {
+      const result = await runCLI(['archive', 'add-greeting', '--no-validate', '--store', 'team-store'], {
         cwd: scratch,
         env,
       });
 
       const output = `${result.stdout}${result.stderr}`;
       expect(result.exitCode).toBe(1);
-      expect(output).toContain('openspec archive add-greeting --yes --store team-store');
+      expect(output).toContain('openspec archive add-greeting --no-validate --yes --store team-store');
     });
 
     it('keeps --store in front of the `--` for a dash-leading change name', async () => {
@@ -735,14 +762,14 @@ describe('openspec CLI e2e basics', () => {
       const scratch = path.join(base, 'no-root-here');
       await fs.mkdir(scratch, { recursive: true });
 
-      const result = await runCLI(['archive', '--store', 'team-store', '--', '--force'], {
+      const result = await runCLI(['archive', '--json', '--no-validate', '--store', 'team-store', '--', '--force'], {
         cwd: scratch,
         env,
       });
 
       const output = `${result.stdout}${result.stderr}`;
       expect(result.exitCode).toBe(1);
-      expect(output).toContain('openspec archive --yes --store team-store -- --force');
+      expect(output).toContain('openspec archive --json --no-validate --yes --store team-store -- --force');
     });
   });
 });

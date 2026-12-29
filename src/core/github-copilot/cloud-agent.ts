@@ -113,7 +113,7 @@ OpenSpec is a structured change management system for codebases. It organizes wo
 | \`openspec instructions [artifact] [--change <name>] [--json]\` | Get next-step instructions for a change |
 | \`openspec templates [--json]\` | List available templates |
 | \`openspec schemas [--json]\` | List available workflow schemas |
-| \`openspec archive <change> --json [--yes]\` | Archive a completed change; use \`--yes\` only after confirming all tasks are complete |
+| \`openspec archive <change> --json [--yes]\` | Archive a completed change; \`--yes\` confirms spec updates and does not bypass incomplete tasks |
 
 ### Interactive CLI Commands (use when prompted by the user)
 
@@ -157,6 +157,15 @@ When the user wants to propose a new change:
 `;
 }
 
+function generatePreIncompleteTasksCopilotAgentFileBody(includeManagedMarker = false): string {
+  return replaceRequired(
+    generateCopilotAgentFileBody(includeManagedMarker),
+    '| `openspec archive <change> --json [--yes]` | Archive a completed change; `--yes` confirms spec updates and does not bypass incomplete tasks |',
+    '| `openspec archive <change> --json [--yes]` | Archive a completed change; use `--yes` only after confirming all tasks are complete |',
+    'pre-incomplete-tasks archive command row'
+  );
+}
+
 function generatePreviousCopilotAgentFileBody(includeManagedMarker = false): string {
   let content = generateCopilotAgentFileBody();
   content = replaceRequired(
@@ -167,7 +176,7 @@ function generatePreviousCopilotAgentFileBody(includeManagedMarker = false): str
   );
   content = replaceRequired(
     content,
-    '| `openspec archive <change> --json [--yes]` | Archive a completed change; use `--yes` only after confirming all tasks are complete |',
+    '| `openspec archive <change> --json [--yes]` | Archive a completed change; `--yes` confirms spec updates and does not bypass incomplete tasks |',
     '| `openspec archive <change>` | Archive a completed change |',
     'previous archive command row'
   );
@@ -296,6 +305,8 @@ function getLegacyCopilotCloudFileContents(relPath: CopilotCloudFile): string[] 
 
   return [
     generateCopilotAgentFileBody(),
+    generatePreIncompleteTasksCopilotAgentFileBody(),
+    generatePreIncompleteTasksCopilotAgentFileBody(true),
     generatePreviousCopilotAgentFileBody(),
     generatePreviousCopilotAgentFileBody(true),
     generateLegacyCopilotAgentFileBody(),

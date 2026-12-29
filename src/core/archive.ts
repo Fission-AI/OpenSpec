@@ -187,6 +187,7 @@ async function listActiveChangeNames(changesDir: string): Promise<string[]> {
 
 export interface ArchiveOptions {
   yes?: boolean;
+  allowIncompleteTasks?: boolean;
   skipSpecs?: boolean;
   noValidate?: boolean;
   validate?: boolean;
@@ -208,7 +209,7 @@ interface ArchiveResult {
   path: string;
   specsUpdated: boolean;
   totals?: { added: number; modified: number; removed: number; renamed: number };
-  /** Non-blocking spec-merge warnings (e.g. a REMOVED requirement that was already gone). */
+  /** Non-blocking archive warnings, including spec merges, metadata, and incomplete tasks. */
   warnings?: string[];
 }
 
@@ -295,8 +296,10 @@ function describeChangeName(name: string): string {
  */
 function rerunFlags(options: ArchiveOptions): string[] {
   return [
+    ...(options.json ? ['--json'] : []),
     ...(options.skipSpecs ? ['--skip-specs'] : []),
     ...(options.validate === false || options.noValidate === true ? ['--no-validate'] : []),
+    ...(options.allowIncompleteTasks ? ['--allow-incomplete-tasks'] : []),
     '--yes',
   ];
 }
@@ -1588,7 +1591,7 @@ export class ArchiveCommand {
         throw new ArchiveBlockedError(
           'archive_confirmation_required',
           'Skipping validation requires confirmation: rerun with --yes.',
-          withStoreFlag(root, 'openspec archive <change-name> --json --no-validate --yes')
+          rerunCommand(root, changeName!, options)
         );
       }
     } else {
@@ -1628,16 +1631,13 @@ export class ArchiveCommand {
     }
 
     const incompleteTasks = Math.max(progress.total - progress.completed, 0);
+    let incompleteTasksWarning: string | undefined;
     if (incompleteTasks > 0) {
-      if (json) {
-        if (!options.yes) {
-          throw new ArchiveBlockedError(
-            'archive_tasks_incomplete',
-            `${incompleteTasks} incomplete task(s) found for change '${changeName}'.`,
-            'Complete the tasks or rerun with --yes.'
-          );
-        }
-      } else if (!options.yes) {
+      const fix = 'Complete the tasks first, or pass --allow-incomplete-tasks to archive anyway.';
+      if (options.allowIncompleteTasks) {
+        incompleteTasksWarning = `Warning: ${incompleteTasks} incomplete task(s) found. Continuing due to --allow-incomplete-tasks flag.`;
+        if (!json) console.log(incompleteTasksWarning);
+      } else if (!json && !options.yes) {
         const proceed = await confirmOrBlock(
           {
             message: `Warning: ${incompleteTasks} incomplete task(s) found. Continue?`,
@@ -1647,7 +1647,7 @@ export class ArchiveCommand {
             new ArchiveBlockedError(
               'archive_tasks_incomplete',
               `${incompleteTasks} incomplete task(s) found for change '${describeChangeName(changeName!)}', and no answer could be read from stdin.`,
-              `Complete the tasks or rerun with ${rerunCommand(root, changeName!, options)}`
+              fix
             )
         );
         if (!proceed) {
@@ -1655,7 +1655,11 @@ export class ArchiveCommand {
           return null;
         }
       } else {
-        console.log(`Warning: ${incompleteTasks} incomplete task(s) found. Continuing due to --yes flag.`);
+        throw new ArchiveBlockedError(
+          'archive_tasks_incomplete',
+          `${incompleteTasks} incomplete task(s) found for change '${describeChangeName(changeName!)}'.`,
+          fix
+        );
       }
     }
 
@@ -1778,7 +1782,7 @@ export class ArchiveCommand {
             throw new ArchiveBlockedError(
               'archive_confirmation_required',
               `Updating ${specUpdates.length} spec(s) requires confirmation: rerun with --yes.`,
-              withStoreFlag(root, 'openspec archive <change-name> --json --yes')
+              rerunCommand(root, changeName!, options)
             );
           }
           shouldUpdateSpecs = await confirmOrBlock(
@@ -2337,19 +2341,16 @@ export class ArchiveCommand {
         console.log(`Change '${changeName}' archived as '${archiveName}'.`);
       }
 
+      const warnings = [...specWarnings, unknownMetadataWarning, incompleteTasksWarning].filter(
+        (warning): warning is string => Boolean(warning)
+      );
       return {
         change: changeName,
         archivedAs: archiveName,
         path: archivePath,
         specsUpdated,
         ...(totals ? { totals } : {}),
-        ...(specWarnings.length > 0 || unknownMetadataWarning
-          ? {
-              warnings: unknownMetadataWarning
-                ? [...specWarnings, unknownMetadataWarning]
-                : specWarnings,
-            }
-          : {}),
+        ...(warnings.length > 0 ? { warnings } : {}),
       };
     } finally {
       if (archiveClaim) await releaseArchiveClaim(archiveClaim, claimPath).catch(() => undefined);

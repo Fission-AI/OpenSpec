@@ -185,7 +185,8 @@ describe('GitHub Copilot Cloud Agent', () => {
       expect(content).toContain('openspec status --change <name> --json');
       expect(content).toContain('openspec instructions [artifact] --change <name> --json');
       expect(content).toContain('openspec archive <change> --json [--yes]');
-      expect(content).toContain('use `--yes` only after confirming all tasks are complete');
+      expect(content).toContain('Archive a completed change; `--yes` confirms spec updates and does not bypass incomplete tasks');
+      expect(content).not.toContain('--allow-incomplete-tasks');
       expect(content).toContain('run `openspec --version`');
       expect(content).not.toContain('pre-installed in the development environment');
       expect(content).not.toContain('Create the change directory under');
@@ -320,6 +321,24 @@ describe('GitHub Copilot Cloud Agent', () => {
       await expect(fs.readFile(agentPath, 'utf8')).resolves.toBe(generateCopilotAgentFile());
     });
 
+    it.each([false, true])('refreshes the pre-override generated agent (marker=%s)', async (includeMarker) => {
+      const agentPath = path.join(tempDir, COPILOT_CLOUD_FILES.agent);
+      const previousAgent = generateCopilotAgentFile().replace(
+        '| `openspec archive <change> --json [--yes]` | Archive a completed change; `--yes` confirms spec updates and does not bypass incomplete tasks |',
+        '| `openspec archive <change> --json [--yes]` | Archive a completed change; use `--yes` only after confirming all tasks are complete |'
+      );
+      expect(previousAgent).not.toBe(generateCopilotAgentFile());
+      await fs.mkdir(path.dirname(agentPath), { recursive: true });
+      await fs.writeFile(agentPath, includeMarker ? previousAgent : removeManagedMarker(previousAgent));
+
+      expect(await hasExistingManagedCloudFiles(tempDir)).toBe(true);
+      expect(await isCopilotCloudEnabled(tempDir)).toBe(true);
+      const result = await writeCopilotCloudFiles(tempDir);
+
+      expect(result.agentWritten).toBe(true);
+      await expect(fs.readFile(agentPath, 'utf8')).resolves.toBe(generateCopilotAgentFile());
+    });
+
     it('refreshes the previous marker-bearing generated agent', async () => {
       const agentPath = path.join(tempDir, COPILOT_CLOUD_FILES.agent);
       const previousAgent = generateCopilotAgentFile()
@@ -328,7 +347,7 @@ describe('GitHub Copilot Cloud Agent', () => {
           'You are a specialized agent for managing OpenSpec workflows. You have access to the `openspec` CLI through shell commands, pre-installed in the development environment via `copilot-setup-steps.yml`.'
         )
         .replace(
-          '| `openspec archive <change> --json [--yes]` | Archive a completed change; use `--yes` only after confirming all tasks are complete |',
+          '| `openspec archive <change> --json [--yes]` | Archive a completed change; `--yes` confirms spec updates and does not bypass incomplete tasks |',
           '| `openspec archive <change>` | Archive a completed change |'
         );
       await fs.mkdir(path.dirname(agentPath), { recursive: true });
