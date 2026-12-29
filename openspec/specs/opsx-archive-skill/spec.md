@@ -8,7 +8,7 @@ Define the expected behavior for the `/opsx:archive` skill, including readiness 
 
 ### Requirement: OPSX Archive Skill
 
-The system SHALL provide an `/opsx:archive` skill that archives completed changes in the experimental workflow.
+The system SHALL provide an `/opsx:archive` skill that archives completed changes.
 
 #### Scenario: Archive a change with all artifacts complete
 
@@ -32,7 +32,7 @@ The skill SHALL check artifact completion status using the artifact graph before
 #### Scenario: Incomplete artifacts warning
 
 - **WHEN** agent checks artifact status
-- **AND** one or more artifacts have status other than `done`
+- **AND** one or more artifacts have status other than `done` or `skipped`
 - **THEN** display warning listing incomplete artifacts
 - **AND** prompt user for confirmation to continue
 - **AND** proceed if user confirms
@@ -40,7 +40,7 @@ The skill SHALL check artifact completion status using the artifact graph before
 #### Scenario: All artifacts complete
 
 - **WHEN** agent checks artifact status
-- **AND** all artifacts have status `done`
+- **AND** all artifacts have status `done` or `skipped`
 - **THEN** proceed without warning
 
 ### Requirement: Task Completion Check
@@ -187,7 +187,6 @@ The skill SHALL provide clear feedback about the archive operation.
 
 - **WHEN** archive completes with incomplete artifacts or tasks
 - **THEN** include note about what was incomplete
-- **AND** suggest reviewing if archive was intentional
 
 ### Requirement: Load current archive operation inputs
 
