@@ -156,7 +156,7 @@ describe('apply skill template generates valid per-target invocations', () => {
   for (const { tool, transform, apply } of cases) {
     it(`emits ${tool} skill invocations for the selected change`, () => {
       const out = transform(skill);
-      expect(out).toContain(`${apply} add-auth`);
+      expect(out).toContain(`${apply} <other>`);
       // No canonical token survives the rewrite.
       expect(out).not.toMatch(/\/opsx:(continue|apply|archive)/);
     });

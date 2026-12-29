@@ -244,13 +244,17 @@ describe('dedicated store checkouts: CLI and real Git', { timeout: 120_000 }, ()
       expect(fs.readdirSync(path.join(app, 'openspec'))).toEqual(['config.yaml']);
       expect((await json(app, ['list', '--json'])).status[0].code).toBe('store_checkout_unbound');
 
-      // The installed project check carries the rule agents act on.
-      const skill = fs.readFileSync(
-        path.join(app, '.claude', 'skills', 'openspec-apply-change', 'SKILL.md'),
+      // The installed project check carries the rule agents act on, in the
+      // reference the skill reads when the check fails.
+      const skillDir = path.join(app, '.claude', 'skills', 'openspec-apply-change');
+      const skill = fs.readFileSync(path.join(skillDir, 'SKILL.md'), 'utf-8');
+      const recovery = fs.readFileSync(
+        path.join(skillDir, 'references', 'project-recovery.md'),
         'utf-8'
       );
-      expect(skill).toContain('has `recovery: agent`, follow its `fix`');
-      expect(skill).not.toContain('store_checkout_');
+      expect(skill).toContain('references/project-recovery.md');
+      expect(recovery).toContain('has `recovery: agent`, follow its `fix`');
+      expect(skill + recovery).not.toContain('store_checkout_');
     });
 
     it('init also works once bound, and from an unregistered machine', async () => {
