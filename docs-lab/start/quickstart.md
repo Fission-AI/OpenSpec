@@ -110,7 +110,7 @@ Apply the add-rate-limiting change.
 
 The agent reads the change folder, then works through `tasks.md`, checking off each task as it lands.
 
-- **Interrupted, or out of context?** Open a new session and ask it to apply again. It resumes at the first unchecked task.
+- **Interrupted, or out of context?** [Resume Apply in a new chat](../guides/apply.md#resume-apply-in-a-new-chat).
 - **Plan turned out wrong?** Fix the artifacts (either way from step 3), then continue applying.
 - **Progress** lives in the `tasks.md` checkboxes. There is no hidden state.
 
