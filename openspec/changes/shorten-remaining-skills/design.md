@@ -168,6 +168,8 @@ The scenarios for the full evaluation do not exist yet, and this change does not
 
 The pull requests for Sync, Archive and Bulk archive stay drafts until their scenarios exist and have been run. The other six skills do not wait for this, except Verify, which waited for its trial (decision 9).
 
+**The evaluation thread decides how.** On 2026-12-28 the maintainer decided that the thread that owns the evaluation project chooses the scenarios, the checks and the number of runs for the work done here. This replaces the ten runs decision 9 set for Bulk archive. Bulk archive's prompt had already gone out in the earlier form, with scenarios and a suggested size; the evaluation thread is free to set those aside.
+
 **Why:** the evaluation project is a separate repository with its own thread of work. The prompt follows the shortening because the shortening shows what to test: for Update, the cases most worth a scenario were the part moved to a reference file and a line that was cut.
 
 **Alternative considered:** write the scenarios inside this change. Chosen at first, then revised by the maintainer.
