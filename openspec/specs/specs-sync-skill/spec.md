@@ -41,7 +41,7 @@ The agent SHALL reconcile main specs with delta specs using the delta operation 
 #### Scenario: MODIFIED requirements
 - **WHEN** delta contains `## MODIFIED Requirements` with a requirement
 - **AND** the requirement exists in main spec
-- **THEN** replace the requirement in main spec with the delta version
+- **THEN** apply the delta's changes and keep scenarios it does not mention
 
 #### Scenario: REMOVED requirements
 - **WHEN** delta contains `## REMOVED Requirements` with a requirement name
@@ -110,7 +110,7 @@ The skill SHALL provide clear feedback on what was applied.
 
 #### Scenario: No changes needed
 - **WHEN** main specs already match delta specs
-- **THEN** display "Specs already in sync - no changes needed"
+- **THEN** report that no main spec needed changing
 
 ### Requirement: Carry artifact rules into standalone spec sync
 
