@@ -207,6 +207,9 @@ describe('presets', { timeout: 30_000 }, () => {
       ['a blank preset', 'preset:\n'],
       ['a preset that is not a name', 'preset: [a]\n'],
       ['invalid YAML that names a preset', 'preset: a\ngoal: [\n'],
+      ['invalid flow-style YAML that names a preset', '{preset: strict-tdd, goal: [\n'],
+      ['invalid JSON-style YAML that names a preset', '{"preset": "strict-tdd", "goal": [\n'],
+      ['JSON-style metadata with a missing comma', '{"goal": "a" "preset": "strict-tdd"}\n'],
     ])('stops on %s', async (_, metadata) => {
       addChange('add-login', metadata);
       for (const command of [['status'], ['instructions', 'proposal'], ['instructions', 'archive']]) {
@@ -214,6 +217,10 @@ describe('presets', { timeout: 30_000 }, () => {
         expect(result.exitCode).toBe(1);
         expect(json(result).status[0].code).toBe('preset_unreadable');
       }
+      const archived = await run(['archive', 'add-login', '--yes', '--json']);
+      expect(archived.exitCode).toBe(1);
+      expect(json(archived).status[0].code).toBe('preset_unreadable');
+      expect(fs.existsSync(path.join(root, 'openspec', 'changes', 'add-login'))).toBe(true);
     });
 
     it('uses the schema of its own preset when several have the same name', async () => {

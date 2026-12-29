@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { parse } from 'yaml';
 
+import { addPresets } from '../../src/core/presets/add.js';
 import { FakeGitHost } from '../helpers/fake-git-host.js';
 import { createOpenSpecRoot } from '../helpers/openspec-fixtures.js';
 import { presetsYaml, writePreset } from '../helpers/presets.js';
@@ -299,6 +300,11 @@ describe('openspec preset add', { timeout: 30_000 }, () => {
       expect(await fails('strict-tdd', repo)).toContain(`Couldn't edit ${configPath()} automatically.`);
     });
 
+    it('when a link uses an anchor from another setting', async () => {
+      configure('context: &folder ../../presets\npresets:\n  - path: *folder\n    use: [strict-tdd]\n');
+      expect(await fails('lightweight-tdd', folder)).toContain("Couldn't edit");
+    });
+
     it('when the use list it edits has an alias', async () => {
       // The folder is named after its preset, so that the alias resolves to it.
       const named = path.join(root, 'openspec', 'strict-tdd');
@@ -370,5 +376,51 @@ describe('openspec preset add', { timeout: 30_000 }, () => {
     const result = await add('strict-tdd', folder);
     expect(result.exitCode, result.stderr).toBe(0);
     expect(links()).toEqual([broken, { path: folder, use: ['strict-tdd'] }]);
+  });
+
+  it('stops when config.yaml changes while it adds', async () => {
+    commit();
+    const ours = { path: folder, use: ['strict-tdd'] };
+    const theirs = { path: folder, use: ['lightweight-tdd'] };
+    configure(presetsYaml([ours, theirs]));
+    const swapped = presetsYaml([theirs, ours]);
+    const env = {
+      ...host.env,
+      XDG_DATA_HOME: path.join(tempDir, 'data'),
+      XDG_CONFIG_HOME: path.join(tempDir, 'config'),
+    };
+    for (const [key, value] of Object.entries(env)) {
+      vi.stubEnv(key, value);
+    }
+    try {
+      // Someone reorders the list while the new commit downloads.
+      await expect(
+        addPresets(root, ['strict-tdd'], repo, () => configure(swapped))
+      ).rejects.toMatchObject({
+        diagnostic: {
+          code: 'preset_config_changed',
+          message: `${configPath()} changed while OpenSpec was adding its presets.`,
+          fix: 'Run the command again.',
+        },
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(config()).toBe(swapped);
+  });
+
+  it('writes a relative path that resolves through a symlinked openspec directory', async () => {
+    const project = path.join(tempDir, 'linked');
+    const real = path.join(project, 'nested', 'openspec');
+    fs.mkdirSync(real, { recursive: true });
+    fs.writeFileSync(path.join(real, 'config.yaml'), 'schema: spec-driven\n');
+    writePreset(path.join(project, 'presets'), 'local', PRESET);
+    fs.symlinkSync(real, path.join(project, 'openspec'), process.platform === 'win32' ? 'junction' : 'dir');
+
+    const inProject = (args: string[]) => run(args, project);
+    const added = await inProject(['preset', 'add', 'local', 'presets']);
+    expect(added.exitCode, added.stderr).toBe(0);
+    const listed = await inProject(['list', '--json']);
+    expect(listed.exitCode, listed.stderr).toBe(0);
   });
 });

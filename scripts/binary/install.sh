@@ -89,14 +89,19 @@ main() {
   name="${OPENSPEC_INSTALL_NAME:-openspec}"
   tmp=$(mktemp -d "$dir/.openspec-install.XXXXXX") || fail "cannot write to $dir"
   trap 'rm -rf "$tmp"' EXIT
+  # A download counts only when it leaves a non-empty file. The exit status
+  # alone is not enough: curl 8.14.1 on macOS 27.3 exits 0 for a 404 when
+  # --retry is set.
   download() {
+    rm -f "$2"
     if command -v curl >/dev/null 2>&1; then
-      curl -fsSL --retry 3 -o "$2" "$1"
+      curl -fsSL --retry 3 -o "$2" "$1" || return 1
     elif command -v wget >/dev/null 2>&1; then
-      wget -q -O "$2" "$1"
+      wget -q -O "$2" "$1" || return 1
     else
       fail "curl or wget is required"
     fi
+    [ -s "$2" ]
   }
   fetch() {
     if command -v curl >/dev/null 2>&1; then
