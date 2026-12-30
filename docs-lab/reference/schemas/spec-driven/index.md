@@ -141,6 +141,13 @@ Defines what behavior changes, with one delta spec per capability the proposal l
 
 Each delta spec is the `spec.md` inside its capability folder. `openspec validate` and `openspec archive` reject delta sections written in any other file under `specs/`, such as `specs/user-auth.md`, because archive never merges them.
 
+### Scenario names in MODIFIED requirements
+
+A `MODIFIED` block must include every scenario name from the matching requirement in the current spec. If a name is missing, `openspec validate` reports “omits scenario(s)” and `openspec archive` blocks the merge. A rename in the delta alone looks like a missing scenario. `RENAMED Requirements` applies to requirement headings.
+
+- **Change the behavior.** Ask your agent to update the scenario’s steps under its current heading. If another scenario was omitted by accident, ask the agent to bring it over from the current spec.
+- **Rename the heading.** Ask your agent to rename it in the main spec under `openspec/specs/` and use the new heading in any active delta that modifies that requirement. If tests refer to the heading, update those references too. Review the main spec edit and ask your agent to validate the affected changes before archiving.
+
 ### Structure
 
 The template the agent receives as the output format ([templates/spec.md](https://github.com/Fission-AI/OpenSpec/blob/main/schemas/spec-driven/templates/spec.md)):
