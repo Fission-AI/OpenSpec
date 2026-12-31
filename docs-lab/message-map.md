@@ -31,7 +31,8 @@ maintain.
 | How should a user change direction mid-change, or bail out? | [Guides › Using › Change course](guides/change-course.md) | Skeleton |
 | How should a team run OpenSpec together? | [Guides › Adopting › Teams](guides/teams.md) | Skeleton |
 | How should a user work on several changes at once? | [Guides › Adopting › Teams](guides/teams.md) owns the touching-one-spec collision case; the general answer (solo included, not just teams) has no owner yet | Gap |
-| How should a user handle git across the loop: branching, commits, PRs? | Only archive-vs-PR ordering is owned, by [Guides › Adopting › Teams](guides/teams.md); README TODO proposes a guide | Gap |
+| Which Git checkout should a user open before proposing or resuming a repo-local change? | [Guides › Adopting › Teams](guides/teams.md#a-change-is-a-branch-and-a-pr), linked from [Start › Quickstart](start/quickstart.md) | Answered |
+| How should a user handle git across the loop: commits, PR review, and when to archive? | [Guides › Adopting › Teams](guides/teams.md) covers keeping the plan and code in one PR; review and archive timing are still headings | Skeleton |
 | What does a good change look like? | `guides/examples.md` is parked until real archived changes can fill it (README TODO); no published owner | Gap |
 | How should a user adopt OpenSpec on code that already exists? | [Guides › Adopting › Existing codebases](guides/existing-codebases.md) | Skeleton |
 | How should a user run OpenSpec in a monorepo? | Legacy `docs/existing-projects.md` owned it (one `openspec/` at the repo root, domains map to packages); likely home is [Guides › Adopting › Existing codebases](guides/existing-codebases.md), with [Multi-repo › Stores](multi-repo/stores.md) taking packages treated as separate repos | Gap |
