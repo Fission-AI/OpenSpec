@@ -1,6 +1,6 @@
 {
   "name": "@fission-ai/openspec",
-  "version": "2.4.2",
+  "version": "2.5.0",
   "description": "AI-native system for spec-driven development",
   "keywords": [
     "openspec",
@@ -82,7 +82,7 @@
     "diff": "^9.0.0",
     "ora": "^10.0.0",
     "picomatch": "^4.0.4",
-    "skills": "1.10.1",
+    "skills": "1.11.0",
     "tinyglobby": "^0.2.17",
     "yaml": "^2.8.3",
     "zod": "^4.4.3"
