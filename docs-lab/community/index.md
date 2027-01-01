@@ -39,6 +39,7 @@ Try a schema by following its repository's installation instructions. See [Schem
 | [spec-ctx](https://github.com/sonqh/spec-ctx) | CLI that assigns stable IDs to requirements and scenarios and gives agents the relevant specs for each task. |
 | [harness-sample](https://github.com/ccalabro/harness-sample) | Example Python project demonstrating how agents can collaborate while leaving spec approval to humans. |
 | [Six Pillars](https://github.com/akatzmann/six-pillars) | Drop-in repo template that keeps OpenSpec specs, Beads task graphs, and a project wiki on main while running changes test-first in isolated git worktrees. |
+| [fix-bug](https://github.com/ByAxe/ai-engineering-skills/tree/main/skills/fix-bug) | Helps you turn a bug report into an OpenSpec change and write tests for what should change and what should stay the same. |
 
 ## Add a schema or project
 
