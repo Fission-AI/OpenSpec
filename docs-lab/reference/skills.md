@@ -127,7 +127,7 @@ Merge a change proposal's spec updates into `specs/` without archiving it.
 |---|---|
 | **Arguments** | A change proposal name, optional. You can also name a subset of its delta specs, and only those sync. |
 | **Creates** | Edits or creates `openspec/specs/<capability-path>/spec.md` for each delta spec, merging added, modified, removed, and renamed requirements into the main spec. Never code. |
-| **Response** | A per-capability summary of requirements added, modified, removed, or renamed, after the updated specs validate. The change proposal stays active; archiving waits for `openspec-archive-change`. |
+| **Response** | If an added requirement contradicts one already in the main spec, asks which version to keep. Ends with a per-capability summary of requirements added, modified, removed, or renamed, after the updated specs validate. The change proposal stays active; archiving waits for `openspec-archive-change`. |
 
 ## openspec-archive-change
 
