@@ -54,12 +54,16 @@ It's installed with every [profile](../customize/profiles.md). If a request need
 Think the idea through with your agent before you ask for a plan. In your AI chat:
 
 ```text
-Help me explore how rate limiting should work in this app.
+Help me explore rate limiting. Trace how requests reach the API and where we
+could enforce a limit. Keep this read-only and summarize the options and open
+questions in chat.
 ```
 
-Explore is a thinking mode. The agent investigates your codebase, asks the questions that matter, sketches options, and challenges assumptions. It never writes code. It writes nothing else unless you ask it to capture what you decided, or say yes when it offers. The output is a sharper idea.
+Explore is a thinking mode. The agent reads the code, compares options, and asks about decisions it needs you to make. It never writes application code.
 
-Stay here as long as the problem needs. When the shape feels right, hand it off:
+**Stop after the investigation** if the chat summary is all you need. If the agent offers to capture the discussion as a change, it waits for your approval.
+
+When you want a plan, ask your agent to propose it.
 
 ```text
 Propose the change we just discussed.

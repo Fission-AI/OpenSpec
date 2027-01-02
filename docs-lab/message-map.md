@@ -23,6 +23,7 @@ maintain.
 | How does a user know which prompts go in the AI chat and which commands in the terminal? | [Start › Quickstart](start/quickstart.md) inline with each step, then [Help › FAQ](help/faq.md) | Answered |
 | How do we explain what specs and changes are? | [Guides › Understanding › Concepts](guides/concepts.md) | Skeleton |
 | How should a user think through an idea before proposing? | [Guides › Using › Explore an idea](guides/explore.md) | Skeleton |
+| Can I investigate a change with my agent and stop before creating planning files? | [Start › Quickstart](start/quickstart.md#step-1-explore) | Answered |
 | How should a user review a plan? | [Guides › Using › Review the plan](guides/review-the-plan.md) | Skeleton |
 | How does a user check the implementation matches the plan before archiving? | [Guides › Using › Review the plan](guides/review-the-plan.md), the verify pass | Skeleton |
 | How should a user run a plan across sessions and context limits? | [Guides › Using › Apply a change](guides/apply.md) | Skeleton |
