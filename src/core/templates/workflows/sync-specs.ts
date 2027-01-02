@@ -150,7 +150,7 @@ ${SYNC_PROJECT_CHECK}
 
       **ADDED Requirements:**
       - If requirement doesn't exist in main spec → add it
-      - If requirement already exists → update it to match (treat as implicit MODIFIED)
+      - If it already exists (ignoring case and spacing) → keep anything only main spec has; if the two contradict, ask the user which version to keep, never overwrite silently
 
       **MODIFIED Requirements:**
       - Apply the changes - this can be:
@@ -346,7 +346,7 @@ ${PROJECT_ROOT_GUARD}
 
       **ADDED Requirements:**
       - If requirement doesn't exist in main spec → add it
-      - If requirement already exists → update it to match (treat as implicit MODIFIED)
+      - If it already exists (ignoring case and spacing) → keep anything only main spec has; if the two contradict, ask the user which version to keep, never overwrite silently
 
       **MODIFIED Requirements:**
       - Find the requirement in main spec
