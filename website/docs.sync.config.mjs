@@ -42,32 +42,31 @@ export const sections = [
       { source: 'start/quickstart.md', slug: 'quickstart' },
     ],
   },
-  // Guides are held back until the pages are drafted. Re-publish one by moving
-  // its entry out of this comment, keeping its folder wrapper so the slug stays
-  // `<folder>/<name>`. Links to a held-back guide fall back to its source on
-  // GitHub (see rewriteLinks in scripts/sync-docs.mjs). The Guides navbar tab
-  // returns on its own once this section exists again (lib/source.ts).
-  /*
+  // Publish each guide when its draft is ready. Keep the folder wrapper for
+  // `<folder>/<name>` slugs. Links to held-back guides go to GitHub.
   {
     label: 'Guides',
     pages: [
+      /*
       {
         folder: 'understanding',
         label: 'Understanding OpenSpec',
         defaultOpen: true,
         pages: [{ source: 'guides/concepts.md', slug: 'understanding/concepts' }],
       },
+      */
       {
         folder: 'using',
         label: 'Using OpenSpec',
         defaultOpen: true,
         pages: [
-          { source: 'guides/explore.md', slug: 'using/explore' },
-          { source: 'guides/review-the-plan.md', slug: 'using/review-the-plan' },
-          { source: 'guides/apply.md', slug: 'using/apply' },
+          // { source: 'guides/explore.md', slug: 'using/explore' },
+          // { source: 'guides/review-the-plan.md', slug: 'using/review-the-plan' },
+          // { source: 'guides/apply.md', slug: 'using/apply' },
           { source: 'guides/change-course.md', slug: 'using/change-course' },
         ],
       },
+      /*
       {
         folder: 'adopting',
         label: 'Adopting OpenSpec',
@@ -77,9 +76,9 @@ export const sections = [
           { source: 'guides/teams.md', slug: 'adopting/teams' },
         ],
       },
+      */
     ],
   },
-  */
   {
     label: 'Customize',
     pages: [
