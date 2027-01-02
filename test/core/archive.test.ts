@@ -5873,7 +5873,9 @@ The system SHALL do the thing differently.
 
     it('refuses a marker sitting in unparseable YAML', async () => {
       // Fail-closed branch: metadata the rest of the CLI cannot read must never
-      // authorise a deletion, and the abort has to say why.
+      // authorise a deletion, and the abort has to say why. Validation reports
+      // the unparseable metadata itself, so the abort comes from the
+      // validation gate, before the retirement logic runs.
       const changeName = 'retire-broken-yaml';
       const changeDir = await createChange(changeName, 'legacy-layer', REMOVE_ALL, {
         declareRetirement: false,
@@ -5890,9 +5892,80 @@ The system SHALL do the thing differently.
 
       expect(process.exitCode).toBe(1);
       expect(console.log).toHaveBeenCalledWith(
-        expect.stringContaining('the file is not valid YAML')
+        expect.stringContaining('Could not parse .openspec.yaml')
       );
       await expect(fs.access(path.join(mainSpecDir, 'spec.md'))).resolves.not.toThrow();
+    });
+
+    it('reports unparseable metadata before resolving its preset', async () => {
+      const changeName = 'retire-broken-yaml-preset';
+      const changeDir = await createChange(changeName, 'legacy-layer', REMOVE_ALL, {
+        declareRetirement: false,
+      });
+      await fs.writeFile(
+        path.join(changeDir, '.openspec.yaml'),
+        'schema: spec-driven\npreset: team\ncreated: [2026-12-03\n'
+      );
+      const mainSpecDir = path.join(tempDir, 'openspec', 'specs', 'legacy-layer');
+      await fs.mkdir(mainSpecDir, { recursive: true });
+      await fs.writeFile(path.join(mainSpecDir, 'spec.md'), mainSpec('legacy-layer'));
+
+      await archiveCommand.execute(changeName, { yes: true });
+
+      expect(process.exitCode).toBe(1);
+      expect(console.log).toHaveBeenCalledWith(
+        expect.stringContaining('Could not parse .openspec.yaml')
+      );
+      await expect(fs.access(path.join(mainSpecDir, 'spec.md'))).resolves.not.toThrow();
+      await expect(fs.access(changeDir)).resolves.not.toThrow();
+    });
+
+    it('stops on unparseable metadata that names a preset when validation is skipped', async () => {
+      // Under --no-validate nothing else reports the broken file, so the preset
+      // check has to stop the archive before it writes anything.
+      const changeName = 'broken-yaml-preset-no-validate';
+      const changeDir = await createChange(changeName, 'legacy-layer', REMOVE_ALL, {
+        declareRetirement: false,
+      });
+      await fs.writeFile(
+        path.join(changeDir, '.openspec.yaml'),
+        'schema: spec-driven\npreset: team\ncreated: [2026-12-03\n'
+      );
+      const mainSpecFile = path.join(tempDir, 'openspec', 'specs', 'legacy-layer', 'spec.md');
+      await fs.mkdir(path.dirname(mainSpecFile), { recursive: true });
+      await fs.writeFile(mainSpecFile, mainSpec('legacy-layer'));
+
+      await expect(
+        archiveCommand.execute(changeName, { yes: true, noValidate: true })
+      ).rejects.toThrow(/Can't tell which preset/);
+
+      await expect(fs.readFile(mainSpecFile, 'utf-8')).resolves.toBe(mainSpec('legacy-layer'));
+      await expect(fs.access(changeDir)).resolves.not.toThrow();
+    });
+
+    it('does not retire a capability when the marker sits in unparseable YAML and validation is skipped', async () => {
+      // Under --no-validate the retirement logic is the only gate left, and a
+      // marker it cannot honor must still leave the main spec in place.
+      const changeName = 'retire-broken-yaml-no-validate';
+      const changeDir = await createChange(changeName, 'legacy-layer', REMOVE_ALL, {
+        declareRetirement: false,
+      });
+      await fs.writeFile(
+        path.join(changeDir, '.openspec.yaml'),
+        'schema: spec-driven\nretire_capabilities: true\n  bad: [oops\n'
+      );
+      const mainSpecDir = path.join(tempDir, 'openspec', 'specs', 'legacy-layer');
+      await fs.mkdir(mainSpecDir, { recursive: true });
+      await fs.writeFile(path.join(mainSpecDir, 'spec.md'), mainSpec('legacy-layer'));
+
+      await archiveCommand.execute(changeName, { yes: true, noValidate: true });
+
+      expect(process.exitCode ?? 0).toBe(0);
+      await expect(fs.access(path.join(mainSpecDir, 'spec.md'))).resolves.not.toThrow();
+      await expect(fs.access(changeDir)).rejects.toThrow();
+      await expect(
+        fs.readdir(path.join(tempDir, 'openspec', 'changes', 'archive'))
+      ).resolves.toContain(`${formatLocalDate()}-${changeName}`);
     });
 
     it('reports an unlink failure instead of archiving over a spec it could not delete', async () => {

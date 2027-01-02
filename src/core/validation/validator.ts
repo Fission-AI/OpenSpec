@@ -37,8 +37,10 @@ import { FileSystemUtils } from '../../utils/file-system.js';
 import { assertDiscoveredSpecFile } from '../../utils/spec-path-containment.js';
 import { discoverSpecFiles, findUnreadDeltaFiles, hasAnyFileUnder } from '../../utils/spec-discovery.js';
 import {
+  CHANGE_METADATA_UNPARSEABLE,
   METADATA_FILENAME,
   formatUnknownChangeMetadataKeysMessage,
+  readChangeMetadataParseError,
   readSkipSpecsMarker,
   readUnknownChangeMetadataKeys,
   resolveChangeSchema,
@@ -527,6 +529,18 @@ export class Validator {
     const marker = readSkipSpecsMarker(changeDir);
     if (marker.invalidReason) {
       issues.push({ level: 'ERROR', path: METADATA_FILENAME, message: this.formatInvalidMarkerMessage(marker.invalidReason) });
+    } else {
+      // The marker reader fails closed only on metadata that names it, so an
+      // unparseable file otherwise passes validate while status and
+      // instructions reject the change outright.
+      const metadataParseError = readChangeMetadataParseError(changeDir);
+      if (metadataParseError) {
+        issues.push({
+          level: 'ERROR',
+          path: METADATA_FILENAME,
+          message: `${CHANGE_METADATA_UNPARSEABLE} (${metadataParseError}). Fix the YAML in ${METADATA_FILENAME}.`,
+        });
+      }
     }
 
     const unknownMetadataKeys = readUnknownChangeMetadataKeys(changeDir);

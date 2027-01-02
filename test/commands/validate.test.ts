@@ -111,6 +111,70 @@ describe('top-level validate command', () => {
     expect(result.stderr).not.toContain('delete the files under specs/');
   });
 
+  it('fails when a change has an unparseable .openspec.yaml', async () => {
+    const chDir = path.join(changesDir, 'broken-metadata');
+    const deltaDir = path.join(chDir, 'specs', 'alpha');
+    await fs.mkdir(deltaDir, { recursive: true });
+    await fs.writeFile(
+      path.join(deltaDir, 'spec.md'),
+      [
+        '## ADDED Requirements',
+        '### Requirement: Validator SHALL support alpha change deltas',
+        'The validator SHALL accept deltas provided by the test harness.',
+        '',
+        '#### Scenario: Apply alpha delta',
+        '- **GIVEN** the test change delta',
+        '- **WHEN** openspec validate runs',
+        '- **THEN** the validator reports the change as valid',
+      ].join('\n'),
+      'utf-8'
+    );
+    await fs.writeFile(
+      path.join(chDir, '.openspec.yaml'),
+      'schema: spec-driven\ncreated: [2026-12-03\n',
+      'utf-8'
+    );
+
+    const direct = await runCLI(['validate', 'broken-metadata', '--type', 'change', '--strict'], { cwd: testDir });
+    expect(direct.exitCode).toBe(1);
+    expect(direct.stderr).toContain('Could not parse .openspec.yaml');
+    expect(direct.stderr).toContain('Fix the YAML in .openspec.yaml.');
+    expect(direct.stderr).not.toContain('or remove the file');
+    // The deltas here are fine, so the footer must not send the author to
+    // author deltas or scenarios.
+    expect(direct.stderr).toContain('Do not delete .openspec.yaml to clear this');
+    expect(direct.stderr).toContain('lose the schema and markers it declares');
+    expect(direct.stderr).not.toContain('Ensure change has deltas in specs/');
+
+    const bulk = await runCLI(['validate', '--all', '--strict'], { cwd: testDir });
+    expect(bulk.exitCode).toBe(1);
+    expect(bulk.stderr).toContain('Could not parse .openspec.yaml');
+  });
+
+  it.each([
+    {
+      kind: 'preset field',
+      metadata: 'schema: spec-driven\npreset: team\ncreated: [2026-12-03\n',
+    },
+    {
+      kind: 'comment mentioning preset',
+      metadata: 'schema: spec-driven\n# maybe add preset: later\ncreated: [2026-12-03\n',
+    },
+  ])('reports malformed YAML before resolving a $kind', async ({ metadata }) => {
+    await fs.writeFile(path.join(changesDir, 'c1', '.openspec.yaml'), metadata, 'utf-8');
+
+    const direct = await runCLI(['validate', 'c1', '--type', 'change', '--strict'], { cwd: testDir });
+    expect(direct.exitCode).toBe(1);
+    expect(direct.stderr).toContain('Could not parse .openspec.yaml');
+    expect(direct.stderr).toContain('Do not delete .openspec.yaml to clear this');
+    expect(direct.stderr).not.toContain("Can't tell which preset");
+
+    const bulk = await runCLI(['validate', '--all', '--strict'], { cwd: testDir });
+    expect(bulk.exitCode).toBe(1);
+    expect(bulk.stderr).toContain('[ERROR] .openspec.yaml: Could not parse .openspec.yaml');
+    expect(bulk.stderr).not.toContain("Can't tell which preset");
+  });
+
   it('validates all with --all and outputs JSON summary', async () => {
     const result = await runCLI(['validate', '--all', '--json'], { cwd: testDir });
     expect(result.exitCode).toBe(0);
