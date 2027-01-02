@@ -1,5 +1,18 @@
 # @fission-ai/openspec
 
+## 2.6.0
+
+### Minor Changes
+
+- [#2521](https://github.com/Fission-AI/OpenSpec/pull/2521) [`1f4dd53`](https://github.com/Fission-AI/OpenSpec/commit/1f4dd533194d9ca2aa549c2829cae87abf388612) Thanks [@ChrisPaliqaw](https://github.com/ChrisPaliqaw)! - Breaking change: `openspec archive --yes` (or `-y`) no longer bypasses the incomplete-task gate, including with `--json`. An archive with unchecked tracked tasks now stops with `archive_tasks_incomplete` before updating main specs or moving the change. Complete the tasks first, or explicitly pass the new `--allow-incomplete-tasks` flag for an intentional partial archive. The override produces a warning in text mode and in `archive.warnings` on JSON success. Spec-update and skip-validation confirmations still require `--yes` or an interactive answer. Interactive task-completion prompts continue to default to No.
+
+### Patch Changes
+
+- [#2518](https://github.com/Fission-AI/OpenSpec/pull/2518) [`e54bab9`](https://github.com/Fission-AI/OpenSpec/commit/e54bab981d85984886d3b3b71bfb99d03bf9a301) Thanks [@ChrisPaliqaw](https://github.com/ChrisPaliqaw)! - The Sync skill no longer silently overwrites a requirement that a change ADDs when the main spec already has it. It keeps anything only the main spec has, and asks which version to keep when the two contradict. Before, syncing an earlier change again could revert a later change's edit.
+
+- [#2526](https://github.com/Fission-AI/OpenSpec/pull/2526) [`b2285c8`](https://github.com/Fission-AI/OpenSpec/commit/b2285c82de615127b0047c4d0d01252a8cc7a0f6) Thanks [@ChrisPaliqaw](https://github.com/ChrisPaliqaw)! - - `openspec validate` now fails a change whose `.openspec.yaml` cannot be parsed (a YAML syntax error or a duplicate key) instead of passing it, so `validate --strict` in CI catches metadata that `status` and `instructions` already reject. `openspec archive` refuses such a change with delta specs at its validation gate, before it touches any file, for the same reason.
+  - `openspec change validate --json` now exits 1 when the change is invalid. Before, it printed `"valid": false` but exited 0.
+
 ## 2.5.0
 
 ### Minor Changes
