@@ -341,3 +341,21 @@ export async function gitDirectoryHasTrackedFiles(
   const stdout = await gitProbe(storeRoot, ['ls-files', '--', relativeDir]);
   return stdout === null ? null : stdout.trim().length > 0;
 }
+
+/**
+ * True when `relativePath` appears in the repository's Git commit history
+ * (even if deleted in the working tree or a later commit). Read-only.
+ */
+export async function gitFileEverCommitted(
+  storeRoot: string,
+  relativePath: string
+): Promise<boolean | null> {
+  const stdout = await gitProbe(storeRoot, [
+    'log',
+    '-1',
+    '--format=%H',
+    '--',
+    relativePath,
+  ]);
+  return stdout === null ? null : stdout.trim().length > 0;
+}

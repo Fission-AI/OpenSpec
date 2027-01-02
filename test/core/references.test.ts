@@ -197,6 +197,18 @@ describe('reference index assembly', () => {
     );
   });
 
+  it('indexes specs from an alias-only registered root without store.yaml', async () => {
+    const aliasRoot = await registerStore('alias-upstream', { metadataId: null });
+    writeSpec(aliasRoot, 'billing', '## Purpose\nHandles billing invoices.\n');
+
+    const entries = await assemble(['alias-upstream']);
+    expect(entries).toHaveLength(1);
+    expect(entries[0].status).toEqual([]);
+    expect(entries[0].specs).toEqual([
+      { id: 'billing', summary: 'Handles billing invoices.' },
+    ]);
+  });
+
   it('degrades unhealthy and mismatched stores to reference_root_unhealthy', async () => {
     await registerStore('hollow-context', { healthyRoot: false });
     await registerStore('mismatched-context', { metadataId: 'someone-else' });

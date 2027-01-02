@@ -231,7 +231,7 @@ describe('store canonical remote (3.3)', { timeout: REAL_GIT_TEST_TIMEOUT_MS }, 
       expect(await registryRemote('local-only-context')).toBeUndefined();
     });
 
-    it('keeps conversion-created metadata remote-free', async () => {
+    it('records the observed origin in the registry without creating store.yaml', async () => {
       const storeRoot = path.join(tempDir, 'convert-context');
       createHealthyOpenSpecRoot(storeRoot);
       git(storeRoot, 'init');
@@ -239,14 +239,12 @@ describe('store canonical remote (3.3)', { timeout: REAL_GIT_TEST_TIMEOUT_MS }, 
       git(storeRoot, 'add', '-A');
       git(storeRoot, 'commit', '-m', 'init');
 
-      const result = await runCLI(['store', 'register', storeRoot, '--yes', '--json'], {
+      const result = await runCLI(['store', 'register', storeRoot, '--json'], {
         cwd: tempDir,
         env,
       });
       expect(result.exitCode).toBe(0);
-      expect(
-        fs.readFileSync(path.join(storeRoot, '.openspec-store', 'store.yaml'), 'utf-8')
-      ).toBe('version: 1\nid: convert-context\n');
+      expect(fs.existsSync(path.join(storeRoot, '.openspec-store', 'store.yaml'))).toBe(false);
       expect(await registryRemote('convert-context')).toBe(TEST_NET_URL);
     });
 
