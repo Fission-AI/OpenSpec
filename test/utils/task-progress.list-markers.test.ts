@@ -145,7 +145,7 @@ describe('ordered and plus tasks through the CLI', () => {
     ['ordered', '1. [ ] 1.2 Not done\n2. [ ] 1.3 Not done\n'],
     ['plus', '+ [ ] 1.2 Not done\n+ [ ] 1.3 Not done\n'],
   ])(
-    'counts unchecked %s tasks in list, and archive warns about them',
+    'counts unchecked %s tasks in list, and archive blocks unless overridden',
     async (_label, unchecked) => {
       const project = await projectWithTasks(`## 1. Work\n- [x] 1.1 Done\n${unchecked}`);
 
@@ -159,9 +159,15 @@ describe('ordered and plus tasks through the CLI', () => {
       });
 
       const archived = await project.cli(['archive', 'add-thing', '--yes']);
+      expect(archived.exitCode).toBe(1);
       const output = archived.stdout + archived.stderr;
       expect(output).toMatch(/2 incomplete task\(s\) found/);
       expect(output).not.toMatch(/Task status: ✓ Complete/);
+      expect(output).toContain('--allow-incomplete-tasks');
+
+      const overridden = await project.cli(['archive', 'add-thing', '--yes', '--allow-incomplete-tasks']);
+      expect(overridden.exitCode).toBe(0);
+      expect(overridden.stdout).toContain('Warning: 2 incomplete task(s) found. Continuing due to --allow-incomplete-tasks flag.');
     },
     120_000
   );

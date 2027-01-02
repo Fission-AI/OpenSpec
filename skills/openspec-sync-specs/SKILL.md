@@ -90,7 +90,7 @@ This is an **agent-driven** operation - you will read delta specs and directly e
 
       **ADDED Requirements:**
       - If requirement doesn't exist in main spec → add it
-      - If requirement already exists → update it to match (treat as implicit MODIFIED)
+      - If it already exists (ignoring case and spacing) → keep anything only main spec has; if the two contradict, ask the user which version to keep, never overwrite silently
 
       **MODIFIED Requirements:**
       - Apply the changes - this can be:

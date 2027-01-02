@@ -630,6 +630,7 @@ program
     "\nWhen working with an AI agent, use the archive skill. The CLI's deterministic spec merge is in maintenance mode. Existing CLI workflows remain supported.\nSee https://github.com/Fission-AI/OpenSpec/issues/2033."
   )
   .option('-y, --yes', 'Skip confirmation prompts')
+  .option('--allow-incomplete-tasks', 'Allow archiving a change with incomplete tasks')
   .option('--skip-specs', 'Skip spec update operations (useful for infrastructure, tooling, or doc-only changes)')
   .option('--no-validate', 'Skip validation (not recommended, requires confirmation)')
   .option('--json', 'Output as JSON (non-interactive)')

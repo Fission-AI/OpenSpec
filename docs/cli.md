@@ -684,9 +684,11 @@ openspec archive [change-name] [options]
 
 | Option | Description |
 |--------|-------------|
-| `-y, --yes` | Skip confirmation prompts. Required when nothing can answer them — an AI agent, a CI job, or any run with stdin closed |
+| `-y, --yes` | Skip confirmation prompts for spec updates and skipped validation. Incomplete tasks still block the archive |
+| `--allow-incomplete-tasks` | Explicitly allow archiving with unchecked tracked tasks. Other confirmations still apply |
 | `--skip-specs` | Skip spec updates for one archive run. A change that permanently has no spec deltas should declare `skip_specs: true` in its `.openspec.yaml` instead — it archives with no flag |
 | `--no-validate` | Skip validation (requires confirmation). Also disables capability retirement — with no validator verdict, nothing is retired |
+| `--json` | Output a structured result without prompting. Non-blocking warnings appear in `archive.warnings` on success |
 
 **Examples:**
 
@@ -697,8 +699,11 @@ openspec archive
 # Archive specific change
 openspec archive add-dark-mode
 
-# Archive without prompts (agents, CI, scripts)
+# Archive a completed change without prompts (agents, CI, scripts)
 openspec archive add-dark-mode --yes
+
+# Intentionally archive a partial change
+openspec archive partial-feature --yes --allow-incomplete-tasks
 
 # Archive a tooling change that doesn't affect specs
 openspec archive update-ci-config --skip-specs
@@ -743,17 +748,20 @@ tells you to add it.
 **What it does:**
 
 1. Validates the change (unless `--no-validate`)
-2. Prompts for confirmation (unless `--yes`)
+2. Checks tracked task completion. If tasks remain, interactive runs without either flag prompt with default No. Runs with `--yes` or `--json` refuse unless `--allow-incomplete-tasks` is passed. The explicit override prints a warning (or records it in `archive.warnings` with `--json`). Spec updates and skipped validation still require confirmation or `--yes`
 3. Claims the archive destination before changing any main spec
 4. Validates and merges the active delta specs into `openspec/specs/` — a capability whose last requirement the change removes is retired, and its spec file deleted, but only when the change's `.openspec.yaml` declares `retire_capabilities: true` next to its `schema:`
 5. Moves the change folder to `openspec/changes/archive/YYYY-MM-DD-<name>/`
 6. If a spec mutation or final move fails before a complete archive is secured, restores the specs and leaves or returns the change at its active path
 7. If a verified fallback copy completes but staged-source cleanup fails, retains the complete archive and committed spec state for recovery
 
-**Without a terminal:** an AI agent, a CI job, or any run with stdin closed cannot
-answer step 2, so archive stops before touching anything, exits 1, and names the
-command to rerun — `openspec archive <name> --yes`, carrying whatever other flags
-you passed. Pass `--yes` (and the change name) up front to skip the round trip.
+**Without a terminal:** pass the change name and `--yes` to skip spec-update and
+skip-validation confirmations. When a confirmation cannot be answered, archive
+exits 1 and provides a rerun command carrying the flags you already passed.
+Unchecked tracked tasks cause a separate refusal (`archive_tasks_incomplete`)
+before any spec updates or directory moves, even with `--yes`. Complete the
+tasks first. For intentional partial archives, explicitly pass
+`--allow-incomplete-tasks`.
 
 ---
 

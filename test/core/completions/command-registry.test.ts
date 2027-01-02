@@ -221,6 +221,13 @@ describe('command completion registry', () => {
     expect(newChange?.flags.map((flag) => flag.name)).not.toContain('store-path');
   });
 
+  it('advertises the explicit archive incomplete-task override', () => {
+    expect(command('archive')?.flags).toContainEqual({
+      name: 'allow-incomplete-tasks',
+      description: 'Allow archiving a change with incomplete tasks',
+    });
+  });
+
   it('advertises --store on the supported root-selection commands', () => {
     for (const name of [
       'list',
