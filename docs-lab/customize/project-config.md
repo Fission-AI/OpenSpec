@@ -2,61 +2,26 @@
 
 > Make the workflows plan changes the way you want with a few lines in config.yaml.
 
-`openspec/config.yaml` tells the workflows how you want changes planned.
+## Save a rule for future changes
 
-For example, the following configuration updates the creation rules for the [tasks.md](../reference/schemas/spec-driven/index.md) artifact:
+Ask your coding agent to save a rule in `openspec/config.yaml`.
 
-```yaml
-rules:
-  tasks:
-    - End every task with a commit
-```
+> /openspec Save a project rule for future changes. When a change affects the UI, include a Playwright test in the task list.
 
-When the agent runs, it pulls from these rules and ensures every task ends with a commit step.
+Review the config diff before committing it. The agent should add the instruction under [`rules.tasks`](#rules) and preserve your other settings.
 
-Keep rules short. Everything here lands in the agent's context, and verbose rules can make the output worse.
+If the agent is working in a [store](../multi-repo/stores.md), the rule applies to changes in that store. The agent asks before editing shared guidance unless your request already covers the whole store.
 
-## How it works
+### Check that the rule took effect
 
-config.yaml holds instructions the agent receives when it creates artifacts or works through the workflow.
+The next time you ask the agent to propose a UI change, look for the test in `tasks.md`. Saving a rule leaves existing task lists as they are.
 
-Here's what happens on every run:
+If the test is missing, ask the agent to check the instructions OpenSpec returned for `tasks` in that change.
 
-1. You run a workflow (e.g. `/openspec-propose`).
-2. The agent calls the [`openspec instructions`](../reference/cli.md) command.
-3. The command reads your context and rules from config.yaml.
-4. OpenSpec's built-in instructions and your customizations are combined into a single prompt for the agent.
-5. The agent follows that prompt to write the artifact.
+- **The rule is there.** Ask the agent to revise the task list.
+- **The rule is missing.** Ask the agent to check which config file and artifact ID the change is using.
 
-For example, with a `context` field and the rule from the top of this page, here's what [`openspec instructions`](../reference/cli.md) returns for tasks.md (trimmed and annotated):
-
-```xml
-<artifact id="tasks" change="add-dark-mode" schema="spec-driven">
-
-  <!-- From your config.yaml: context -->
-  <project_context>
-    Designs and tasks must cover Windows, macOS, and Linux
-    Write all artifacts in Spanish
-  </project_context>
-
-  <!-- From your config.yaml: rules for tasks -->
-  <rules>
-    - End every task with a commit
-  </rules>
-
-  <!-- From OpenSpec: the built-in guidance -->
-  <instruction>
-    ...how to write a good tasks.md...
-  </instruction>
-
-  <template>
-    ...the tasks.md structure to fill in...
-  </template>
-
-</artifact>
-```
-
-Your config arrives first, then OpenSpec's built-in instruction and template. Rules add to the built-ins and never replace them. Edits to config.yaml reach the agent on the next run.
+For a rule that applies to one change, include it in your request for that change.
 
 ## The fields
 
@@ -64,18 +29,14 @@ Four fields shape what the agent receives. Each field's exact contract (types, l
 
 | Field | What it does | Injected into |
 |---|---|---|
-| `context` | Instructions the agent always receives | Everything: every artifact, `apply`, `archive` |
+| `context` | Shared constraints | Every artifact, `create`, `apply`, and `archive` |
 | `rules` | Extra instructions for one artifact | Only that artifact's creation |
 | `operations` | Guidance for how a workflow step is carried out | Only `apply` and `archive` |
 | `lifecycle` | Add reusable, discrete actions at specific checkpoints. See [Lifecycle actions](lifecycle-actions.md). | Initial instructions for `create`, `apply`, and `archive` when actions match their hooks; custom hooks your own workflow retrieves |
 
-config.yaml's other fields (`schema`, `store`, `references`) select which schema and which OpenSpec root a project uses. The contract page covers them.
-
-The last column is exact, so a field reaches only the steps listed there. In particular, `verify` never receives `rules`. It checks the implementation against the artifacts as written.
-
 ### context
 
-`context` is background the agent receives when it creates an artifact, applies tasks, or archives a change.
+`context` is background the agent receives when it creates a change, drafts an artifact, applies tasks, or archives.
 
 ```yaml
 context: |
@@ -96,10 +57,10 @@ rules:
   proposal:
     - Keep proposals under 500 words
   tasks:
-    - Every UI task includes a Playwright test
+    - For UI changes, include a Playwright test in the task list
 ```
 
-Proposals now stay short and tasks.md always plans browser tests. Every other artifact is untouched.
+Keep each rule short and specific to its artifact.
 
 ### operations
 
@@ -114,8 +75,6 @@ operations:
     guidance:
       - Summarize what shipped before archiving
 ```
-
-During apply, the agent lints as it completes tasks. During archive, it closes with a summary.
 
 ## When config.yaml isn't enough
 

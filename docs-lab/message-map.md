@@ -39,7 +39,7 @@ maintain.
 | How does a user pick the right customization level, and when should they escalate from config to schemas? | [Customize › Overview](customize/overview.md), the "Not sure which to use?" section | Answered |
 | How should a user choose which workflows are installed? | [Customize › Profiles](customize/profiles.md) | Answered |
 | What happened to the `delivery` setting? | [Customize › Profiles](customize/profiles.md), Delivery section; [Help › Upgrade to 2.0](help/upgrade-to-2.md) | Answered |
-| How does a user make the workflows plan changes their way: context, rules, and guidance? | [Customize › Project configuration](customize/project-config.md) | Answered |
+| How does a user ask their agent to save a project rule for future changes and check that it was applied? | [Customize › Project configuration](customize/project-config.md) | Answered |
 | How does a user get artifacts written in a language other than English? | [Customize › Project configuration](customize/project-config.md), the context section's "Another language" note | Answered |
 | How does a user add reusable actions at specific workflow checkpoints, and when should they use lifecycle actions instead of tasks or other config fields? | [Customize › Lifecycle actions](customize/lifecycle-actions.md) | Answered |
 | How should a user change what OpenSpec produces? | [Customize › Schemas](customize/schemas.md), with the fork walkthrough in "Creating your own custom schema" | Answered |
