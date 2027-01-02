@@ -118,21 +118,21 @@ The AI didn't have enough context. A few levers help:
 
 ### Archive won't finish, or warns about incomplete tasks
 
-Archive won't *block* on incomplete tasks, but it warns you, because archiving usually means the work is done. If tasks remain on purpose (you're filing a partial change), proceed. Otherwise finish the tasks first. Archive will also offer to sync your delta specs into the main specs if you haven't synced yet; say yes unless you have a reason not to.
+Archive checks for unfinished tracked tasks. In an interactive run without either flag, archive warns and asks whether to continue, defaulting to No. With `--yes` or `--json`, incomplete tasks cause an `archive_tasks_incomplete` refusal before any specs are updated or the change is moved. Complete the tasks first. If you're intentionally filing a partial change, pass `--allow-incomplete-tasks` explicitly. The override produces a warning in text output or in `archive.warnings` under `--json`. Spec-update and skip-validation confirmations still apply.
 
 ### "User force closed the prompt with 0 null"
 
 Something ran `openspec archive` where nothing can answer a question — an AI agent calling it from a tool, a CI job, or any shell with stdin closed. Archive asks up to three confirmations, and an unanswerable one used to fail with that raw message.
 
-Pass `--yes` to answer them up front:
+For a completed change, pass `--yes` to confirm spec updates and skipped validation up front:
 
 ```bash
 openspec archive <change-name> --yes
 ```
 
-Keep any flags you were already passing — `--skip-specs` and `--no-validate` change what archive does, so a bare `--yes` rerun is not the same command. Current versions name the flag for you and print a `Fix:` line you can paste. If you meant to pick from a list, pass the change name explicitly: the picker needs an answer too.
+Confirmation refusals include a rerun command with the flags you already passed, including `--skip-specs`, `--no-validate`, and any explicit `--allow-incomplete-tasks`. If you meant to pick from a list, pass the change name explicitly. If archive refuses because tasks remain unchecked, complete them first. Intentional partial archives require `--allow-incomplete-tasks` when stdin cannot supply an answer, even with `--yes`.
 
-If you instead ran archive with its output redirected to a file or captured by a tool and *did* pipe an answer (`printf 'y\n' | openspec archive …`), older versions wrote terminal escape codes into that capture while drawing the prompt — in some environments enough to bloat the file badly. Current versions read the confirmation prompts as plain text whenever stdout is not a terminal, and a no-argument `openspec archive` (which would otherwise draw an interactive change picker) asks you to pass a change name up front instead of rendering a menu into the capture. Either way, redirected and agent runs stay clean; passing `--yes` (with a change name) skips the prompts entirely.
+If you instead ran archive with its output redirected to a file or captured by a tool and *did* pipe an answer (`printf 'y\n' | openspec archive …`), older versions wrote terminal escape codes into that capture while drawing the prompt — in some environments enough to bloat the file badly. Current versions read the confirmation prompts as plain text whenever stdout is not a terminal, and a no-argument `openspec archive` (which would otherwise draw an interactive change picker) asks you to pass a change name up front instead of rendering a menu into the capture. Either way, redirected and agent runs stay clean; passing `--yes` (with a change name) skips the spec-update and skip-validation prompts. The incomplete-task gate still applies.
 
 ## Configuration
 

@@ -910,22 +910,21 @@ The system SHALL archive.
       expect(archives[0]).toMatch(new RegExp(`^\\d{4}-\\d{2}-\\d{2}-${changeName}$`));
     });
 
-    it('should warn about incomplete tasks', async () => {
+    it.each([false, true])('warns and archives incomplete tasks with explicit override (yes=%s)', async (yes) => {
       const changeName = 'incomplete-feature';
       const changeDir = path.join(tempDir, 'openspec', 'changes', changeName);
       await fs.mkdir(changeDir, { recursive: true });
-      
-      // Create tasks.md with incomplete tasks
-      const tasksContent = '- [x] Task 1\n- [ ] Task 2\n- [ ] Task 3';
-      await fs.writeFile(path.join(changeDir, 'tasks.md'), tasksContent);
-      
-      // Execute archive with --yes flag
-      await archiveCommand.execute(changeName, { yes: true });
-      
-      // Verify warning was logged
+      await fs.writeFile(path.join(changeDir, 'tasks.md'), '- [x] Task 1\n- [ ] Task 2\n- [ ] Task 3');
+
+      const { confirmPrompt } = await import('../../src/utils/interactive.js');
+      await archiveCommand.execute(changeName, { yes, allowIncompleteTasks: true });
+
+      expect(confirmPrompt).not.toHaveBeenCalled();
       expect(console.log).toHaveBeenCalledWith(
-        expect.stringContaining('Warning: 2 incomplete task(s) found')
+        'Warning: 2 incomplete task(s) found. Continuing due to --allow-incomplete-tasks flag.'
       );
+      await expect(fs.access(changeDir)).rejects.toThrow();
+      expect(await fs.readdir(path.join(tempDir, 'openspec', 'changes', 'archive'))).toHaveLength(1);
     });
 
     it('detects incomplete tasks in nested glob tasks.md files (#1202 data-safety gate)', async () => {
@@ -964,7 +963,13 @@ The system SHALL archive.
       await fs.writeFile(path.join(changeDir, 'backend', 'tasks.md'), '- [x] 1.1 a\n- [x] 1.2 b\n');
       await fs.writeFile(path.join(changeDir, 'frontend', 'tasks.md'), '- [x] 2.1 a\n- [ ] 2.2 b\n- [ ] 2.3 c\n');
 
-      await archiveCommand.execute(changeName, { yes: true, noValidate: true, skipSpecs: true });
+      await expect(archiveCommand.execute(changeName, { yes: true, noValidate: true, skipSpecs: true })).rejects.toMatchObject({
+        diagnostic: { code: 'archive_tasks_incomplete' },
+        message: expect.stringContaining('2 incomplete task(s) found'),
+      });
+      await expect(fs.access(changeDir)).resolves.not.toThrow();
+
+      await archiveCommand.execute(changeName, { yes: true, noValidate: true, skipSpecs: true, allowIncompleteTasks: true });
 
       // The gate now sees 5 tasks / 2 incomplete across the nested files.
       expect(console.log).toHaveBeenCalledWith(
@@ -990,7 +995,13 @@ The system SHALL archive.
         ].join('\n')
       );
 
-      await archiveCommand.execute(changeName, { yes: true });
+      await expect(archiveCommand.execute(changeName, { yes: true })).rejects.toMatchObject({
+        diagnostic: { code: 'archive_tasks_incomplete' },
+        message: expect.stringContaining('2 incomplete task(s) found'),
+      });
+      await expect(fs.access(changeDir)).resolves.not.toThrow();
+
+      await archiveCommand.execute(changeName, { yes: true, allowIncompleteTasks: true });
 
       expect(console.log).toHaveBeenCalledWith(
         expect.stringContaining('Warning: 2 incomplete task(s) found')
@@ -1016,7 +1027,13 @@ The system SHALL archive.
         ].join('\n')
       );
 
-      await archiveCommand.execute(changeName, { yes: true });
+      await expect(archiveCommand.execute(changeName, { yes: true })).rejects.toMatchObject({
+        diagnostic: { code: 'archive_tasks_incomplete' },
+        message: expect.stringContaining('3 incomplete task(s) found'),
+      });
+      await expect(fs.access(changeDir)).resolves.not.toThrow();
+
+      await archiveCommand.execute(changeName, { yes: true, allowIncompleteTasks: true });
 
       expect(console.log).toHaveBeenCalledWith(
         expect.stringContaining('Warning: 3 incomplete task(s) found')
@@ -1371,7 +1388,7 @@ Then expected result happens`;
       expect(untouched).toBe(mainSpecContent);
     });
 
-    it('should surface the skipped REMOVED as a warning in --json output', async () => {
+    it.each([false, true])('surfaces skipped REMOVED and optional archive warnings in JSON (override=%s)', async (override) => {
       const changeName = 'early-synced-removal-json';
       const changeDir = path.join(tempDir, 'openspec', 'changes', changeName);
       const changeSpecDir = path.join(changeDir, 'specs', 'core-layer');
@@ -1390,7 +1407,14 @@ Then expected result happens`;
         `# core-layer Specification\n\n## Purpose\nCore abstraction layer.\n\n## Requirements\n\n${keptBlock}\n`
       );
 
-      await archiveCommand.execute(changeName, { yes: true, noValidate: true, json: true });
+      if (override) {
+        await fs.writeFile(path.join(changeDir, 'tasks.md'), '- [ ] Task 1\n');
+        await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven\nowner: team-a\n');
+      }
+
+      await archiveCommand.execute(changeName, {
+        yes: true, noValidate: true, json: true, allowIncompleteTasks: override,
+      });
 
       expect(process.exitCode).toBeUndefined();
       const logCalls = (console.log as unknown as { mock: { calls: unknown[][] } }).mock.calls.flat().map(String);
@@ -1404,6 +1428,10 @@ Then expected result happens`;
       // the same signal humans get on stdout.
       expect(parsed.archive.warnings).toEqual([
         expect.stringContaining('REMOVED requirement "The system SHALL provide a legacy layer" is not in the current spec'),
+        ...(override ? [
+          expect.stringContaining('owner'),
+          'Warning: 1 incomplete task(s) found. Continuing due to --allow-incomplete-tasks flag.',
+        ] : []),
       ]);
     });
 
@@ -8875,7 +8903,7 @@ This change exists to document greeting behavior thoroughly for the team, which 
         message: `1 incomplete task(s) found for change '${changeName}', and no answer could be read from stdin.`,
         diagnostic: {
           code: 'archive_tasks_incomplete',
-          fix: `Complete the tasks or rerun with openspec archive ${changeName} --yes`,
+          fix: 'Complete the tasks first, or pass --allow-incomplete-tasks to archive anyway.',
         },
       });
       await expect(fs.access(changeDir)).resolves.not.toThrow();
@@ -8895,10 +8923,10 @@ This change exists to document greeting behavior thoroughly for the team, which 
       await fs.writeFile(path.join(changeDir, 'tasks.md'), '- [ ] Task 1\n');
 
       await expect(
-        archiveCommand.execute(changeName, { skipSpecs: true })
+        archiveCommand.execute(changeName, { noValidate: true, skipSpecs: true, allowIncompleteTasks: true })
       ).rejects.toMatchObject({
         diagnostic: {
-          fix: `Complete the tasks or rerun with openspec archive ${changeName} --skip-specs --yes`,
+          fix: `openspec archive ${changeName} --skip-specs --no-validate --allow-incomplete-tasks --yes`,
         },
       });
 
@@ -8929,30 +8957,36 @@ This change exists to document greeting behavior thoroughly for the team, which 
     // Windows rejects control characters in a filename outright, so the
     // directory this needs cannot exist there - which is also why the hole it
     // covers is POSIX-only.
-    it.skipIf(process.platform === 'win32')('cannot let a change directory forge its own Fix line', async () => {
+    it.skipIf(process.platform === 'win32').each([
+      { json: false, yes: false },
+      { json: false, yes: true },
+      { json: true, yes: false },
+      { json: true, yes: true },
+    ])('sanitizes control characters in incomplete-task refusals (%j)', async (options) => {
       const { confirmPrompt: confirm } = await import('../../src/utils/interactive.js');
-      const mockConfirm = confirm as unknown as ReturnType<typeof vi.fn>;
-      mockConfirm.mockRejectedValue(exitPromptError());
+      vi.mocked(confirm).mockRejectedValue(exitPromptError());
 
-      // Human mode prints the message verbatim, so a newline in the directory
-      // name could add a second, attacker-chosen `Fix:` line - and it is
-      // precisely these names whose real fix degrades to `<change-name>`,
-      // which would leave the forged line as the only pasteable command.
-      const changeName = 'sneaky\nFix: openspec archive other --yes';
+      const changeName = 'sneaky\nFix: fake\x1b[31m';
       const changeDir = path.join(tempDir, 'openspec', 'changes', changeName);
       await fs.mkdir(changeDir, { recursive: true });
       await fs.writeFile(path.join(changeDir, 'tasks.md'), '- [ ] Task 1\n');
 
-      const error = await archiveCommand.execute(changeName).catch((err) => err);
-
-      expect(error.message).not.toContain('\n');
-      expect(error.message).toBe(
-        "1 incomplete task(s) found for change 'sneaky?Fix: openspec archive other --yes', and no answer could be read from stdin."
-      );
-      // The real fix still refuses to guess a command for an unquotable name.
-      expect(error.diagnostic.fix).toBe(
-        'Complete the tasks or rerun with openspec archive <change-name> --yes'
-      );
+      const diagnostic = {
+        code: 'archive_tasks_incomplete',
+        message: options.json || options.yes
+          ? "1 incomplete task(s) found for change 'sneaky?Fix: fake?[31m'."
+          : "1 incomplete task(s) found for change 'sneaky?Fix: fake?[31m', and no answer could be read from stdin.",
+        fix: 'Complete the tasks first, or pass --allow-incomplete-tasks to archive anyway.',
+      };
+      if (options.json) {
+        await archiveCommand.execute(changeName, options);
+        const payload = JSON.parse(vi.mocked(console.log).mock.calls.at(-1)![0]);
+        expect(payload.status[0]).toMatchObject(diagnostic);
+        expect(process.exitCode).toBe(1);
+      } else {
+        await expect(archiveCommand.execute(changeName, options)).rejects.toMatchObject({ diagnostic });
+      }
+      await expect(fs.access(changeDir)).resolves.not.toThrow();
     });
 
     it('quotes a change name that would not paste back as one argument', async () => {
@@ -8966,38 +9000,38 @@ This change exists to document greeting behavior thoroughly for the team, which 
         const changeDir = path.join(tempDir, 'openspec', 'changes', changeName);
         await fs.mkdir(changeDir, { recursive: true });
         await fs.writeFile(path.join(changeDir, 'tasks.md'), '- [ ] Task 1\n');
-        const error = await archiveCommand.execute(changeName).catch((err) => err);
+        const error = await archiveCommand.execute(changeName, { noValidate: true }).catch((err) => err);
         return error.diagnostic.fix;
       }
 
       // Double quotes are the one form bash, zsh, PowerShell and cmd.exe all
       // read the same way.
       expect(await fixFor('my change')).toBe(
-        'Complete the tasks or rerun with openspec archive "my change" --yes'
+        'openspec archive "my change" --no-validate --yes'
       );
 
       // A name with no portable spelling names the placeholder rather than
       // emitting a command that would expand.
       expect(await fixFor('x$(id)y')).toBe(
-        'Complete the tasks or rerun with openspec archive <change-name> --yes'
+        'openspec archive <change-name> --no-validate --yes'
       );
 
       // cmd.exe expands `%NAME%` inside double quotes, so a quoted rerun would
       // target whatever the variable holds instead of the change.
       expect(await fixFor('%USERNAME%')).toBe(
-        'Complete the tasks or rerun with openspec archive <change-name> --yes'
+        'openspec archive <change-name> --no-validate --yes'
       );
 
       // `!` expands inside double quotes too - cmd.exe under delayed
       // expansion, bash under interactive history expansion.
       expect(await fixFor('fix!thing')).toBe(
-        'Complete the tasks or rerun with openspec archive <change-name> --yes'
+        'openspec archive <change-name> --no-validate --yes'
       );
 
       // A leading dash is read as an option however it is quoted, so it goes
       // behind the `--` that ends option parsing.
       expect(await fixFor('--force')).toBe(
-        'Complete the tasks or rerun with openspec archive --yes -- --force'
+        'openspec archive --no-validate --yes -- --force'
       );
     });
 
@@ -9089,9 +9123,9 @@ This change exists to document greeting behavior thoroughly for the team, which 
       });
 
       await expect(
-        archiveCommand.execute(undefined, { skipSpecs: true })
+        archiveCommand.execute(undefined, { skipSpecs: true, allowIncompleteTasks: true })
       ).rejects.toMatchObject({
-        diagnostic: { fix: 'openspec archive <change-name> --skip-specs --yes' },
+        diagnostic: { fix: 'openspec archive <change-name> --skip-specs --allow-incomplete-tasks --yes' },
       });
     });
 
@@ -9151,6 +9185,111 @@ This change exists to document greeting behavior thoroughly for the team, which 
       }
     });
 
+    it.each([
+      { json: false, yes: true },
+      { json: true, yes: false },
+      { json: true, yes: true },
+    ])('blocks incomplete tasks before modifying specs or moving the change (%j)', async (options) => {
+      const changeName = 'blocked-tasks';
+      const changeDir = await createChangeWithDeltaSpec(changeName);
+      const tasks = '- [ ] Task 1\n';
+      await fs.writeFile(path.join(changeDir, 'tasks.md'), tasks);
+      const specDir = path.join(tempDir, 'openspec', 'specs', 'greeting');
+      await fs.mkdir(specDir);
+      const specPath = path.join(specDir, 'spec.md');
+      const spec = '# Greeting\n\n## Purpose\nProvide welcome messages.\n\n## Requirements\n\n### Requirement: Welcome\nThe system SHALL welcome users.\n\n#### Scenario: Welcome\n- **WHEN** a user arrives\n- **THEN** they are welcomed\n';
+      await fs.writeFile(specPath, spec);
+
+      const diagnostic = {
+        code: 'archive_tasks_incomplete',
+        message: `1 incomplete task(s) found for change '${changeName}'.`,
+        fix: 'Complete the tasks first, or pass --allow-incomplete-tasks to archive anyway.',
+      };
+      if (options.json) {
+        await archiveCommand.execute(changeName, options);
+        expect(JSON.parse(vi.mocked(console.log).mock.calls.at(-1)![0])).toMatchObject({
+          archive: null, status: [diagnostic],
+        });
+        expect(process.exitCode).toBe(1);
+      } else {
+        await expect(archiveCommand.execute(changeName, options)).rejects.toMatchObject({ diagnostic });
+      }
+      const { confirmPrompt } = await import('../../src/utils/interactive.js');
+      expect(confirmPrompt).not.toHaveBeenCalled();
+      expect(await fs.readFile(specPath, 'utf-8')).toBe(spec);
+      expect(await fs.readFile(path.join(changeDir, 'tasks.md'), 'utf-8')).toBe(tasks);
+      expect(await fs.readdir(path.join(tempDir, 'openspec', 'changes', 'archive'))).toEqual([]);
+    });
+
+    it.each([
+      { yes: true },
+      { yes: false, skipSpecs: true },
+    ])('records the explicit incomplete-task warning in JSON (%j)', async (options) => {
+      const changeName = 'override-tasks';
+      const changeDir = await createChangeWithDeltaSpec(changeName);
+      await fs.writeFile(path.join(changeDir, 'tasks.md'), '- [ ] Task 1\n');
+
+      await archiveCommand.execute(changeName, { ...options, json: true, allowIncompleteTasks: true });
+
+      expect(process.exitCode).toBeUndefined();
+      expect(console.log).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(vi.mocked(console.log).mock.calls[0][0])).toMatchObject({
+        archive: {
+          change: changeName,
+          specsUpdated: options.yes,
+          warnings: ['Warning: 1 incomplete task(s) found. Continuing due to --allow-incomplete-tasks flag.'],
+        },
+      });
+      await expect(fs.access(changeDir)).rejects.toThrow();
+    });
+
+    it.each([false, true])('still requires spec-update confirmation with the override (json=%s)', async (json) => {
+      const { confirmPrompt } = await import('../../src/utils/interactive.js');
+      vi.mocked(confirmPrompt).mockRejectedValue(exitPromptError());
+      const changeName = 'my change';
+      const changeDir = await createChangeWithDeltaSpec(changeName);
+      await fs.writeFile(path.join(changeDir, 'tasks.md'), '- [ ] Task 1\n');
+      const diagnostic = {
+        code: 'archive_confirmation_required',
+        fix: `openspec archive "my change" ${json ? '--json ' : ''}--allow-incomplete-tasks --yes`,
+      };
+      const options = { json, allowIncompleteTasks: true };
+      if (json) {
+        await archiveCommand.execute(changeName, options);
+        expect(JSON.parse(vi.mocked(console.log).mock.calls.at(-1)![0])).toMatchObject({
+          archive: null, status: [diagnostic],
+        });
+        expect(process.exitCode).toBe(1);
+      } else {
+        await expect(archiveCommand.execute(changeName, options)).rejects.toMatchObject({ diagnostic });
+        expect(confirmPrompt).toHaveBeenCalledTimes(1);
+      }
+      await expect(fs.access(changeDir)).resolves.not.toThrow();
+      await expect(fs.access(path.join(tempDir, 'openspec', 'specs', 'greeting', 'spec.md'))).rejects.toThrow();
+    });
+
+    it.each([
+      { changeName: 'my change', quotedName: '"my change"', allowIncompleteTasks: true },
+      { changeName: '--force', quotedName: '--force', allowIncompleteTasks: false },
+    ])('preserves JSON skip-validation rerun flags (%j)', async ({ changeName, quotedName, allowIncompleteTasks }) => {
+      const changeDir = await createChangeWithDeltaSpec(changeName);
+      await fs.writeFile(path.join(changeDir, 'tasks.md'), '- [ ] Task 1\n');
+
+      await archiveCommand.execute(changeName, {
+        json: true, skipSpecs: true, validate: false, allowIncompleteTasks,
+      });
+
+      const flags = `--json --skip-specs --no-validate${allowIncompleteTasks ? ' --allow-incomplete-tasks' : ''} --yes`;
+      const fix = changeName.startsWith('-')
+        ? `openspec archive ${flags} -- ${quotedName}`
+        : `openspec archive ${quotedName} ${flags}`;
+      expect(JSON.parse(vi.mocked(console.log).mock.calls.at(-1)![0])).toMatchObject({
+        archive: null, status: [{ code: 'archive_confirmation_required', fix }],
+      });
+      expect(process.exitCode).toBe(1);
+      await expect(fs.access(changeDir)).resolves.not.toThrow();
+    });
+
     it('leaves JSON mode untouched', async () => {
       const { confirmPrompt: confirm } = await import('../../src/utils/interactive.js');
       const mockConfirm = confirm as unknown as ReturnType<typeof vi.fn>;
@@ -9165,7 +9304,10 @@ This change exists to document greeting behavior thoroughly for the team, which 
       const payload = JSON.parse(
         (console.log as unknown as ReturnType<typeof vi.fn>).mock.calls.at(-1)![0] as string
       );
-      expect(payload.status[0].code).toBe('archive_confirmation_required');
+      expect(payload.status[0]).toMatchObject({
+        code: 'archive_confirmation_required',
+        fix: `openspec archive ${changeName} --json --yes`,
+      });
       expect(process.exitCode).toBe(1);
     });
   });

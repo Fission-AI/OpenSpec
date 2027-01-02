@@ -1001,19 +1001,40 @@ operations:
       ).toBe(true);
     });
 
-    it('refuses incomplete tasks without --yes', async () => {
+    it.each([false, true])('refuses incomplete tasks without the override (yes=%s)', async (yes) => {
       createChange(storeRoot, 'wip-change', { tasksDone: false });
 
       const result = await runCLI(
-        ['archive', 'wip-change', '--store', 'team-context', '--json'],
+        ['archive', 'wip-change', '--store', 'team-context', '--json', ...(yes ? ['--yes'] : [])],
         { cwd: appRepo, env }
       );
       expect(result.exitCode).toBe(1);
       const json = parseJson(result);
-      expect(json.status[0].code).toMatch(/archive_tasks_incomplete|archive_confirmation_required/);
+      expect(json.archive).toBeNull();
+      expect(json.status[0]).toMatchObject({
+        code: 'archive_tasks_incomplete',
+        fix: 'Complete the tasks first, or pass --allow-incomplete-tasks to archive anyway.',
+      });
+      expect(fs.existsSync(path.join(storeRoot, 'openspec', 'specs', 'billing', 'spec.md'))).toBe(false);
       expect(
         fs.existsSync(path.join(storeRoot, 'openspec', 'changes', 'wip-change'))
       ).toBe(true);
+    });
+    it('archives incomplete tasks in the selected store with the explicit override', async () => {
+      createChange(storeRoot, 'wip-change', { tasksDone: false });
+
+      const result = await runCLI(
+        ['archive', 'wip-change', '--store', 'team-context', '--json', '--yes', '--allow-incomplete-tasks'],
+        { cwd: appRepo, env }
+      );
+
+      expect(result.exitCode).toBe(0);
+      const json = parseJson(result);
+      expect(json.archive.warnings).toContain(
+        'Warning: 1 incomplete task(s) found. Continuing due to --allow-incomplete-tasks flag.'
+      );
+      expect(fs.existsSync(path.join(storeRoot, 'openspec', 'specs', 'billing', 'spec.md'))).toBe(true);
+      expect(fs.existsSync(path.join(storeRoot, 'openspec', 'changes', 'wip-change'))).toBe(false);
     });
   });
 
