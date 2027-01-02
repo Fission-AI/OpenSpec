@@ -60,6 +60,13 @@ The template the agent receives as the output format ([templates/proposal.md](ht
 
 <!-- Explain the motivation for this change. What problem does this solve? Why now? -->
 
+## Review Focus
+
+<!-- 3-5 bullets. Leave empty rather than pad. -->
+- Decisions a human should confirm
+- Assumptions made without asking
+- What is deliberately out of scope
+
 ## What Changes
 
 <!-- Describe what will change. Be specific about new capabilities, modifications, or removals. -->
@@ -99,6 +106,7 @@ Create the proposal document that establishes WHY this change is needed.
 
 Sections:
 - **Why**: 1-2 sentences on the problem or opportunity. What problem does this solve? Why now?
+- **Review Focus**: 3-5 bullets listing only what a reviewer should actually check: decisions a human should confirm, assumptions made without asking, and what is deliberately out of scope. Leave empty rather than pad.
 - **What Changes**: Bullet list of changes. Be specific about new capabilities, modifications, or removals. Mark breaking changes with **BREAKING**.
 - **Capabilities**: Identify which specs will be created or modified:
   - **New Capabilities**: List capabilities being introduced. Each becomes a new `specs/<capability-path>/spec.md`. Name each capability for a durable system behavior (for example, `user-auth`), not the work in this change (for example, `add-login-endpoint`). Choose a cohesive boundary that can own related requirements as the system evolves; avoid broad catch-all capabilities. Use kebab-case for path segments you introduce (e.g., `user-auth` or `identity/user-auth`) and follow the project's existing spec organization.
