@@ -41,6 +41,7 @@ Try a schema by following its repository's installation instructions. See [Schem
 | [Six Pillars](https://github.com/akatzmann/six-pillars) | Drop-in repo template that keeps OpenSpec specs, Beads task graphs, and a project wiki on main while running changes test-first in isolated git worktrees. |
 | [converging-review](https://github.com/cppmyjob/converging-review) | Claude Code plugin that reviews a change against the code before implementation, fixes what it finds in the same files, and repeats until a round finds nothing to fix. |
 | [fix-bug](https://github.com/ByAxe/ai-engineering-skills/tree/main/skills/fix-bug) | Helps you turn a bug report into an OpenSpec change and write tests for what should change and what should stay the same. |
+| [OpenSpec Explorer](https://github.com/marfago-labs/openspec-explorer) | Browse, check and edit an OpenSpec folder in the browser, and see which tests and code mention each requirement ID. |
 
 ## Add a schema or project
 
