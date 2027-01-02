@@ -5920,6 +5920,29 @@ The system SHALL do the thing differently.
       await expect(fs.access(changeDir)).resolves.not.toThrow();
     });
 
+    it('stops on unparseable metadata that names a preset when validation is skipped', async () => {
+      // Under --no-validate nothing else reports the broken file, so the preset
+      // check has to stop the archive before it writes anything.
+      const changeName = 'broken-yaml-preset-no-validate';
+      const changeDir = await createChange(changeName, 'legacy-layer', REMOVE_ALL, {
+        declareRetirement: false,
+      });
+      await fs.writeFile(
+        path.join(changeDir, '.openspec.yaml'),
+        'schema: spec-driven\npreset: team\ncreated: [2026-12-03\n'
+      );
+      const mainSpecFile = path.join(tempDir, 'openspec', 'specs', 'legacy-layer', 'spec.md');
+      await fs.mkdir(path.dirname(mainSpecFile), { recursive: true });
+      await fs.writeFile(mainSpecFile, mainSpec('legacy-layer'));
+
+      await expect(
+        archiveCommand.execute(changeName, { yes: true, noValidate: true })
+      ).rejects.toThrow(/Can't tell which preset/);
+
+      await expect(fs.readFile(mainSpecFile, 'utf-8')).resolves.toBe(mainSpec('legacy-layer'));
+      await expect(fs.access(changeDir)).resolves.not.toThrow();
+    });
+
     it('does not retire a capability when the marker sits in unparseable YAML and validation is skipped', async () => {
       // Under --no-validate the retirement logic is the only gate left, and a
       // marker it cannot honor must still leave the main spec in place.
