@@ -139,6 +139,8 @@ This is the foundation - specs, design, and tasks all build on this.
 
 Defines what behavior changes, with one delta spec per capability the proposal lists.
 
+If two changes edit the same requirement, see [Parallel changes touching one spec](../../../guides/teams.md#parallel-changes-touching-one-spec).
+
 Each delta spec is the `spec.md` inside its capability folder. `openspec validate` and `openspec archive` reject delta sections written in any other file under `specs/`, such as `specs/user-auth.md`, because archive never merges them.
 
 ### Structure
