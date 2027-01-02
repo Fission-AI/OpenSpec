@@ -85,6 +85,19 @@ describe('change validate (interactive behavior)', () => {
     expect(result.stderr).toContain('lose the schema and markers it declares');
     expect(result.stderr).not.toContain('Ensure change has deltas in specs/');
   });
+
+  it.each([
+    ['an unparseable .openspec.yaml that names a preset', 'schema: spec-driven\npreset: team\ncreated: [2026-12-03\n'],
+    ['no deltas', 'schema: spec-driven\n'],
+  ])('exits 1 with --json for a change with %s', async (_, metadata) => {
+    const chDir = path.join(changesDir, 'invalid-json');
+    await fs.mkdir(chDir, { recursive: true });
+    await fs.writeFile(path.join(chDir, '.openspec.yaml'), metadata, 'utf-8');
+
+    const result = await runCLI(['change', 'validate', 'invalid-json', '--json'], { cwd: testDir });
+    expect(JSON.parse(result.stdout).valid).toBe(false);
+    expect(result.exitCode).toBe(1);
+  });
 });
 
 

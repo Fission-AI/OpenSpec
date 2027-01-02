@@ -567,6 +567,9 @@ export class ChangeCommand {
       projectRoot: path.dirname(path.dirname(changesPath)),
     });
     
+    if (!report.valid) {
+      process.exitCode = 1;
+    }
     if (options?.json) {
       console.log(JSON.stringify(report, null, 2));
     } else {
@@ -582,9 +585,6 @@ export class ChangeCommand {
       if (!report.valid) {
         // Next steps footer to guide fixing issues
         this.printNextSteps(report.issues);
-        if (!options?.json) {
-          process.exitCode = 1;
-        }
       }
     }
   }
