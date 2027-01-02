@@ -162,3 +162,15 @@ Sharing a schema means copying its folder.
 - **From the community**: browse [custom schema examples](../community/index.md#custom-schema-examples). Copy one into `openspec/schemas/<name>` and it works like your own.
 
 We're working on a schema registry, public and private, so schemas can be installed by name instead of copied by hand.
+
+### Use a schema from your machine
+
+OpenSpec can find a schema in your user-level folder from any project. A new change uses `spec-driven` when the project has no schema or preset configured and you leave the choice to OpenSpec.
+
+**For one change**, name the schema in your request to the agent.
+
+> Use OpenSpec to propose CSV export with the `lightweight` schema.
+
+The agent selects the schema when it creates the change. Check for `schema: lightweight` in the new change's `.openspec.yaml`. Choosing a schema this way also bypasses the project's presets for that change.
+
+**For new changes in a project without presets**, ask the agent to set `schema: lightweight` in `openspec/config.yaml`. Set it in each project where you want that default. If teammates need to use it too, commit the schema folder under `openspec/schemas/` alongside the config.
