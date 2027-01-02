@@ -47,6 +47,7 @@ maintain.
 | How should a team run one preset collection across many repos: what goes in it, how to roll it out, and how to change it? | [Guides › Adopting › Presets across repos](guides/presets.md) | Answered |
 | How should a user edit the installed skill prompts? | No owner: `customize/skills.md` is parked (README TODO) until there's a good answer to `openspec update` overwriting edits | Gap |
 | How should a user run OpenSpec across multiple repos? | [Multi-repo › Stores](multi-repo/stores.md); [Start › Set up your project](start/setup.md) routes there from "Pick where OpenSpec lives" | Answered |
+| How do I connect my team's existing store when my agent reports `Unknown store`? | [Multi-repo › Stores](multi-repo/stores.md#join-an-existing-store) | Answered |
 | How should a user plan a change that spans repos? | [Multi-repo › Stores](multi-repo/stores.md) | Answered |
 | What does each skill do, and when should a user reach for it? | [Reference › Skills](reference/skills.md) | Answered |
 | Where does a user look up a terminal command? | [Reference › CLI](reference/cli.md) | Answered |
