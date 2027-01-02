@@ -46,7 +46,7 @@ export const sections = [
   // its entry out of this comment, keeping its folder wrapper so the slug stays
   // `<folder>/<name>`. Links to a held-back guide fall back to its source on
   // GitHub (see rewriteLinks in scripts/sync-docs.mjs). The Guides navbar tab
-  // returns on its own once this section exists again (lib/source.ts).
+  // shows when a Guides section exists (lib/source.ts).
   /*
   {
     label: 'Guides',
@@ -80,6 +80,17 @@ export const sections = [
     ],
   },
   */
+  {
+    label: 'Guides',
+    pages: [
+      {
+        folder: 'adopting',
+        label: 'Adopting OpenSpec',
+        defaultOpen: true,
+        pages: [{ source: 'guides/skill-deliverables.md', slug: 'adopting/skill-deliverables' }],
+      },
+    ],
+  },
   {
     label: 'Customize',
     pages: [
