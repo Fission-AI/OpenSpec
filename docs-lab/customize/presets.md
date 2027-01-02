@@ -104,6 +104,9 @@ openspec preset update
 
 This updates `openspec/config.yaml`, and prints what changed so you can put it in your pull request. Changes in progress use the new version too.
 
+If the update adds a workflow requirement that should apply only to new work,
+[roll it out under a new preset name](schemas.md#roll-out-a-schema-change-without-blocking-work-in-progress).
+
 Update before you link a preset that was added to the preset collection after you linked it. `openspec preset add` looks for presets at the commit your project already links.
 
 ## Get presets on another machine

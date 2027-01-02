@@ -103,7 +103,8 @@ There are two ways to get your own schema:
    schema: spec-driven-custom
    ```
 
-5. New change proposals now follow your schema. Changes created earlier keep the schema they started with.
+5. New change proposals now follow your schema. Existing changes with a saved
+   schema name keep using that name.
 
 To replace the default everywhere without touching config.yaml, fork to the same name: `openspec schema fork spec-driven spec-driven`. Your project's copy then shadows the built-in, as [Where schemas live](#where-schemas-live) explains.
 
@@ -148,6 +149,40 @@ Skip step 2 and validate catches it:
 ```
 
 Validate after every hand-edit. A broken schema otherwise surfaces in the middle of a change, when a workflow asks for a file that isn't there. Like config.yaml, schema edits reach the agent on the next run.
+
+## Roll out a schema change without blocking work in progress
+
+Use a new schema name when a workflow edit should apply only to new changes.
+If you add `review.md` as a requirement for Apply in `team`, an agent resuming
+an existing change on `team` stops when the file is missing.
+
+If your project sets a schema directly, ask in your AI chat:
+
+```text
+Fork our OpenSpec schema team as team-v2. Add a review.md artifact and require
+it before Apply. Validate the fork. Check whether any active changes still
+rely on the project default before setting schema: team-v2 in config.yaml.
+Keep team available for changes already in progress.
+```
+
+Changes without [`.openspec.yaml` metadata](../reference/configuration/change-metadata.md)
+follow the project schema. Record their current schema before switching if
+they should keep using it.
+
+**If you use a shared preset**, keep `engineering` pointing to `team` and add
+an `engineering-v2` preset that uses `team-v2`. In each project,
+[update the linked collection](presets.md#update-presets), then link and put
+`engineering-v2` first in the first collection's `use` list. Keep
+`engineering` linked for active changes that use it.
+
+Ask the agent to check Apply readiness on an existing change that's ready to
+implement and a test change missing only `review.md`. The existing change
+stays ready on `team`. The test change uses `team-v2` and waits for `review.md`.
+
+For edits that work with existing artifacts, keep the same schema name.
+OpenSpec looks up the saved name each time. The
+[`version` field](../reference/schemas/schema-yaml.md#top-level-fields) labels
+the schema revision.
 
 ## A fork is a snapshot
 
