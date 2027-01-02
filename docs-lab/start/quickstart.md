@@ -67,6 +67,18 @@ Propose the change we just discussed.
 
 That line starts propose for you, carrying everything you settled. Skip the first prompt in step 2.
 
+### Explore with your project's conventions
+
+If your project keeps planning conventions in [`openspec/config.yaml`](../customize/project-config.md#context), ask your agent to read it at the start of Explore. In your AI chat:
+
+```text
+Help me explore rate limiting. Read openspec/config.yaml first and use our
+conventions when you suggest a change name and where its specs should go.
+Show me the name and spec paths before creating any files.
+```
+
+Check the proposed name and spec paths before you ask the agent to capture the change. If the agent suggests a new spec, ask whether an existing one already covers that behavior.
+
 ## Step 2: Propose
 
 Propose turns the idea into a reviewable plan. Coming from explore, it's already running. Starting cold, when the change is clear in your head, ask directly. In your AI chat:
