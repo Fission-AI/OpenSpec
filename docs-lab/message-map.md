@@ -20,6 +20,7 @@ maintain.
 | How do the workflows get into a user's tool? | [Start › Set up your project](start/setup.md) | Answered |
 | How do we teach the loop: propose, review, apply, archive? | [Start › Quickstart](start/quickstart.md) | Answered |
 | How should a user run their first change end to end? | [Start › Quickstart](start/quickstart.md) | Answered |
+| How should a user finish or revise a draft after starting a new chat? | [Start › Quickstart](start/quickstart.md#pick-up-planning-in-a-new-chat) | Answered |
 | How does a user know which prompts go in the AI chat and which commands in the terminal? | [Start › Quickstart](start/quickstart.md) inline with each step, then [Help › FAQ](help/faq.md) | Answered |
 | How do we explain what specs and changes are? | [Guides › Understanding › Concepts](guides/concepts.md) | Skeleton |
 | How should a user think through an idea before proposing? | [Guides › Using › Explore an idea](guides/explore.md) | Skeleton |
