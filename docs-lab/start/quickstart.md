@@ -4,6 +4,9 @@
 
 Before you start, you need the CLI on your machine ([Installation](installation.md)) and OpenSpec initialized in your project ([Set up your project](setup.md)).
 
+If you use Git branches or worktrees and keep `openspec/` in your code repo,
+[open the checkout for this change before proposing](../guides/teams.md#a-change-is-a-branch-and-a-pr).
+
 ## Start from an empty project
 
 You can start without a chosen stack or a complete architecture. Initialize OpenSpec in your project folder, then ask your agent to explore the options with you. In your AI chat:
@@ -175,8 +178,6 @@ Step through what archiving does:
       └── archive/
           └── 2026-08-08-add-rate-limiting/
 ```
-
-Git is a separate concern. Commit the change folder with the code, and nothing else about your workflow changes.
 
 ### Keep or prune archived changes
 
