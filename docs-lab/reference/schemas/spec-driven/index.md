@@ -28,7 +28,7 @@ Proposal comes first. Specs and design follow in either order, and tasks needs b
 Two artifacts can be skipped:
 
 - **`design`**: when none of [its conditions](#designmd) apply, the agent leaves it out and drafts `tasks` anyway.
-- **`specs`**: set [`skip_specs: true`](../../configuration/change-metadata.md#skip_specs) in the change's `.openspec.yaml`.
+- **`specs`**: see [what to do when a change has no delta specs](#when-a-change-has-no-delta-specs).
 
 ## Example change folder
 
@@ -436,6 +436,16 @@ The handoff from planning to implementation. Apply is the phase that works throu
 - **Starts**: once `tasks.md` exists and lists at least one task.
 - **Tracks**: the checkboxes in `tasks.md`. Checking them off is the progress record.
 - **Ends**: every checkbox checked. OpenSpec then suggests archiving the change.
+
+### When a change has no delta specs
+
+Apply can be ready even when validation reports missing delta specs. Before you
+ask your agent to apply, check whether the change affects behavior someone relies on.
+
+- **Behavior stays the same.** Ask your agent to set [`skip_specs: true`](../../configuration/change-metadata.md#skip_specs) in the change's `.openspec.yaml`. For example, extracting a helper while keeping the same inputs, outputs, and errors needs no delta spec.
+- **Behavior changes.** Ask your agent to update the proposal's Capabilities section and write the [delta spec](#delta-specs-specmd). For example, rejecting an input that was previously accepted changes the behavior.
+
+Ask your agent to validate the change again before you apply it.
 
 ### Settings
 
