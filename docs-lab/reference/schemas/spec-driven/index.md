@@ -141,6 +141,14 @@ Defines what behavior changes, with one delta spec per capability the proposal l
 
 Each delta spec is the `spec.md` inside its capability folder. `openspec validate` and `openspec archive` reject delta sections written in any other file under `specs/`, such as `specs/user-auth.md`, because archive never merges them.
 
+### Requirement keywords (`SHALL` and `MUST`)
+
+Use uppercase `SHALL` or `MUST` in the requirement text, between the `### Requirement:` heading and the first scenario. [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119.html) gives both words the same meaning for mandatory behavior. [RFC 8174](https://www.rfc-editor.org/rfc/rfc8174.html) clarifies that the RFC meanings apply only to uppercase keywords.
+
+`openspec validate` checks for either word in main specs and in `ADDED` and `MODIFIED` requirements. A word in the heading, a scenario, or a fenced code example does not count. Lowercase `shall` and `must` do not count either.
+
+If the requirement has text but neither keyword, validation warns. Use `--json` to see warnings in a passing report. The warning fails validation with `--strict`, including when the requirement is written in another language.
+
 ### Structure
 
 The template the agent receives as the output format ([templates/spec.md](https://github.com/Fission-AI/OpenSpec/blob/main/schemas/spec-driven/templates/spec.md)):
